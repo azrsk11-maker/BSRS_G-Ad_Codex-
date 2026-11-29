@@ -1,3 +1,9 @@
+## Abu Dhabi registered market evidence · 29 November 2026
+
+Nine dated H1 2026 measures add Abu Dhabi market context for the existing off-plan, ready and secondary, residential rental, and commercial leasing families. The record retains the reporting population, units, official source date and exact response hash. It distinguishes off-plan shares by deal count and sale value, and separates active leases from office and retail supply. [Evidence](audit/ADREC_H1_2026_REGISTERED_MARKET_EVIDENCE.json) · [ADREC release](https://adrec.gov.ae/en/news/press-29---adrec-releases-the-abu-dhabi-real-estate-market-report-for-h1-2026)
+
+The verification reconciled the nine source measures and four unchanged planning files. G096 remains open. Inventory, search evidence, rights, individual allocations and publication still require their own evidence.
+
 ## Native off-plan inventory acquisition · 29 November 2026
 
 The [read-only collector](../tools/offplan-lead-first/capture_native_draft_inventory.php) produces the exact native inventory accepted by the [route checker](../tools/offplan-lead-first/check_native_draft_readback.py). It includes all page statuses in a complete MariaDB snapshot, with no page bodies or passwords in the receipt. The checks cover the UAE canonical page and hub, the previously recorded India draft, and occupancy of the eight planned new root aliases. The authenticated production receipt, hosted rewrites, slot ownership, publication and campaign readiness remain open.
