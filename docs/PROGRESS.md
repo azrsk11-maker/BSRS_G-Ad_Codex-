@@ -1,3 +1,7 @@
+## Hosted discovery acceptance · 30 November 2026
+
+The current release review now binds anonymous discovery evidence to each published route and its exact hosted readback. Direct responses must preserve the canonical URL and noindex. The required public search, navigation, XML and RSS surfaces must exclude the paid URL while ordinary controls remain visible. The reviewed inventory also accounts for optional discovery surfaces. All 191 off-plan and 86 measurement tests passed locally. Actual hosted discovery and launch acceptance remain open. [Discovery evidence](../tools/offplan-lead-first/README.md#current-off-plan-release-review)
+
 ## Installable off-plan discovery companion · 30 November 2026
 
 The native discovery correction now builds as a separate three-member WordPress ZIP. It uses the explicit off-plan opt-in, shares the pure query exclusion helper and leaves legacy Brand and Rent hook activation to their existing module. The builder reproduced exact bytes and rejected a changed archive. PHP 8.2.36 passed the direct discovery, legacy and loader checks. The pinned enquiry and recovery archives retain their original digests. Hosted activation and the cache and navigation readbacks remain open. [Packaging and rollback](../tools/native-wordpress/README.md#off-plan-discovery-exclusion)

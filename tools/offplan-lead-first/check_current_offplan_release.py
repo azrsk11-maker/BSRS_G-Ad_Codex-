@@ -16,6 +16,7 @@ from check_offplan_url_options import SCHEMA_V2 as URL_OPTIONS_V2, verify as ver
 from release_review_ads import ADS_DOCUMENTS, verify_ads_evidence
 from release_review_authority import AUTHORITY_DOCUMENTS, verify_authority_evidence
 from release_review_common import FORWARD_SHA256, FORWARD_VERSION, RECOVERY_SHA256, RECOVERY_VERSION
+from release_review_discovery import DISCOVERY_DOCUMENT, verify_discovery_evidence
 from release_review_hosted import (
     HOSTED_DOCUMENTS, INDIA_MEASUREMENT_DOCUMENTS, INDIA_PAGE_ID, MEASUREMENT_DOCUMENTS,
     verify_hosted_evidence, verify_measurement_evidence,
@@ -31,7 +32,7 @@ POSTLAUNCH_DOCUMENTS = ("ads_serving", "ads_serving_destinations", "provider_pai
 INDIA_POSTLAUNCH_DOCUMENTS = POSTLAUNCH_DOCUMENTS[:2] + ("india_provider_paid_receipt", "india_provider_paid_evidence")
 KEYWORD_URL_DOCUMENTS = ("ads_url_options_capture", "ads_keyword_review")
 DOCUMENTS = (
-    {TECHNICAL_DOCUMENT, PROVIDER_HEALTH_DOCUMENT} | set(ADS_DOCUMENTS) | set(HOSTED_DOCUMENTS) |
+    {TECHNICAL_DOCUMENT, PROVIDER_HEALTH_DOCUMENT, DISCOVERY_DOCUMENT} | set(ADS_DOCUMENTS) | set(HOSTED_DOCUMENTS) |
     set(MEASUREMENT_DOCUMENTS) | set(INDIA_MEASUREMENT_DOCUMENTS) | set(AUTHORITY_DOCUMENTS) |
     set(POSTLAUNCH_DOCUMENTS) | set(INDIA_POSTLAUNCH_DOCUMENTS) | set(KEYWORD_URL_DOCUMENTS)
 )
@@ -242,10 +243,12 @@ def verify_archived_postlaunch(documents, pins, ads, *, not_before, now, route):
     staged_at = instant(ads["latest_readback_utc"])
     serving_window = instant(documents["ads_serving_destinations"]["not_before_utc"])
     keyword_options_at = instant(documents[KEYWORD_URL_DOCUMENTS[0]]["completed_at_utc"])
-    require(max(staged_at, keyword_options_at) < serving_window <= now
+    discovery_at = instant(documents[DISCOVERY_DOCUMENT]["observed_at_utc"])
+    require(max(staged_at, keyword_options_at, discovery_at) < serving_window <= now
             and staged_at.astimezone(DUBAI).date() == serving_window.astimezone(DUBAI).date())
     verify_keyword_urls(documents, pins, not_before=not_before, now=serving_window)
     hosted = verify_hosted_evidence(documents, pins, ads, not_before=not_before, now=serving_window)
+    verify_discovery_evidence(documents, pins, ads, hosted, not_before=not_before, now=serving_window)
     configuration = verify_measurement_evidence(
         documents, pins, ads, hosted, not_before=not_before, now=serving_window,
     )
@@ -255,7 +258,7 @@ def verify_archived_postlaunch(documents, pins, ads, *, not_before, now, route):
 
 
 def postlaunch_section(documents, pins, names, ads, *, not_before, now, fixture, route):
-    needed = (*names, *ADS_DOCUMENTS, *KEYWORD_URL_DOCUMENTS, *HOSTED_DOCUMENTS,
+    needed = (*names, *ADS_DOCUMENTS, *KEYWORD_URL_DOCUMENTS, *HOSTED_DOCUMENTS, DISCOVERY_DOCUMENT,
               *measurement_documents(ads), PROVIDER_HEALTH_DOCUMENT)
     result = section(
         documents, needed,
@@ -299,6 +302,9 @@ def check_release(manifest_path, approved_review_sha256, *, now=None):
     gates["hosted_routes"] = section(documents, HOSTED_DOCUMENTS,
         lambda: verify_hosted_evidence(documents, pins, ads, **time_window), prerequisite=ads is not None)
     hosted = gates["hosted_routes"].get("evidence")
+    gates["public_discovery"] = section(documents, (DISCOVERY_DOCUMENT,),
+        lambda: verify_discovery_evidence(documents, pins, ads, hosted, **time_window),
+        prerequisite=hosted is not None)
     gates["measurement_configuration"] = section(documents, measurement_documents(ads),
         lambda: verify_measurement_evidence(documents, pins, ads, hosted, **time_window),
         prerequisite=ads is not None and hosted is not None)
