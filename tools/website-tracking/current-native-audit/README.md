@@ -39,3 +39,5 @@ The current scope extends its eleven prior source inverses with two exact, hash-
 ## Qualified outcome ownership and withdrawal
 
 The current scope binds the corrected qualified source queue and new regression test while preserving the existing 13 inverse paths. Their exact layered inverses restore the prior reviewed queue and test bytes before checking the frozen predecessors. The expected native physical receipt now binds the corrected queue alias. Actual current lab evidence still needs to match that identity.
+
+The Dockerfile inverse also accounts for the earlier addition of the shared discovery helper to the existing COPY instruction. The forward image keeps that dependency, and the inverse restores the historical instruction for the frozen checks.

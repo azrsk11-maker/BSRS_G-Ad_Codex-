@@ -70,10 +70,14 @@
         "sha256": "b57155dfa6db8e29ae0f252dccc4f1f3e8737080352582e4d76303c1f0a15915"
       },
       "after": {
-        "bytes": 25708,
-        "sha256": "062952cf9c37377562c3393c0d4bfdfff00f3a8738dc70cd36d3c028c7d9d499"
+        "bytes": 25752,
+        "sha256": "96d542e60d9a1608b16040e8ec3a3d6e8a108aa253230cf7268b9c1caac5dc0d"
       },
       "inverse_edits": [
+        {
+          "before": "COPY tools/native-wordpress/native-draft-preview.php tools/native-wordpress/native-page-manifest.json tools/native-wordpress/paid-entry-search.php tools/native-wordpress/query-exclusions.php /opt/reviewed/\n",
+          "after": "COPY tools/native-wordpress/native-draft-preview.php tools/native-wordpress/native-page-manifest.json tools/native-wordpress/paid-entry-search.php /opt/reviewed/\n"
+        },
         {
           "before": "COPY tools/staging-lab/build-coupled-canonical-v3-lab.mjs tools/staging-lab/canonical-coupled-contact-native.php tools/website-tracking/current-native-audit/physical-identity.mjs /opt/lab/staging-lab/",
           "after": "COPY tools/staging-lab/build-coupled-canonical-v3-lab.mjs tools/staging-lab/canonical-coupled-contact-native.php /opt/lab/staging-lab/"
