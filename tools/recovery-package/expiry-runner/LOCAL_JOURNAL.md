@@ -37,7 +37,31 @@ Each save is durable independently; the callback is an exclusive lease, not a ro
 
 ## Crash and recovery boundary
 
-Cleanup reads the exact created lock-directory and owner-record inodes plus owner token before removing anything. Changed owner records or directories hold and remain untouched, including a replacement owner file that copies the old token. A killed process leaves its lock held. There is **no** automatic PID-liveness test, timeout lease stealing, TTL deletion or stale-lock recovery function. Unknown temporary files or an interrupted initialization likewise require explicit review. Recovery needs an independently reviewed procedure with current state, custody and absence evidence; this adapter cannot authorize that review itself.
+Cleanup reads the exact created lock-directory and owner-record inodes plus owner token before removing anything. Changed owner records or directories hold and remain untouched, including a replacement owner file that copies the old token. A killed writer leaves its lock held. Legacy journals retain that behavior.
+
+### Opt-in Linux recovery
+
+For a new dedicated synthetic journal on Linux, add `guardProtocol: GUARDED_LOCAL_FORMAT` to initialization. Keep the returned `journalId`, `guardProtocol` and `guardBinding` together outside the journal. Supply all three to `createLocalJournal` and to both recovery calls. The initialization checks, existing opt-ins and actual local owner-only path requirements still apply. The opt-in requires trusted util-linux `/usr/bin/flock` and a local filesystem that supports Linux advisory locking. A legacy or partially initialized directory cannot be adopted.
+
+Each guarded writer uses the kernel guard in addition to the same atomic directory lock. The journal identity and owner record bind that protocol and the original guard file. The parent opens the file with no symlink following and gives the helper its inherited descriptor. The parent holds that open file description through the operation and cleanup. Both recovery entry points take the same guard. Active writers refuse recovery and stay untouched.
+
+The guarded writer syncs a pending-save marker inside its lock before changing the state file. It removes that marker after syncing the new state and rereading its committed bytes. An unexpected temporary file, interrupted save, unmatched owner record or missing guard holds for review. This includes a failed post-rename directory sync even if the state file already contains the new bytes.
+
+```js
+const observation = await inspectLocalJournalRecovery(directory, {
+  ...guardedIdentity,
+  enabled: true,
+  authorization: 'INSPECT_SYNTHETIC_LOCAL_JOURNAL_RECOVERY'
+});
+await recoverLocalJournal(directory, {
+  ...guardedIdentity,
+  enabled: true,
+  authorization: 'RECOVER_SYNTHETIC_LOCAL_JOURNAL',
+  observationSha256: observation.observationSha256
+});
+```
+
+The recovery call reacquires the guard and rechecks the exact observation, including journal state bytes and generation, guard and directory identities, and the old owner record. It atomically renames the abandoned lock to a bounded owner-only quarantine and syncs the directory before releasing the guard. Up to eight preserved quarantine records can be retained. Recovery leaves the state bytes untouched. The next ordinary run still requires its independent synthetic opt-in and provider adapter. The runner uses its existing durable intent and absence readback to reconcile a lost deletion acknowledgement. No age threshold, PID test, external trigger or production authority is used.
 
 The path and inode protocol assumes a trusted same-user process and OS, matching the existing package helper. Node pathname operations do not provide a hostile-owner, inode-conditional replacement/unlink boundary. Cooperating writers must use the journal lease; root or another process with the same ownership can defeat those assumptions. Production provider custody, external current anchors, real alert delivery, scheduled operations and useful nonempty recovery remain unverified.
 
@@ -47,4 +71,4 @@ The path and inode protocol assumes a trusted same-user process and OS, matching
 node --test tools/recovery-package/expiry-runner/local-journal.test.mjs
 ```
 
-Five data/default/scope/Windows checks pass locally on Windows; seventeen POSIX cases are explicitly skipped there. Linux must execute the POSIX cases: real modes and generation saves, fresh-process reads, actual competing-process exclusion, acknowledged-save crash with a retained lock, lost-ack reconciliation, queued-save draining, corrupt/missing/oversized state, unsafe paths/links, external state changes, owner-token and identical-token inode replacement, and real synthetic encrypted-package expiry with persisted state. Two separately labeled fault tests simulate a file-sync error before rename and a directory-sync error after rename; they check rejected acknowledgement, zero subsequent effect and retained locks against actual old/new file bytes. They simulate syscall rejection, not a disk or power failure. Child readiness and termination have bounded timers, and test children suppress raw output. The kill test demonstrates process-crash handling, not hardware power-loss durability. All packages, clocks and outcomes are fabricated; no production conversion, record or mailbox operation occurs.
+Six data/default/scope/Windows checks run on Windows. Linux exercises the existing POSIX tests and the guarded recovery cases, including actual competing workers, SIGKILL after an acknowledged save, SIGKILL after the synthetic provider effect, and a competing writer during quarantine commit. It also tests replaced guards, legacy and changed owner markers, stale observations and simulated post-rename sync failure. The sync tests inject syscall failures. The subprocess tests exercise process crashes. Hardware power-loss durability and production custody remain unverified. All packages, clocks and outcomes are fabricated.

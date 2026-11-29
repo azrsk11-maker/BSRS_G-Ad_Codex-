@@ -1,0 +1,22 @@
+name: Synthetic recovery journal
+on:
+  pull_request:
+    branches: [main, 'codex/**']
+    paths:
+      - '.github/workflows/synthetic-recovery-journal.yml'
+      - 'tools/recovery-package/expiry-runner/**'
+permissions:
+  contents: read
+concurrency:
+  group: synthetic-recovery-journal-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  linux-journal:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Exercise local process exclusion and synthetic expiry on Linux
+        run: node --test --test-reporter=tap tools/recovery-package/expiry-runner/local-journal.test.mjs
