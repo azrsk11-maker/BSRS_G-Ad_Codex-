@@ -19,7 +19,12 @@ HOSTED_DOCUMENTS = ("hosted_route_receipt", "hosted_cutover", "candidate_deliver
 MEASUREMENT_DOCUMENTS = ("hosted_measurement_checks", "provider_configuration", "provider_configuration_receipt")
 INDIA_MEASUREMENT_DOCUMENTS = ("india_provider_configuration", "india_provider_configuration_receipt")
 
-CUTOVER_SCHEMA = "bsre.offplan.hosted-cutover-evidence.v2"
+CUTOVER_SCHEMA = "bsre.offplan.hosted-cutover-evidence.v3"
+PREIMAGE_VERSION = "0.2.12"
+PREIMAGE_SHA256 = "fe7c6d2fd8d6e23d78f77f6a3b08dd12b648fe7731931d42c323019e20b1ab79"
+PREIMAGE_MEMBER_COUNT = 30
+PREIMAGE_PLUGIN_PATH = "public_html/wp-content/plugins/bsre-enquiries"
+PREIMAGE_PROVENANCE = "AUTHENTICATED_SITE_SCOPED_FILE_MANAGER_SELECTED_FOLDER_DOWNLOAD_ZIP"
 DELIVERY_SCHEMA = "bsre.offplan.candidate-delivery-evidence.v1"
 DELIVERY_SOURCES = {
     "private_lead_sheet": "AUTHENTICATED_PRIVATE_LEAD_SHEET_READBACK",
@@ -245,6 +250,28 @@ def _published_privacy(documents, pins, public, scope, earliest, latest):
     return checked_at
 
 
+def _installed_preimage(cutover, earliest, cutover_at):
+    preimage = cutover["installed_preimage"]
+    observed = _observation(preimage, {
+        "site_origin", "plugin_path", "active_version", "export_sha256", "matching_receipt",
+    }, PREIMAGE_PROVENANCE, earliest, cutover_at)
+    receipt = _fields(preimage["matching_receipt"], {
+        "status", "export_sha256", "rollback_sha256", "matched_members",
+        "authenticated_host_origin_verified_here", "production_change_authorized",
+    }, "installed preimage comparison")
+    require(observed < cutover_at and preimage["site_origin"] == SITE
+            and preimage["plugin_path"] == PREIMAGE_PLUGIN_PATH and preimage["active_version"] == PREIMAGE_VERSION
+            and digest(preimage["export_sha256"]) and receipt["export_sha256"] == preimage["export_sha256"]
+            and preimage["source_evidence_sha256"] not in {preimage["export_sha256"], cutover["source_evidence_sha256"]}
+            and receipt["status"] == "MATCHED_RETAINED_ROLLBACK_MEMBERS"
+            and receipt["rollback_sha256"] == PREIMAGE_SHA256
+            and type(receipt["matched_members"]) is int and receipt["matched_members"] == PREIMAGE_MEMBER_COUNT
+            and receipt["authenticated_host_origin_verified_here"] is False
+            and receipt["production_change_authorized"] is False,
+            "A fresh authenticated installed preimage must match the exact retained predecessor before cutover")
+    return preimage["observed_at_utc"]
+
+
 def verify_hosted_evidence(documents, pins, ads, *, not_before, now):
     """Bind authenticated cutover, current delivery and public disclosures to reconciled routes."""
     earliest, latest = _bounds(not_before, now)
@@ -257,7 +284,7 @@ def verify_hosted_evidence(documents, pins, ads, *, not_before, now):
     cutover_observed = _observation(cutover, {
         "schema", "site_origin", "scope_sha256", "hosted_route_receipt_sha256", "installed_version",
         "installed_archive_sha256", "cutover_at_utc", "cache_opcache_verified", "receipt_lock_verified", "rollback",
-        "candidate_delivery_sha256",
+        "candidate_delivery_sha256", "installed_preimage",
     }, "AUTHENTICATED_HOST_AND_WORDPRESS_CUTOVER", earliest, native_observed)
     cutover_at = _utc(cutover["cutover_at_utc"])
     require(cutover["schema"] == CUTOVER_SCHEMA and cutover["site_origin"] == SITE
@@ -268,6 +295,7 @@ def verify_hosted_evidence(documents, pins, ads, *, not_before, now):
             and cutover["installed_version"] == FORWARD_VERSION and cutover["installed_archive_sha256"] == FORWARD_SHA256
             and cutover["cache_opcache_verified"] is True and cutover["receipt_lock_verified"] is True,
             "Authenticated cutover, current cache and receipt lock must match the exact installed forward archive")
+    preimage_observed = _installed_preimage(cutover, earliest, cutover_at)
     rollback = _fields(cutover["rollback"], {"version", "archive_sha256", "public_routes"}, "rollback scope")
     require(rollback["version"] == RECOVERY_VERSION and rollback["archive_sha256"] == RECOVERY_SHA256
             and _same_ids(rollback["public_routes"], public), "Direct recovery archive or native rollback scope differs")
@@ -281,6 +309,8 @@ def verify_hosted_evidence(documents, pins, ads, *, not_before, now):
         "public_routes": dict(public),
         "forward_archive_sha256": FORWARD_SHA256,
         "recovery_archive_sha256": RECOVERY_SHA256,
+        "installed_preimage_version": PREIMAGE_VERSION,
+        "installed_preimage_observed_at_utc": preimage_observed,
         "route_observed_at_utc": web_observed.strftime("%Y-%m-%dT%H:%M:%SZ"),
         "cutover_observed_at_utc": cutover["observed_at_utc"],
         "privacy_observed_at_utc": privacy_observed.strftime("%Y-%m-%dT%H:%M:%SZ"),

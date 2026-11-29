@@ -96,6 +96,17 @@ def fixture(*selected):
         **shared, "schema": review.CUTOVER_SCHEMA, "installed_version": review.FORWARD_VERSION,
         "installed_archive_sha256": review.FORWARD_SHA256, "cache_opcache_verified": True,
         "cutover_at_utc": "2026-11-29T19:38:00Z", "candidate_delivery_sha256": pins["candidate_delivery"],
+        "installed_preimage": {
+            **observed(review.PREIMAGE_PROVENANCE, 36, "3"),
+            "site_origin": review.SITE, "plugin_path": review.PREIMAGE_PLUGIN_PATH,
+            "active_version": review.PREIMAGE_VERSION, "export_sha256": "4" * 64,
+            "matching_receipt": {
+                "status": "MATCHED_RETAINED_ROLLBACK_MEMBERS",
+                "export_sha256": "4" * 64, "rollback_sha256": review.PREIMAGE_SHA256,
+                "matched_members": review.PREIMAGE_MEMBER_COUNT, "authenticated_host_origin_verified_here": False,
+                "production_change_authorized": False,
+            },
+        },
         "receipt_lock_verified": True, "rollback": {
             "version": review.RECOVERY_VERSION, "archive_sha256": review.RECOVERY_SHA256, "public_routes": dict(public),
         },
@@ -183,6 +194,8 @@ class HostedReviewTests(unittest.TestCase):
         self.assertEqual(public["public_routes"], {UAE: 26751})
         self.assertEqual(public["forward_archive_sha256"], review.FORWARD_SHA256)
         self.assertEqual(public["recovery_archive_sha256"], review.RECOVERY_SHA256)
+        self.assertEqual(public["installed_preimage_version"], "0.2.12")
+        self.assertEqual(public["installed_preimage_observed_at_utc"], "2026-11-29T19:36:00Z")
         self.assertEqual(public["delivery_mode"], "EXISTING_GENUINE_RECEIPT")
         result = measurement(documents, pins, ads)
         self.assertEqual(result["status"], "PRELAUNCH_CONFIGURATION_MATCHED")
@@ -315,7 +328,7 @@ class HostedReviewTests(unittest.TestCase):
     def test_install_and_direct_recovery_must_match_exact_archives_and_scope(self):
         for field, value in [("installed_version", "0.2.12"), ("installed_archive_sha256", review.RECOVERY_SHA256),
                              ("cache_opcache_verified", False), ("receipt_lock_verified", False),
-                             ("schema", "bsre.offplan.hosted-cutover-evidence.v1"),
+                             ("schema", "bsre.offplan.hosted-cutover-evidence.v2"),
                              ("cutover_at_utc", "2026-11-29T19:39:01Z"),
                              ("candidate_delivery_sha256", "0" * 64),
                              ("hosted_route_receipt_sha256", "0" * 64)]:
@@ -328,6 +341,46 @@ class HostedReviewTests(unittest.TestCase):
         documents["hosted_cutover"]["rollback"]["public_routes"] = {UAE: 26750}
         with self.assertRaisesRegex(ValueError, "recovery archive or native rollback scope"):
             hosted(documents, pins, ads)
+
+    def test_installed_preimage_must_be_separate_authenticated_capture_before_cutover(self):
+        documents, pins, ads = fixture(UAE)
+        cutover = documents["hosted_cutover"]
+        valid = cutover.pop("installed_preimage")
+        with self.assertRaisesRegex(ValueError, "Unexpected observation fields"):
+            hosted(documents, pins, ads)
+
+        for field, value in (
+            ("observed_at_utc", "2026-11-29T19:34:59Z"),
+            ("observed_at_utc", cutover["cutover_at_utc"]),
+            ("observed_at_utc", "2026-11-29T19:38:01Z"),
+            ("provenance", "UNAUTHENTICATED_LOCAL_ZIP"),
+            ("source_evidence_sha256", cutover["source_evidence_sha256"]),
+            ("source_evidence_sha256", valid["export_sha256"]),
+            ("site_origin", "https://other.example"),
+            ("plugin_path", "public_html/wp-content/plugins"),
+            ("active_version", review.FORWARD_VERSION),
+            ("export_sha256", "5" * 64),
+        ):
+            with self.subTest(field=field, value=value), self.assertRaises(ValueError):
+                cutover["installed_preimage"] = {**valid, field: value}
+                hosted(documents, pins, ads)
+
+    def test_installed_preimage_must_reuse_exact_offline_member_comparison(self):
+        documents, pins, ads = fixture(UAE)
+        preimage = documents["hosted_cutover"]["installed_preimage"]
+        valid = preimage["matching_receipt"]
+        for field, value in (
+            ("status", "HOLD"),
+            ("rollback_sha256", review.RECOVERY_SHA256),
+            ("matched_members", 29),
+            ("matched_members", 30.0),
+            ("authenticated_host_origin_verified_here", True),
+            ("production_change_authorized", True),
+        ):
+            with self.subTest(field=field, value=value):
+                preimage["matching_receipt"] = {**valid, field: value}
+                with self.assertRaisesRegex(ValueError, "fresh authenticated installed preimage"):
+                    hosted(documents, pins, ads)
 
     def test_candidate_delivery_requires_exact_scope_unchanged_destinations_and_zero_new_activity(self):
         for field, value in [("source_evidence_sha256", review.EXCLUDED_TEST_SHA256),
