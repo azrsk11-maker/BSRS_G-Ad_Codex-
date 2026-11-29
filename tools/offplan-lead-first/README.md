@@ -61,6 +61,21 @@ The earlier six-verified/94-incomplete roadmap is preserved. The full libraries,
 
 The owner explicitly added India within the sameAED2,500aggregate average/day. India preparation uses English(en-IN,Google language1000), matching the existing English enquiry workflow; no Hindi or other Indian-language coverage is inferred. The operator proposed UAE1,000/DE350/FR300/IN500/TW350 for initial testing; that allocation was subsequently applied once as recorded below. It is not a country split supplied by the owner or a performance forecast. The compiler itself never changes live budgets.
 
+### Media spend planning
+
+The five budgets in the launch plan match the 24 November paused-account readback. For ordinary Search campaigns, Google uses up to twice the highest average daily budget set that day and a standard monthly limit of 30.4 times the average daily budget. This table assumes the five budgets stay constant for a full calendar month. All amounts are AED before VAT. [Saved budget readback](native-paused/APPLIED.json) · [Google Ads spending limits](https://support.google.com/google-ads/answer/10486637?hl=en)
+
+| Market | Average daily budget | Ordinary daily billed limit | Standard full-month billed limit |
+| --- | ---: | ---: | ---: |
+| UAE | 1,000 | 2,000 | 30,400 |
+| Germany | 350 | 700 | 10,640 |
+| France | 300 | 600 | 9,120 |
+| India | 500 | 1,000 | 15,200 |
+| Taiwan | 350 | 700 | 10,640 |
+| **Five-campaign total** | **2,500** | **5,000** | **76,000** |
+
+Meeting the target of 345 enquiries per day at the full average allocation would require about AED7.25 per enquiry before VAT. The projection does not supply a realised cost per lead or an account invoice amount. For the actual release month, use the current budget report, billable month-to-date spend and budget-change history. Include existing account exposure and taxes separately. Staffed hours can influence when ads run, while Google still uses calendar days for its monthly budget pacing. [Google Ads budget changes](https://support.google.com/google-ads/answer/10487143?hl=en)
+
 The package now contains4country-page drafts,62authored phrases/124exact-or-phrase placements and76RSA assets. All forms remain the existing English funnel until separate native integration. The three non-English form-language candidates retain their original offline-only scope. India reference2356 was extracted from the same pinned official catalog, with no new download or account/policy acceptance. The later paused construction is recorded below; actual launch still needs the remaining live settings, intake/privacy/country/platform gates.
 
 [The provider-native paused campaign batch](native-paused/README.md) is a distinct reviewed artifact. Its pre-apply Google preview accepted5changes/0errors; the batch was subsequently applied once and all five remainPaused at totalAED2,500average/day. It is not the review-only keyword/RSA CSV format, a replay, an activation or native runtime acceptance.
