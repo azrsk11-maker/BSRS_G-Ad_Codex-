@@ -15,7 +15,18 @@ The operator authenticates the custodian, checks coverage and obtains the approv
 - **Contacts** is an array of `event_id`, `case_key`, `stage`, `channel`, `source_kind`, `source_evidence_ref`, `occurred_at_utc` and `recorded_at_utc`. The `human_attempt` stage requires `authorized_ledger` evidence. The `conversation_verified` stage requires `authorized_ledger` or `contact_provider` evidence. Use `phone`, `whatsapp` or `email` for these stages. The diagnostic `phone_click` and `whatsapp_click` stages require the corresponding channel and `browser_diagnostic`. For `automated_ack`, use `system_ack` and one of `email`, `whatsapp` or `web`. The timing section measures the earliest evidenced human attempt with the existing 10:00–19:00 staffed clock and 30-minute target. Verified conversations have separate counts by case and channel. Clicks and acknowledgments count toward neither measure.
 - **Delivery** is an array of `event_id`, `case_key`, `accepted_event_key`, `destination`, `target_record_ref`, `observed_at_utc` and `source_kind`. The private Lead Sheet requires `private_lead_sheet` with `authenticated_sheet_row`. The Marketing inbox requires `marketing_inbox` with `authenticated_mailbox_message`. Delivery is complete per case when exactly one target record exists at both destinations. Multiple target records are exceptions. Outbox status alone supplies no matched inbox message.
 
-Output contains aggregate counts, the date and cutoff, and any held sections. Incomplete or invalid optional streams leave their counts null while valid sections remain available. Complete reviewed empty sources can establish zero. TEST cases are excluded, and fixture numbers appear only under `fixture_counts`. Exit code `3` indicates a held section. An eligible daily lead awaiting contact describes that intake cohort. Earlier open cases, actual operating performance and capacity require separate approved evidence.
+Output contains aggregate counts, the date and cutoff, and any held sections. Incomplete or invalid optional streams leave their counts null while valid sections remain available. Complete reviewed empty sources can establish zero. TEST cases are excluded, and fixture numbers appear only under `fixture_counts`. Exit code `3` indicates a held section.
+
+### Opening first-attempt backlog
+
+To include earlier enquiries awaiting a first human attempt at the start of the day, use review schema `bsre-daily-lead-operations-review-v2`. It adds an `opening_backlog` entry to `sources` with the same `complete` and `sha256` fields. Pass the corresponding private JSON projection with `--opening-backlog BACKLOG_JSON`. Version 1 continues to report the selected day's intake.
+
+The custodian reviews the opening snapshot for complete coverage at Dubai midnight and all in-day attempts on those cases through the evidence cutoff. The projection contains two arrays:
+
+- `cases` uses the intake fields and includes only cases accepted before the selected day that were still awaiting a first human attempt at its opening. Case and acceptance identifiers must be distinct from the selected day's intake.
+- `contacts` uses the existing contact fields with occurrences in the selected day from opening inclusive to closing exclusive. Evidence may be recorded later, through the reviewed cutoff. A verified `human_attempt` clears a case from the opening queue. Inbound conversations, clicks and automated acknowledgments preserve its queue status. A reused contact event ID or source occurrence reference across the two validated contact streams makes both contact results unknown.
+
+The result reports the opening case count, the number first attempted during the selected day, and the balance at close. It measures the first-attempt queue for earlier enquiries. A full case-disposition backlog, accountable follow-up and measured capacity require their own operating evidence.
 
 ## Original four-campaign release packet
 

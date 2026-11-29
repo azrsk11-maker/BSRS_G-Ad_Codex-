@@ -78,7 +78,7 @@ def _measure_attempts(cases, attempts, as_of_utc):
         raise ValueError("CONTACT_TIMING_INVALID") from None
 
 
-def summarize_contact_events(cases, events, as_of_utc):
+def summarize_contact_events(cases, events, as_of_utc, *, occurred_in=None):
     """Return staffed first-attempt timing and distinct verified contact cases.
 
     Cases are keyed by opaque case key. Events are a bounded list of dictionaries
@@ -87,6 +87,7 @@ def summarize_contact_events(cases, events, as_of_utc):
     channel and evidence source must match STAGE_EVIDENCE. Reviewed browser
     clicks may precede acceptance. The other events must follow acceptance,
     and all recording must occur between occurrence and the reviewed cutoff.
+    When supplied, occurred_in additionally bounds occurrences to [start, end).
     Exact retries are folded. Changed events or reused occurrence evidence
     under another event ID raise ValueError using fixed, non-identifying codes.
     A verified conversation never supplies a missing first human attempt.
@@ -124,6 +125,8 @@ def summarize_contact_events(cases, events, as_of_utc):
         recorded = _utc(recorded_at)
         if not occurred <= recorded <= cutoff or (stage not in DIAGNOSTIC_CLICKS and occurred < accepted):
             raise ValueError("CONTACT_EVENT_CLOCK_CONFLICT")
+        if occurred_in is not None and not occurred_in[0] <= occurred < occurred_in[1]:
+            raise ValueError("CONTACT_EVENT_OUTSIDE_WINDOW")
         seen[event_id] = event
         evidence.add(occurrence)
         if is_test:

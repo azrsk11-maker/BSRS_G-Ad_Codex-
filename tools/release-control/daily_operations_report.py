@@ -14,6 +14,9 @@ from staff_timing import DUBAI
 
 REVIEW_SCHEMA = "bsre-daily-lead-operations-review-v1"
 REPORT_SCHEMA = "bsre-daily-lead-operations-report-v1"
+BACKLOG_REVIEW_SCHEMA = "bsre-daily-lead-operations-review-v2"
+BACKLOG_REPORT_SCHEMA = "bsre-daily-lead-operations-report-v2"
+BACKLOG_SECTION = "opening_backlog"
 SECTIONS = ("intake", "contacts", "delivery")
 REVIEW_FIELDS = {
     "schema", "scope", "approval_ref", "source_ref", "dubai_date",
@@ -52,11 +55,14 @@ def dates(review, now_utc):
 def read_review(path, approved_review_sha256, now_utc):
     require(matches(SHA256, approved_review_sha256))
     review = load_json(path, approved_review_sha256)
-    require(exact_fields(review, REVIEW_FIELDS) and review["schema"] == REVIEW_SCHEMA)
+    require(exact_fields(review, REVIEW_FIELDS) and review["schema"] in (REVIEW_SCHEMA, BACKLOG_REVIEW_SCHEMA))
     require(review["scope"] in ("business", "fixture")
             and matches(OPAQUE_ID, review["approval_ref"]) and matches(OPAQUE_ID, review["source_ref"]))
     sources = review["sources"]
-    require(exact_fields(sources, set(SECTIONS)))
+    expected_sources = set(SECTIONS)
+    if review["schema"] == BACKLOG_REVIEW_SCHEMA:
+        expected_sources.add(BACKLOG_SECTION)
+    require(exact_fields(sources, expected_sources))
     for info in sources.values():
         require(exact_fields(info, {"complete", "sha256"}) and type(info["complete"]) is bool)
         require(matches(SHA256, info["sha256"]) if info["complete"] else info["sha256"] is None)
@@ -70,7 +76,8 @@ def intake_cases(rows, start, end):
     for row in rows:
         require(exact_fields(row, CASE_FIELDS) and matches(OPAQUE_ID, row["case_key"])
                 and matches(OPAQUE_ID, row["accepted_event_key"]) and type(row["is_test"]) is bool)
-        require(start <= instant(row["accepted_at_utc"]) < end)
+        accepted = instant(row["accepted_at_utc"])
+        require((start is None or start <= accepted) and accepted < end)
         key = row["case_key"]
         if key in cases:
             require(cases[key] == row)
@@ -79,6 +86,30 @@ def intake_cases(rows, start, end):
         cases[key] = row
         accepted_events.add(row["accepted_event_key"])
     return cases
+
+
+def summarize_opening_backlog(projection, day_cases, start, end, as_of_utc):
+    require(exact_fields(projection, {"cases", "contacts"}))
+    prior = intake_cases(projection["cases"], None, start)
+    day_events = {row["accepted_event_key"] for row in day_cases.values()}
+    require(prior.keys().isdisjoint(day_cases))
+    require(all(row["accepted_event_key"] not in day_events for row in prior.values()))
+    summary = summarize_contact_events(prior, projection["contacts"], as_of_utc, occurred_in=(start, end))
+    opening = summary["eligible_case_count"]
+    remaining = summary["first_attempt_timing"]["missing_first_attempt_count"]
+    return {
+        "opening_cases_awaiting_first_attempt": opening,
+        "opening_cases_first_attempted_in_day": opening - remaining,
+        "opening_cases_still_awaiting_first_attempt_at_close": remaining,
+    }
+
+
+def contact_sources_conflict(day_contacts, prior_contacts):
+    day_event_ids = {row["event_id"] for row in day_contacts}
+    day_occurrences = {(row["source_kind"], row["source_evidence_ref"]) for row in day_contacts}
+    return any(row["event_id"] in day_event_ids
+               or (row["source_kind"], row["source_evidence_ref"]) in day_occurrences
+               for row in prior_contacts)
 
 
 def empty_result():
@@ -104,7 +135,8 @@ def utc_text(value):
     return value.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def daily_operations_report(review_path, approved_review_sha256, *, intake, contacts=None, delivery=None, now_utc):
+def daily_operations_report(review_path, approved_review_sha256, *, intake, contacts=None, delivery=None,
+                            opening_backlog=None, now_utc):
     """Approval and source completeness are established by the authorized operator."""
     result = empty_result()
     holds = result["holds"]
@@ -114,6 +146,13 @@ def daily_operations_report(review_path, approved_review_sha256, *, intake, cont
         holds["review"] = "CURRENT_APPROVED_DAILY_REVIEW_REQUIRED"
         return result
 
+    include_backlog = review["schema"] == BACKLOG_REVIEW_SCHEMA
+    if not include_backlog and opening_backlog is not None:
+        holds["review"] = "CURRENT_APPROVED_DAILY_BACKLOG_REVIEW_REQUIRED"
+        return result
+    if include_backlog:
+        result["schema"] = BACKLOG_REPORT_SCHEMA
+        result["counts"][BACKLOG_SECTION] = None
     as_of_utc = review["evidence_as_of_utc"]
     result["review_sha256"] = approved_review_sha256
     result["window"] = {
@@ -126,13 +165,27 @@ def daily_operations_report(review_path, approved_review_sha256, *, intake, cont
     if cases is None:
         return result
 
+    day_contacts = resolve_source("contacts", sources["contacts"], contacts, holds,
+                                  lambda rows: (summarize_contact_events(cases, rows, as_of_utc), rows))
+    contact_counts, contact_rows = day_contacts if day_contacts is not None else (None, ())
     counts = {
         "intake": {"accepted_enquiries": sum(not row["is_test"] for row in cases.values())},
-        "contacts": resolve_source("contacts", sources["contacts"], contacts, holds,
-                                   lambda rows: summarize_contact_events(cases, rows, as_of_utc)),
+        "contacts": contact_counts,
         "delivery": resolve_source("delivery", sources["delivery"], delivery, holds,
                                    lambda rows: summarize_delivery(cases, rows, as_of_utc)),
     }
+    if include_backlog:
+        backlog = resolve_source(
+            BACKLOG_SECTION, sources[BACKLOG_SECTION], opening_backlog, holds,
+            lambda projection: (summarize_opening_backlog(projection, cases, start, end, as_of_utc),
+                                projection["contacts"]),
+        )
+        backlog_counts, backlog_contacts = backlog if backlog is not None else (None, ())
+        counts[BACKLOG_SECTION] = backlog_counts
+        if contact_sources_conflict(contact_rows, backlog_contacts):
+            for section in ("contacts", BACKLOG_SECTION):
+                counts[section] = None
+                holds[section] = "CROSS_SOURCE_CONTACT_IDENTITY_CONFLICT"
     if review["scope"] == "fixture":
         result.update(status="SYNTHETIC_FIXTURE_ONLY", fixture_counts=counts)
     else:
@@ -148,11 +201,12 @@ def main():
     parser.add_argument("--intake", required=True, type=Path)
     parser.add_argument("--contacts", type=Path)
     parser.add_argument("--delivery", type=Path)
+    parser.add_argument("--opening-backlog", type=Path)
     parser.add_argument("--now-utc", required=True)
     args = parser.parse_args()
     report = daily_operations_report(
         args.review, args.approved_review_sha256, intake=args.intake, contacts=args.contacts,
-        delivery=args.delivery, now_utc=args.now_utc,
+        delivery=args.delivery, opening_backlog=args.opening_backlog, now_utc=args.now_utc,
     )
     print(json.dumps(report, sort_keys=True))
     return 3 if report["holds"] else 0
