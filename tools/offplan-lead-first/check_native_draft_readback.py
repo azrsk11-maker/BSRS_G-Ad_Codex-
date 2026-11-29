@@ -73,7 +73,7 @@ def verify_inventory(capture, now):
     return by_id
 
 
-def verify_protected(pages, options):
+def verify_protected(pages, options, *, india_published=False):
     exact_fields(options, OPTIONS, "Incomplete off-plan runtime option readback")
     require(all(type(options[key]) is int and options[key] == expected for key, expected in
                 (("bsre_parent_draft", 26750), ("bsre_draft_pages_offplan_id", 26751))),
@@ -91,8 +91,10 @@ def verify_protected(pages, options):
             and canonical.get("password_protected") is False and canonical.get("bsre_service_meta") == ["off-plan"],
             "Protected published canonical page differs")
     require(india.get("post_parent") == 0 and india.get("post_name") == india.get("page_uri") == INDIA_SLUG
-            and india.get("post_status") == "draft" and india.get("page_template") == ""
-            and india.get("password_protected") is False, "Protected India draft differs")
+            and india.get("post_status") == ("publish" if india_published else "draft")
+            and india.get("page_template") == "" and india.get("password_protected") is False
+            and (not india_published or india.get("public_permalink") == f"{SITE}/{INDIA_SLUG}/"),
+            "Protected India published page differs" if india_published else "Protected India draft differs")
     require(not any((page["id"] != 26750 and claims_route(page, "enquire", 0))
                     or (page["id"] != 26751 and claims_route(page, "enquire/off-plan", 26750))
                     for page in pages.values()), "Another page claims the protected hub or canonical route")

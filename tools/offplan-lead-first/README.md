@@ -107,6 +107,17 @@ python3 -B check_native_draft_batch.py BEFORE.json BEFORE_SHA256 AFTER.json AFTE
 
 The batch checker requires every preexisting row's captured fields and both empty alias maps to be preserved. The eight added records must match the planned root slugs exactly and use draft status, the default template, no password and no public permalink, previous slugs or service or hub markers. Success exits `0`. A mismatch or missing evidence emits `HOLD` and exits `3`. Verify title and body hashes, editorial approval, CMS ownership and G055, hosted rewrites and publication authority with their own evidence. Both checkers read local captures only.
 
+## Hosted native route readback
+
+After separately authorized publication, capture a fresh complete [native inventory](capture_native_draft_inventory.php). Keep the existing pinned draft batch result for any newly published mapped route. The canonical UAE route and the fixed India English ID require no eight-page batch result. Use a private reviewed route file with schema `bsre.offplan.hosted-route-review.v1`, `site_origin` set to `https://blackswanrealestate.ae`, the exact `forward_archive_sha256`, and a `public_routes` object mapping each reviewed route to its full first-party plugin script and stylesheet URLs with the reviewed version query. Include the canonical UAE route. Derive expected asset URLs from the exact approved rendering, separately from the hosted observation.
+
+```text
+python -B capture_hosted_native_routes.py REVIEW REVIEW_SHA256 WEB_CAPTURE
+python -B check_hosted_native_routes.py INVENTORY INVENTORY_SHA256 WEB_CAPTURE WEB_SHA256 REVIEW REVIEW_SHA256 ARCHIVE ARCHIVE_SHA256 --draft-batch BATCH BATCH_SHA256
+```
+
+Omit `--draft-batch` when the eight new drafts have yet to be staged and no mapped route is selected. Capture public evidence after the authenticated inventory on the same Dubai date. The collector makes direct GETs to ten fixed public paths and fetches only matching reviewed first-party plugin assets, once per URL. It follows zero redirects, executes zero scripts and submits zero forms. It retains normalized observations and response hashes. A mismatch returns `HOLD` with exit `3`. An identity receipt confirms selected CMS IDs, same-origin intake endpoints, exact public canonicals, locale and matching served asset bytes. Held routes must remain non-interactive and unavailable. The receipt carries no authority for publication, tracking or campaign activation. Private captures and archives stay outside Git.
+
 ## Read-only Ads account settings verification
 
 Use `check_ads_settings_readback.py CAPTURE.json SHA256` to compare a private, complete Ads Settings capture with the five prepared campaign IDs and their per-campaign allocations. For subsequent prelaunch readbacks, supply `--reference BASELINE.json --reference-sha256 SHA256` to detect identity and status drift across all 24 paused or removed campaigns. The checker records the displayed schedule and keeps readiness at `HOLD`. Effective inherited settings, reviewed assets and serving children require dedicated readbacks.
