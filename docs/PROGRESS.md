@@ -1,3 +1,7 @@
+## Off-plan recovery controls · 30 November 2026
+
+The exact 0.2.30 package preserves canonical UAE measurement when configured. The recovery instructions now identify the native Ads and master measurement controls and the action-time PHP worker and CDN readbacks. The exact 0.2.29 and 0.2.30 settings and runtime modules passed 24 synthetic-boundary lease checks. Two resident FastCGI workers passed 16 loopback checks on exact 0.2.12, 0.2.29 and 0.2.30 artifacts. Under the test profile, each worker retained its old executable copy until its cache reset. Hosted settings and the live release remain open. [Off-plan recovery instructions](../tools/offplan-lead-first/README.md#stop-faulty-measurement-and-verify-recovery)
+
 ## Genuine hosted delivery evidence · 30 November 2026
 
 The exact 0.2.29 candidate checks local readiness before it can send a signed intake. Hosted release review now requires an existing genuine receipt from the deployed candidate with an independently reconciled Lead Sheet row and Marketing inbox message. It preserves zero additional submissions or conversions and the original TEST exclusion. All 180 off-plan tests passed locally. The live candidate delivery evidence remains open. [Hosted review](../tools/offplan-lead-first/README.md#current-off-plan-release-review)
