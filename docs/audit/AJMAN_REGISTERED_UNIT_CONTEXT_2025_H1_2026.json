@@ -1,0 +1,97 @@
+{
+  "schema": "bsre.ajman.registered-unit-context.v1",
+  "status": "VERIFIED_SOURCE_CONTEXT_ONLY",
+  "goal": "G096",
+  "property_destination": "Ajman",
+  "title": "Real Estate Units Registration",
+  "publisher": "Ajman Department of Land and Real Estate Regulation",
+  "license": "CC BY 4.0",
+  "dataset_page": "https://data.ajman.ae/explore/assets/real-estate-units-registration/",
+  "data_processed_at": "2026-08-21T04:36:00.775000+00:00",
+  "sources": {
+    "DATASET-METADATA.json": {
+      "url": "https://data.ajman.ae/api/explore/v2.1/catalog/datasets/real-estate-units-registration",
+      "sha256": "40e808c4fabe671a3c07335de5c2189431570bcfabad3118f2225dfbe26b0984"
+    },
+    "QUARTERLY-AGGREGATES.json": {
+      "url": "https://data.ajman.ae/api/explore/v2.1/catalog/datasets/real-estate-units-registration/records?select=year%2Cquarter%2Ccount%28%2A%29%20as%20source_rows%2Ccount%28initial_certificates_count%29%20as%20initial_count_rows%2Ccount%28title_deeds_count%29%20as%20title_count_rows%2Csum%28initial_certificates_count%29%20as%20initial_total%2Csum%28title_deeds_count%29%20as%20title_total%2Csum%28initial_certificates_values_in_aed%29%20as%20initial_value_aed%2Csum%28title_deeds_values_in_aed%29%20as%20title_value_aed&where=year%20%3E%3D%202025&group_by=year%2Cquarter&order_by=year%2Cquarter&limit=20",
+      "sha256": "ba19a9ae23a3a34092d52b9c1c2036982568c478d66110d42bbc9fcccae4a283"
+    },
+    "UNIT-TYPE-CROSSCHECK.json": {
+      "url": "https://data.ajman.ae/api/explore/v2.1/catalog/datasets/real-estate-units-registration/records?select=year%2Cquarter%2Cunit_type_english%2Ccount%28%2A%29%20as%20source_rows%2Csum%28initial_certificates_count%29%20as%20initial_total%2Csum%28title_deeds_count%29%20as%20title_total%2Csum%28initial_certificates_values_in_aed%29%20as%20initial_value_aed%2Csum%28title_deeds_values_in_aed%29%20as%20title_value_aed&where=year%20%3E%3D%202025&group_by=year%2Cquarter%2Cunit_type_english&order_by=year%2Cquarter%2Cunit_type_english&limit=100",
+      "sha256": "50d7afd2144898d613a96a948d1853905f6aad8639fa75188eb667a540b6e78e"
+    }
+  },
+  "population": "Published tentative sale registration and final sale registration transaction fields for units in Ajman real estate development projects.",
+  "unit": "Reported transaction counts and summed AED, values rounded to two decimal places.",
+  "quarterly_aggregates": [
+    {
+      "period": "2025-Q1",
+      "source_rows": 186,
+      "initial_registrations": 1205,
+      "final_registrations": 372,
+      "initial_value_aed": "1043535108.97",
+      "final_value_aed": "202855342.54"
+    },
+    {
+      "period": "2025-Q2",
+      "source_rows": 220,
+      "initial_registrations": 486,
+      "final_registrations": 270,
+      "initial_value_aed": "671288028.22",
+      "final_value_aed": "247181397.81"
+    },
+    {
+      "period": "2025-Q3",
+      "source_rows": 227,
+      "initial_registrations": 798,
+      "final_registrations": 276,
+      "initial_value_aed": "621748237.94",
+      "final_value_aed": "119231692.30"
+    },
+    {
+      "period": "2025-Q4",
+      "source_rows": 234,
+      "initial_registrations": 508,
+      "final_registrations": 277,
+      "initial_value_aed": "350241486.79",
+      "final_value_aed": "310481591.24"
+    },
+    {
+      "period": "2026-Q1",
+      "source_rows": 220,
+      "initial_registrations": 393,
+      "final_registrations": 192,
+      "initial_value_aed": "317142487.31",
+      "final_value_aed": "180086641.76"
+    },
+    {
+      "period": "2026-Q2",
+      "source_rows": 229,
+      "initial_registrations": 1202,
+      "final_registrations": 162,
+      "initial_value_aed": "918673050.02",
+      "final_value_aed": "174796529.62"
+    }
+  ],
+  "reconciliation": {
+    "quarter_groups": 6,
+    "quarter_and_unit_type_groups": 33,
+    "coverage": "All returned groups for year >= 2025 at the captured data version. Both count fields present on every included source row.",
+    "value_difference_tolerance_aed": "0.00001",
+    "verification_seconds": 0.028
+  },
+  "planning_context": {
+    "codes": [
+      "OFP",
+      "RDY"
+    ],
+    "allocation": "../google-ads/page_family_allocation.json",
+    "basis": "Registered development unit context, without a construction-stage or unique unit inference."
+  },
+  "limits": [
+    "Initial and final registrations count separate registry events and are not added into unique sales or buyers.",
+    "The source does not establish all transactions in Ajman, sales stage, available inventory, prospects, search demand or licensing.",
+    "New approved signals, cells, placements and release changes: zero."
+  ]
+}
