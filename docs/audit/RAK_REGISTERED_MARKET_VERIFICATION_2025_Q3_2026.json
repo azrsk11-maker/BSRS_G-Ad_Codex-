@@ -1,0 +1,136 @@
+{
+  "status": "passed",
+  "evidence_sha256": "8e7ff2896514793a94cd3e0c9ddce4a753f0fa656dd538574fc1be9a2f8a9bc9",
+  "https_fetch_count": 10,
+  "sources": {
+    "https://mun.rak.ae/home/rak-municipality/organizational-structure/lands-properties-sector/": [
+      {
+        "observed_at_utc": "2026-11-29T17:32:57+00:00",
+        "status": 200,
+        "final_url": "https://mun.rak.ae/home/rak-municipality/organizational-structure/lands-properties-sector/",
+        "content_type": "text/html",
+        "last_modified": null,
+        "bytes": 247438,
+        "sha256": "2dcb8d36ce391b2cf16e937818056965282cba3e8e88fb90c0623a279be08ace",
+        "matched_report_months": [
+          "2026-07",
+          "2026-08",
+          "2026-09"
+        ]
+      },
+      {
+        "observed_at_utc": "2026-11-29T17:32:59+00:00",
+        "status": 200,
+        "final_url": "https://mun.rak.ae/home/rak-municipality/organizational-structure/lands-properties-sector/",
+        "content_type": "text/html",
+        "last_modified": null,
+        "bytes": 247438,
+        "sha256": "0f649df871e42b3fa6bd7c29a58e3c3e459b7add4c2f35210a6f948e2a980bfa",
+        "matched_report_months": [
+          "2026-07",
+          "2026-08",
+          "2026-09"
+        ]
+      }
+    ],
+    "https://mun.rak.ae/wp-content/uploads/%D8%A7%D9%84%D8%AA%D8%B5%D8%B1%D9%81%D8%A7%D8%AA-%D8%A7%D9%84%D8%B9%D9%82%D8%A7%D8%B1%D9%8A%D8%A9-2026-%D9%8A%D9%88%D9%84%D9%8A%D9%88.pdf": [
+      {
+        "observed_at_utc": "2026-11-29T17:32:57+00:00",
+        "status": 200,
+        "final_url": "https://mun.rak.ae/wp-content/uploads/%D8%A7%D9%84%D8%AA%D8%B5%D8%B1%D9%81%D8%A7%D8%AA-%D8%A7%D9%84%D8%B9%D9%82%D8%A7%D8%B1%D9%8A%D8%A9-2026-%D9%8A%D9%88%D9%84%D9%8A%D9%88.pdf",
+        "content_type": "application/pdf",
+        "last_modified": "Wed, 28 Oct 2026 06:50:00 GMT",
+        "bytes": 352763,
+        "sha256": "f2fc35969517235da88b27bc10b8a9660bf2b015b37bdd0f569f499050b60442",
+        "embedded_text_characters": 0,
+        "pages": 1
+      },
+      {
+        "observed_at_utc": "2026-11-29T17:32:58+00:00",
+        "status": 200,
+        "final_url": "https://mun.rak.ae/wp-content/uploads/%D8%A7%D9%84%D8%AA%D8%B5%D8%B1%D9%81%D8%A7%D8%AA-%D8%A7%D9%84%D8%B9%D9%82%D8%A7%D8%B1%D9%8A%D8%A9-2026-%D9%8A%D9%88%D9%84%D9%8A%D9%88.pdf",
+        "content_type": "application/pdf",
+        "last_modified": "Wed, 28 Oct 2026 06:50:00 GMT",
+        "bytes": 352763,
+        "sha256": "f2fc35969517235da88b27bc10b8a9660bf2b015b37bdd0f569f499050b60442",
+        "embedded_text_characters": 0,
+        "pages": 1
+      }
+    ],
+    "https://mun.rak.ae/wp-content/uploads/%D8%A7%D9%84%D8%AA%D8%B5%D8%B1%D9%81%D8%A7%D8%AA-%D8%A7%D9%84%D8%B9%D9%82%D8%A7%D8%B1%D9%8A%D8%A9-2026-%D8%A7%D8%BA%D8%B3%D8%B7%D8%B3.pdf": [
+      {
+        "observed_at_utc": "2026-11-29T17:32:57+00:00",
+        "status": 200,
+        "final_url": "https://mun.rak.ae/wp-content/uploads/%D8%A7%D9%84%D8%AA%D8%B5%D8%B1%D9%81%D8%A7%D8%AA-%D8%A7%D9%84%D8%B9%D9%82%D8%A7%D8%B1%D9%8A%D8%A9-2026-%D8%A7%D8%BA%D8%B3%D8%B7%D8%B3.pdf",
+        "content_type": "application/pdf",
+        "last_modified": "Wed, 28 Oct 2026 06:50:25 GMT",
+        "bytes": 357310,
+        "sha256": "fc217976e43b3beea344a242ad3f6f8e06a2a669a55fab7e2bc0b301e3fab186",
+        "embedded_text_characters": 0,
+        "pages": 1
+      },
+      {
+        "observed_at_utc": "2026-11-29T17:32:58+00:00",
+        "status": 200,
+        "final_url": "https://mun.rak.ae/wp-content/uploads/%D8%A7%D9%84%D8%AA%D8%B5%D8%B1%D9%81%D8%A7%D8%AA-%D8%A7%D9%84%D8%B9%D9%82%D8%A7%D8%B1%D9%8A%D8%A9-2026-%D8%A7%D8%BA%D8%B3%D8%B7%D8%B3.pdf",
+        "content_type": "application/pdf",
+        "last_modified": "Wed, 28 Oct 2026 06:50:25 GMT",
+        "bytes": 357310,
+        "sha256": "fc217976e43b3beea344a242ad3f6f8e06a2a669a55fab7e2bc0b301e3fab186",
+        "embedded_text_characters": 0,
+        "pages": 1
+      }
+    ],
+    "https://mun.rak.ae/wp-content/uploads/%D8%A7%D9%84%D8%AA%D8%B5%D8%B1%D9%81%D8%A7%D8%AA-%D8%A7%D9%84%D8%B9%D9%82%D8%A7%D8%B1%D9%8A%D8%A91-2026-%D8%B3%D8%A8%D8%AA%D9%85%D8%A8%D8%B1.pdf": [
+      {
+        "observed_at_utc": "2026-11-29T17:32:57+00:00",
+        "status": 200,
+        "final_url": "https://mun.rak.ae/wp-content/uploads/%D8%A7%D9%84%D8%AA%D8%B5%D8%B1%D9%81%D8%A7%D8%AA-%D8%A7%D9%84%D8%B9%D9%82%D8%A7%D8%B1%D9%8A%D8%A91-2026-%D8%B3%D8%A8%D8%AA%D9%85%D8%A8%D8%B1.pdf",
+        "content_type": "application/pdf",
+        "last_modified": "Thu, 29 Oct 2026 10:52:50 GMT",
+        "bytes": 353879,
+        "sha256": "abd306422fa31c4b4ce7caae3faefd26a6a5ebd02f7b03e0017b85311345a107",
+        "embedded_text_characters": 0,
+        "pages": 1
+      },
+      {
+        "observed_at_utc": "2026-11-29T17:32:58+00:00",
+        "status": 200,
+        "final_url": "https://mun.rak.ae/wp-content/uploads/%D8%A7%D9%84%D8%AA%D8%B5%D8%B1%D9%81%D8%A7%D8%AA-%D8%A7%D9%84%D8%B9%D9%82%D8%A7%D8%B1%D9%8A%D8%A91-2026-%D8%B3%D8%A8%D8%AA%D9%85%D8%A8%D8%B1.pdf",
+        "content_type": "application/pdf",
+        "last_modified": "Thu, 29 Oct 2026 10:52:50 GMT",
+        "bytes": 353879,
+        "sha256": "abd306422fa31c4b4ce7caae3faefd26a6a5ebd02f7b03e0017b85311345a107",
+        "embedded_text_characters": 0,
+        "pages": 1
+      }
+    ],
+    "https://css.rak.ae/en/syvb2026/": [
+      {
+        "observed_at_utc": "2026-11-29T17:32:57+00:00",
+        "status": 200,
+        "final_url": "https://css.rak.ae/en/syvb2026/",
+        "content_type": "text/html",
+        "last_modified": null,
+        "bytes": 628000,
+        "sha256": "1218f6687a3a810a49ec329e1462ced797525236818cbc7189e612371dbe11e2",
+        "construction_table_7_2_sha256": "ab4adedd7a2869c61542bf315c12040e5ef4a36b796b9647e0808279f3cc1948"
+      },
+      {
+        "observed_at_utc": "2026-11-29T17:32:58+00:00",
+        "status": 200,
+        "final_url": "https://css.rak.ae/en/syvb2026/",
+        "content_type": "text/html",
+        "last_modified": null,
+        "bytes": 628000,
+        "sha256": "1218f6687a3a810a49ec329e1462ced797525236818cbc7189e612371dbe11e2",
+        "construction_table_7_2_sha256": "ab4adedd7a2869c61542bf315c12040e5ef4a36b796b9647e0808279f3cc1948"
+      }
+    ]
+  },
+  "quarter_chart_value_matches": 18,
+  "quarter_group_sums_verified": 6,
+  "planning_blob_checks": 8,
+  "verification_scope": "The manually transcribed image values are tied to byte-identical PDFs. The verifier checks their internal chart agreement, quarter sums, four yearbook class values, yearbook total and planning bindings.",
+  "elapsed_seconds": 4.714
+}

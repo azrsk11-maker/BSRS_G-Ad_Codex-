@@ -1,0 +1,243 @@
+{
+  "schema": "bsre.rak-registered-market-evidence.v1",
+  "status": "VERIFIED_BOUNDED_MARKET_CONTEXT",
+  "goal": "G096",
+  "property_destination": {
+    "country": "AE",
+    "emirate": "Ras Al Khaimah"
+  },
+  "publication_index": {
+    "publisher": "Ras Al Khaimah Municipality, Lands & Properties Sector",
+    "url": "https://mun.rak.ae/home/rak-municipality/organizational-structure/lands-properties-sector/",
+    "section": "Monthly Reports (2026)"
+  },
+  "monthly_transactions": {
+    "period": {
+      "label": "Q3 2026",
+      "start_inclusive": "2026-07-01",
+      "end_exclusive": "2026-10-01"
+    },
+    "population": {
+      "sales": "Aggregate real estate sales transactions reported by the municipality.",
+      "mortgages": "Mortgage registrations reported by the municipality.",
+      "waivers": "Real estate waiver transactions reported by the municipality. The associated figure is market value."
+    },
+    "value_unit": "AED million as displayed by the municipality. Quarter figures sum displayed monthly values.",
+    "observation_location": "Page 1, three headline cards for counts and values, and the Monthly Movement chart for value cross-checks.",
+    "monthly_reports": [
+      {
+        "month": "2026-07",
+        "reporting_month": "July 2026",
+        "index_label_words": "Real Estate Transaction Report for July 2025-2026",
+        "url": "https://mun.rak.ae/wp-content/uploads/%D8%A7%D9%84%D8%AA%D8%B5%D8%B1%D9%81%D8%A7%D8%AA-%D8%A7%D9%84%D8%B9%D9%82%D8%A7%D8%B1%D9%8A%D8%A9-2026-%D9%8A%D9%88%D9%84%D9%8A%D9%88.pdf",
+        "published_on": null,
+        "observed_last_modified": "Wed, 28 Oct 2026 06:50:00 GMT",
+        "source_pdf_bytes": 352763,
+        "source_pdf_sha256": "f2fc35969517235da88b27bc10b8a9660bf2b015b37bdd0f569f499050b60442",
+        "measures": {
+          "sales": {
+            "count": 199,
+            "value": 321
+          },
+          "mortgages": {
+            "count": 48,
+            "value": 57
+          },
+          "waivers": {
+            "count": 64,
+            "value": 75
+          }
+        }
+      },
+      {
+        "month": "2026-08",
+        "reporting_month": "August 2026",
+        "index_label_words": "Real Estate Transaction Report for August 2025-2026",
+        "url": "https://mun.rak.ae/wp-content/uploads/%D8%A7%D9%84%D8%AA%D8%B5%D8%B1%D9%81%D8%A7%D8%AA-%D8%A7%D9%84%D8%B9%D9%82%D8%A7%D8%B1%D9%8A%D8%A9-2026-%D8%A7%D8%BA%D8%B3%D8%B7%D8%B3.pdf",
+        "published_on": null,
+        "observed_last_modified": "Wed, 28 Oct 2026 06:50:25 GMT",
+        "source_pdf_bytes": 357310,
+        "source_pdf_sha256": "fc217976e43b3beea344a242ad3f6f8e06a2a669a55fab7e2bc0b301e3fab186",
+        "measures": {
+          "sales": {
+            "count": 218,
+            "value": 220
+          },
+          "mortgages": {
+            "count": 78,
+            "value": 129
+          },
+          "waivers": {
+            "count": 57,
+            "value": 63
+          }
+        }
+      },
+      {
+        "month": "2026-09",
+        "reporting_month": "September 2026",
+        "index_label_words": "Real Estate Transaction Report for September 2025-2026",
+        "url": "https://mun.rak.ae/wp-content/uploads/%D8%A7%D9%84%D8%AA%D8%B5%D8%B1%D9%81%D8%A7%D8%AA-%D8%A7%D9%84%D8%B9%D9%82%D8%A7%D8%B1%D9%8A%D8%A91-2026-%D8%B3%D8%A8%D8%AA%D9%85%D8%A8%D8%B1.pdf",
+        "published_on": null,
+        "observed_last_modified": "Thu, 29 Oct 2026 10:52:50 GMT",
+        "source_pdf_bytes": 353879,
+        "source_pdf_sha256": "abd306422fa31c4b4ce7caae3faefd26a6a5ebd02f7b03e0017b85311345a107",
+        "measures": {
+          "sales": {
+            "count": 202,
+            "value": 230
+          },
+          "mortgages": {
+            "count": 66,
+            "value": 92
+          },
+          "waivers": {
+            "count": 64,
+            "value": 52
+          }
+        }
+      }
+    ],
+    "chart_cross_check": {
+      "2026-07": {
+        "2026-07": [
+          321,
+          57,
+          75
+        ]
+      },
+      "2026-08": {
+        "2026-07": [
+          321,
+          57,
+          75
+        ],
+        "2026-08": [
+          220,
+          129,
+          63
+        ]
+      },
+      "2026-09": {
+        "2026-07": [
+          321,
+          57,
+          75
+        ],
+        "2026-08": [
+          220,
+          129,
+          63
+        ],
+        "2026-09": [
+          230,
+          92,
+          52
+        ]
+      }
+    },
+    "chart_class_order": [
+      "sales",
+      "mortgages",
+      "waivers"
+    ],
+    "quarter_sums": {
+      "sales": {
+        "count": 619,
+        "value": 771
+      },
+      "mortgages": {
+        "count": 192,
+        "value": 278
+      },
+      "waivers": {
+        "count": 185,
+        "value": 190
+      }
+    }
+  },
+  "annual_sale_values": {
+    "publisher": "Ras Al Khaimah Statistics Center",
+    "data_authority": "Ras Al Khaimah Municipality",
+    "url": "https://css.rak.ae/en/syvb2026/",
+    "publication_date": "2026-09-22",
+    "publication_date_basis": "WebPage datePublished in publisher metadata.",
+    "period": {
+      "label": "CY2025",
+      "start_inclusive": "2025-01-01",
+      "end_exclusive": "2026-01-01"
+    },
+    "source_location": "Construction, Table 7-2, 2025 column.",
+    "population": "Calendar 2025 municipal real estate sale values by the yearbook's property classes.",
+    "value_unit": "AED thousand",
+    "by_property_class": {
+      "Freehold villas": "565324.19",
+      "Freehold apartments": "585089.17",
+      "Commercial unit": "31787.85",
+      "Commercial land": "10720",
+      "Total": "3192316.42"
+    }
+  },
+  "family_context": {
+    "OFP": {
+      "family": "Off-plan and payment plan",
+      "basis": "Q3 sales provide broad purchase-market context. CY2025 freehold apartment and villa sales provide property-class context."
+    },
+    "RDY": {
+      "family": "Ready and secondary",
+      "basis": "Q3 sales provide broad purchase-market context. CY2025 freehold apartment and villa sales provide property-class context."
+    },
+    "CML": {
+      "family": "Commercial purchase",
+      "basis": "CY2025 Commercial unit and Commercial land are distinct value lines that provide class-specific commercial purchase-market context."
+    }
+  },
+  "planning_source": {
+    "checkouts": [
+      {
+        "role": "Canonical Source",
+        "path": "work/recovery-journal-20261110",
+        "commit": "dd17a599a2bd808d5d4ed3ec0d8bb4bb32e7f2c2",
+        "tree": "21fb83a7cb543a93ac0fdd77ff1976e8a6816ba3"
+      },
+      {
+        "role": "Dubai evidence integration base",
+        "path": "work/goal-resume-20261127/dubai-registration-evidence-20261129/source",
+        "commit": "9358f5f6ad9499ce49135f8f5e1d497ebcf7a387",
+        "tree": "de6ec25cf32068a92c47cd42702fe87a67d6bf0a"
+      }
+    ],
+    "git_blobs": {
+      "docs/google-ads/BlackSwan_Real_Estate_Algorithmic_Master_Plan_v3.md": "555c947e9251caff370416eac25445b604657119",
+      "docs/google-ads/page_family_allocation.json": "d48fa02940a06b393c5d7e9a990500567c3491a9",
+      "docs/google-ads/planned_campaign_page_registry.json": "27c6a2fb371cb37aa9b3de94a5dd7cdb8e01d30d",
+      "docs/EXECUTION_BACKLOG_100.md": "db305247282ccb5a127a99f404c5f0743d6544de"
+    }
+  },
+  "limits": {
+    "q3": "Municipal monthly reports give no sale-stage, property-class or lease split.",
+    "annual": "The CY2025 table gives value by property class. Sale stage, property status, leases and current property availability require separate evidence.",
+    "comparability": "Keep dates, units and transaction populations with each number. The Abu Dhabi, Sharjah and Dubai packets use distinct periods and definitions.",
+    "excluded_claims": [
+      "search demand",
+      "inventory",
+      "permits",
+      "payment plans",
+      "advertising rights",
+      "public claim approval",
+      "lease activity",
+      "sale-stage mix",
+      "current values or availability of specific properties"
+    ],
+    "completion_dependencies": [
+      "G024",
+      "G051",
+      "G056"
+    ],
+    "accepted_signals": 0,
+    "accepted_evaluation_cells": 0,
+    "keyword_admissions": 0,
+    "native_slots_bound": 0,
+    "g096_verified": false
+  }
+}
