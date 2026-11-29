@@ -9,6 +9,7 @@ from unittest import TestCase
 from unittest.mock import patch
 
 import check_current_offplan_release as checker
+import check_offplan_url_options as url_options
 from release_review_ads import verify_ads_evidence
 from release_review_hosted import DESTINATION_SHA256
 from test_release_review_ads import evidence as staged_evidence, utc
@@ -70,6 +71,36 @@ class CurrentOffplanReleaseTests(TestCase):
     def report(self, pin):
         return checker.check_release(self.review, pin, now=self.now)
 
+    def add_keyword_urls(self, documents, pins):
+        capture_key, review_key = checker.KEYWORD_URL_DOCUMENTS
+        scope = documents["ads_scope"]
+        capture = {
+            "schema": url_options.SCHEMA_V2, "source": url_options.SOURCE, "account_id": scope["account_id"],
+            "configured_sha256": pins["ads_destinations"], "changes_made": False,
+            "started_at_utc": utc("19:03:30"), "completed_at_utc": utc("19:04:00"),
+            "customer": {"tracking_url_template": "", "final_url_suffix": "", "auto_tagging_enabled": True},
+            "campaigns": {}, "groups": {}, "ads": {}, "positive_keyword_views": {},
+        }
+        review = {
+            "schema": url_options.KEYWORD_REVIEW_SCHEMA, "account_id": scope["account_id"],
+            "scope_sha256": pins["ads_scope"], "groups": {},
+        }
+        for index, row in enumerate(documents["ads_destination_review"]["ads"], start=1):
+            campaign, group, ad = (row[key] for key in ("campaign_id", "ad_group_id", "ad_id"))
+            capture["campaigns"][campaign] = dict(deepcopy(url_options.OPTIONS), ai_max_enabled=False)
+            capture["groups"][group] = dict(deepcopy(url_options.OPTIONS), campaign_id=campaign, type="SEARCH_STANDARD")
+            capture["ads"][ad] = dict(deepcopy(url_options.OPTIONS), ad_group_id=group, type="RESPONSIVE_SEARCH_AD")
+            criterion_id = str(990000000100 + index)
+            criterion = dict(text="synthetic off-plan query", match_type="EXACT", status="Paused")
+            review["groups"][group] = {"campaign_id": campaign, "criteria": {criterion_id: criterion}}
+            capture["positive_keyword_views"][group] = {
+                "campaign_id": campaign, "ad_group_id": group, "criterion_type": "KEYWORD", "negative": False,
+                "statuses": url_options.AD_STATUSES.copy(), "other_filters": [], "total": 1,
+                "rows": {criterion_id: deepcopy(url_options.OPTIONS | url_options.KEYWORD_URLS) | criterion},
+            }
+        capture["keyword_review_sha256"] = self.write(review_key, review)
+        documents.update({capture_key: capture, review_key: review})
+
     def assert_no_authority(self, report):
         for key in ("publication_authorized", "tracking_publication_authorized", "ads_configuration_authorized",
                     "activation_authorized", "expenditure_authorized"):
@@ -119,10 +150,12 @@ class CurrentOffplanReleaseTests(TestCase):
         inputs = {**staged_evidence("AE"), "technical_preflight": technical_receipt()}
         for name in (*checker.HOSTED_DOCUMENTS, *checker.MEASUREMENT_DOCUMENTS, *checker.AUTHORITY_DOCUMENTS):
             inputs[name] = {}
+        inputs.update(dict.fromkeys(checker.KEYWORD_URL_DOCUMENTS, {}))
         inputs[checker.PROVIDER_HEALTH_DOCUMENT] = {}
         for scope in ("fixture", "business"):
             pin, pins = self.make_review(inputs, scope=scope)
             with (patch.object(checker, "R7_SHA256", pins["technical_preflight"]),
+                  patch.object(checker, "verify_keyword_urls", return_value={}),
                   patch.object(checker, "verify_hosted_evidence", return_value={"public_routes": {checker.UAE: 26751}}),
                   patch.object(checker, "verify_measurement_evidence", return_value={"configured_routes": {checker.UAE: {}}}),
                   patch.object(checker, "verify_provider_health", return_value={"status": "PROVIDER_ACTION_HEALTH_MATCHED"}),
@@ -137,6 +170,7 @@ class CurrentOffplanReleaseTests(TestCase):
         self.now = checker.instant(utc("19:50:00"))
         inputs = staged_evidence("AE")
         _, pins = self.make_review(inputs)
+        self.add_keyword_urls(inputs, pins)
         ads = verify_ads_evidence(inputs, pins, not_before=checker.instant(utc("19:00:00")), now=self.now)
         hosted, _, _ = hosted_fixture(checker.UAE)
         hosted = json.loads(json.dumps(hosted).replace("2026-11-29", "2026-11-27"))
@@ -170,6 +204,23 @@ class CurrentOffplanReleaseTests(TestCase):
         self.assertEqual(result["status"], "SYNTHETIC_FIXTURE_ONLY")
         self.assertFalse(result["prelaunch_evidence_matched"])
         self.assert_no_authority(result)
+
+        capture = inputs[checker.KEYWORD_URL_DOCUMENTS[0]]
+        view = next(iter(capture["positive_keyword_views"].values()))
+        saved_rows, saved_total = view["rows"], view["total"]
+        view.update(rows={}, total=0)
+        pin, _ = self.make_review(inputs)
+        held = self.report(pin)["prelaunch"]
+        self.assertEqual(held["paused_ads"]["status"], "MATCHED")
+        self.assertEqual(held["keyword_urls"]["status"], "HOLD")
+        view.update(rows=saved_rows, total=saved_total)
+
+        capture["customer"]["auto_tagging_enabled"] = False
+        pin, _ = self.make_review(inputs)
+        held = self.report(pin)["prelaunch"]
+        self.assertEqual(held["measurement_configuration"]["status"], "MATCHED")
+        self.assertEqual(held["keyword_urls"]["status"], "HOLD")
+        capture["customer"]["auto_tagging_enabled"] = True
 
         health = inputs.pop(checker.PROVIDER_HEALTH_DOCUMENT)
         pin, _ = self.make_review(inputs)
@@ -259,6 +310,7 @@ class CurrentOffplanReleaseTests(TestCase):
             with self.subTest(countries=countries):
                 docs = staged_evidence(*countries)
                 _, pins = self.make_review(docs)
+                self.add_keyword_urls(docs, pins)
                 hosted, _, _ = hosted_fixture(*routes)
                 hosted = json.loads(json.dumps(hosted).replace("2026-11-29", "2026-11-27"))
                 hosted_pin = self.write("hosted_route_receipt", hosted["hosted_route_receipt"])
@@ -293,6 +345,14 @@ class CurrentOffplanReleaseTests(TestCase):
                 self.assertEqual(result["india_english_postlaunch"],
                                  {"status": "SYNTHETIC_FIXTURE_ONLY", "genuine_paid_receipt_matched": False})
                 self.assert_no_authority(result)
+
+                keyword_capture = docs[checker.KEYWORD_URL_DOCUMENTS[0]]
+                completed_at = keyword_capture["completed_at_utc"]
+                for response_time in ("19:47:00", "19:48:00"):
+                    keyword_capture["completed_at_utc"] = utc(response_time)
+                    pin, _ = self.make_review(docs)
+                    self.assertEqual(self.report(pin)["india_english_postlaunch"]["status"], "HOLD")
+                keyword_capture["completed_at_utc"] = completed_at
 
                 no_paid = {name: data for name, data in docs.items() if name not in checker.INDIA_POSTLAUNCH_DOCUMENTS[2:]}
                 pin, _ = self.make_review(no_paid)

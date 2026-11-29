@@ -44,12 +44,26 @@ class OffplanUrlOptionTest(TestCase):
             }
         self.group = next(iter(self.capture["groups"]))
 
-    def verify(self, capture=None, configured=None):
+    def verify(self, capture=None, configured=None, **kwargs):
         capture = self.capture if capture is None else capture
         configured = self.configured if configured is None else configured
         return check.verify(capture, configured, self.review, self.scope, self.start, capture_sha256=pin(capture),
                             configured_sha256=pin(configured), review_sha256=pin(self.review),
-                            scope_sha256=pin(self.scope), now=self.now)
+                            scope_sha256=pin(self.scope), now=self.now, **kwargs)
+
+    def keyword_review_inputs(self):
+        capture = deepcopy(self.capture)
+        keyword_review = {"schema": check.KEYWORD_REVIEW_SCHEMA, "account_id": capture["account_id"],
+                          "scope_sha256": pin(self.scope), "groups": {}}
+        for group, view in capture["positive_keyword_views"].items():
+            view["rows"]["123"].update(text="synthetic property search", match_type="EXACT")
+            view["rows"]["124"].update(text="synthetic retired search", match_type="BROAD")
+            keyword_review["groups"][group] = {
+                "campaign_id": view["campaign_id"],
+                "criteria": {"123": {"text": "synthetic property search", "match_type": "EXACT", "status": "Paused"}},
+            }
+        capture.update(schema=check.SCHEMA_V2, keyword_review_sha256=pin(keyword_review))
+        return capture, keyword_review
 
     def test_matches_blank_options_with_native_auto_tagging_recorded_separately(self):
         result = self.verify()
@@ -57,6 +71,8 @@ class OffplanUrlOptionTest(TestCase):
         self.assertEqual(result["nonremoved_positive_keywords_compared"], 3)
         self.assertEqual(result["configured_sha256"], pin(self.configured))
         self.assertIs(result["account_auto_tagging_enabled"], True)
+        self.assertNotIn("keyword_review_sha256", result)
+        self.assertNotIn("reviewed_positive_keyword_roster_matched", result)
         for flag in ("inherited_sitelinks_verified", "actual_destination_delivery_verified",
                      "hosted_measurement_verified", "launch_authorized"):
             self.assertIs(result[flag], False)
@@ -119,6 +135,59 @@ class OffplanUrlOptionTest(TestCase):
         with self.assertRaisesRegex(ValueError, "different group or campaign"):
             self.verify()
 
+    def test_matches_v2_reviewed_criteria_with_retired_rows(self):
+        capture, keyword_review = self.keyword_review_inputs()
+        result = self.verify(capture, keyword_review=keyword_review, keyword_review_sha256=pin(keyword_review))
+        self.assertEqual(result["status"], "MATCHED_OFFPLAN_STATIC_URL_OPTIONS")
+        self.assertEqual(result["nonremoved_positive_keywords_compared"], 3)
+        self.assertEqual(result["keyword_review_sha256"], pin(keyword_review))
+        self.assertIs(result["reviewed_positive_keyword_roster_matched"], True)
+        self.assertIs(result["launch_authorized"], False)
+
+    def test_holds_v2_missing_substituted_or_changed_criteria(self):
+        capture, keyword_review = self.keyword_review_inputs()
+        kwargs = {"keyword_review": keyword_review, "keyword_review_sha256": pin(keyword_review)}
+        for replacement in ({}, {"999": capture["positive_keyword_views"][self.group]["rows"]["123"]}):
+            with self.subTest(criterion_ids=list(replacement)):
+                changed = deepcopy(capture)
+                changed["positive_keyword_views"][self.group].update(total=len(replacement), rows=replacement)
+                with self.assertRaisesRegex(ValueError, "positive keyword IDs"):
+                    self.verify(changed, **kwargs)
+        for field, value in (("text", "Synthetic property search"), ("match_type", "PHRASE"),
+                             ("status", "Enabled"), ("status", "Removed"),
+                             ("final_mobile_urls", ["https://example.invalid/"])):
+            with self.subTest(field=field, value=value):
+                changed = deepcopy(capture)
+                changed["positive_keyword_views"][self.group]["rows"]["123"][field] = value
+                with self.assertRaisesRegex(ValueError, "positive keyword IDs|Positive keyword.*final_mobile_urls"):
+                    self.verify(changed, **kwargs)
+
+    def test_v2_requires_an_exact_nonempty_keyword_review_and_matching_pin(self):
+        capture, keyword_review = self.keyword_review_inputs()
+        with self.assertRaisesRegex(ValueError, "pinned positive keyword review"):
+            self.verify(capture)
+        with self.assertRaisesRegex(ValueError, "SHA-256 differs"):
+            self.verify(capture, keyword_review=keyword_review, keyword_review_sha256="a" * 64)
+        with self.assertRaisesRegex(ValueError, "account or scope binding"):
+            crossed_review = dict(keyword_review, scope_sha256="a" * 64)
+            self.verify(dict(capture, keyword_review_sha256=pin(crossed_review)),
+                        keyword_review=crossed_review, keyword_review_sha256=pin(crossed_review))
+        for mutation, message in (("missing_group", "exactly the selected groups"),
+                                  ("no_criteria", "nonempty reviewed positive keyword roster"),
+                                  ("broad_match", "Exact or Phrase match")):
+            with self.subTest(mutation=mutation):
+                changed = deepcopy(keyword_review)
+                placement = changed["groups"][self.group]
+                if mutation == "missing_group":
+                    del changed["groups"][self.group]
+                elif mutation == "no_criteria":
+                    placement["criteria"].clear()
+                else:
+                    placement["criteria"]["123"]["match_type"] = "BROAD"
+                with self.assertRaisesRegex(ValueError, message):
+                    self.verify(dict(capture, keyword_review_sha256=pin(changed)),
+                                keyword_review=changed, keyword_review_sha256=pin(changed))
+
     def test_holds_different_receipt_and_out_of_window_or_non_readonly_capture(self):
         for key, value in (("review_sha256", "a" * 64), ("account_id", "999-999-9999"),
                            ("capture_sha256", "unknown"), ("staged_sha256", None)):
@@ -160,3 +229,30 @@ class OffplanUrlOptionTest(TestCase):
             with patch("sys.argv", args), redirect_stdout(StringIO()) as output:
                 self.assertEqual(check.main(), 1)
             self.assertEqual(json.loads(output.getvalue())["status"], "HOLD")
+
+    def test_cli_requires_matching_bytes_for_keyword_review(self):
+        capture, keyword_review = self.keyword_review_inputs()
+        with TemporaryDirectory() as root:
+            args = ["check", "--not-before", self.start]
+            for key, document in (("capture", capture), ("configured", self.configured), ("review", self.review),
+                                  ("scope", self.scope), ("keyword-review", keyword_review)):
+                path = Path(root) / f"{key}.json"
+                path.write_bytes(json.dumps(document, sort_keys=True).encode("utf-8"))
+                if key == "capture":
+                    args.extend((str(path), pin(document)))
+                else:
+                    args.extend((f"--{key}", str(path), f"--{key}-sha256", pin(document)))
+            with patch("sys.argv", args), patch.object(check, "datetime") as clock, redirect_stdout(StringIO()) as output:
+                clock.now.return_value = self.now
+                self.assertEqual(check.main(), 0)
+            self.assertIs(json.loads(output.getvalue())["reviewed_positive_keyword_roster_matched"], True)
+
+            with patch("sys.argv", args[:-2]), redirect_stdout(StringIO()) as output:
+                self.assertEqual(check.main(), 1)
+            self.assertEqual(json.loads(output.getvalue())["reason"], "Keyword review path and SHA-256 must be supplied together")
+
+            review_file = Path(root) / "keyword-review.json"
+            review_file.write_bytes(review_file.read_bytes() + b"\n")
+            with patch("sys.argv", args), redirect_stdout(StringIO()) as output:
+                self.assertEqual(check.main(), 1)
+            self.assertEqual(json.loads(output.getvalue())["reason"], "Capture size or SHA-256 mismatch")

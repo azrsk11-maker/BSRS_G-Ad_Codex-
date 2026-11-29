@@ -12,6 +12,7 @@ from check_ads_settings_readback import CAPTURE_TIME_FORMAT
 from check_hosted_native_routes import INDIA, SITE, UAE
 from check_offplan_activation_scope import MATCHED as ADS_SCOPE_MATCHED
 from check_offplan_ad_destinations import DUBAI
+from check_offplan_url_options import SCHEMA_V2 as URL_OPTIONS_V2, verify as verify_url_options
 from release_review_ads import ADS_DOCUMENTS, verify_ads_evidence
 from release_review_authority import AUTHORITY_DOCUMENTS, verify_authority_evidence
 from release_review_common import FORWARD_SHA256, FORWARD_VERSION, RECOVERY_SHA256, RECOVERY_VERSION
@@ -28,10 +29,11 @@ R7_SHA256 = "26fcfdfd55b2a675a3a569a2ba2a60c02a825ee5f35e7fd374d1934481d90807"
 TECHNICAL_DOCUMENT = "technical_preflight"
 POSTLAUNCH_DOCUMENTS = ("ads_serving", "ads_serving_destinations", "provider_paid_receipt", "provider_paid_evidence")
 INDIA_POSTLAUNCH_DOCUMENTS = POSTLAUNCH_DOCUMENTS[:2] + ("india_provider_paid_receipt", "india_provider_paid_evidence")
+KEYWORD_URL_DOCUMENTS = ("ads_url_options_capture", "ads_keyword_review")
 DOCUMENTS = (
     {TECHNICAL_DOCUMENT, PROVIDER_HEALTH_DOCUMENT} | set(ADS_DOCUMENTS) | set(HOSTED_DOCUMENTS) |
     set(MEASUREMENT_DOCUMENTS) | set(INDIA_MEASUREMENT_DOCUMENTS) | set(AUTHORITY_DOCUMENTS) |
-    set(POSTLAUNCH_DOCUMENTS) | set(INDIA_POSTLAUNCH_DOCUMENTS)
+    set(POSTLAUNCH_DOCUMENTS) | set(INDIA_POSTLAUNCH_DOCUMENTS) | set(KEYWORD_URL_DOCUMENTS)
 )
 MAX_DOCUMENT_BYTES = 2_000_000
 DIGEST = re.compile(r"[a-f0-9]{64}")
@@ -220,11 +222,29 @@ def verify_archived_stage(documents, pins, *, not_before, now):
     return verify_ads_evidence(documents, pins, not_before=not_before, now=staged_at)
 
 
+def verify_keyword_urls(documents, pins, *, not_before, now):
+    capture_name, keyword_review_name = KEYWORD_URL_DOCUMENTS
+    capture = documents[capture_name]
+    configured = documents["ads_destinations"]
+    window = configured["not_before_utc"]
+    require(capture["schema"] == URL_OPTIONS_V2 and instant(window) == not_before)
+    result = verify_url_options(
+        capture, configured, documents["ads_destination_review"], documents["ads_scope"], window,
+        capture_sha256=pins[capture_name], configured_sha256=pins["ads_destinations"],
+        review_sha256=pins["ads_destination_review"], scope_sha256=pins["ads_scope"],
+        keyword_review=documents[keyword_review_name], keyword_review_sha256=pins[keyword_review_name], now=now,
+    )
+    require(result["account_auto_tagging_enabled"] is True)
+    return result
+
+
 def verify_archived_postlaunch(documents, pins, ads, *, not_before, now, route):
     staged_at = instant(ads["latest_readback_utc"])
     serving_window = instant(documents["ads_serving_destinations"]["not_before_utc"])
-    require(staged_at < serving_window <= now
+    keyword_options_at = instant(documents[KEYWORD_URL_DOCUMENTS[0]]["completed_at_utc"])
+    require(max(staged_at, keyword_options_at) < serving_window <= now
             and staged_at.astimezone(DUBAI).date() == serving_window.astimezone(DUBAI).date())
+    verify_keyword_urls(documents, pins, not_before=not_before, now=serving_window)
     hosted = verify_hosted_evidence(documents, pins, ads, not_before=not_before, now=serving_window)
     configuration = verify_measurement_evidence(
         documents, pins, ads, hosted, not_before=not_before, now=serving_window,
@@ -235,7 +255,8 @@ def verify_archived_postlaunch(documents, pins, ads, *, not_before, now, route):
 
 
 def postlaunch_section(documents, pins, names, ads, *, not_before, now, fixture, route):
-    needed = (*names, *ADS_DOCUMENTS, *HOSTED_DOCUMENTS, *measurement_documents(ads), PROVIDER_HEALTH_DOCUMENT)
+    needed = (*names, *ADS_DOCUMENTS, *KEYWORD_URL_DOCUMENTS, *HOSTED_DOCUMENTS,
+              *measurement_documents(ads), PROVIDER_HEALTH_DOCUMENT)
     result = section(
         documents, needed,
         lambda: verify_archived_postlaunch(documents, pins, ads, not_before=not_before, now=now, route=route),
@@ -273,6 +294,8 @@ def check_release(manifest_path, approved_review_sha256, *, now=None):
         lambda: verify_technical(documents[TECHNICAL_DOCUMENT], pins[TECHNICAL_DOCUMENT], fixture))
     gates["paused_ads"] = section(documents, ADS_DOCUMENTS, lambda: verify_ads_evidence(documents, pins, **time_window))
     ads = gates["paused_ads"].get("evidence")
+    gates["keyword_urls"] = section(documents, KEYWORD_URL_DOCUMENTS,
+        lambda: verify_keyword_urls(documents, pins, **time_window), prerequisite=ads is not None)
     gates["hosted_routes"] = section(documents, HOSTED_DOCUMENTS,
         lambda: verify_hosted_evidence(documents, pins, ads, **time_window), prerequisite=ads is not None)
     hosted = gates["hosted_routes"].get("evidence")
