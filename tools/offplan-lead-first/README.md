@@ -1,0 +1,181 @@
+# Off-plan lead-first country package
+
+## Expanded market localization — 25 November 2026
+
+The [shared service review](service-localization/README.md) adds resale, rental, seller, landlord and hub drafts on the same enquiry design. It includes mandatory English keyword coverage and selected regional languages for every market and service. Only off-plan is in launch scope.
+
+The [35-market package](global-localization/README.md) adds English defaults and local-language reviews without revising the dated five-market campaign records below. Generate the preview index and review CSVs using that package.
+
+
+Owner scope: [issue 14](https://github.com/azrsk11-maker/BSRS_G-Ad_Codex-/issues/14), 21 November 2026, extended by the owner on24November to include India. Target 345 new enquiries/day; **AED2,500 aggregate average/day before VAT** across UAE, Germany, France, India and Taiwan. No lead-volume or cost forecast is invented. Russia geography is excluded under current Google restrictions.
+
+The operator's initial test allocation was applied once on24November: UAE1,000 / Germany350 / France300 / India500 / Taiwan350. It is not observed market economics. Current four-country readback verifies Maximize Clicks/CPC20 and Presence saved/reopened, Search Partners/Display/AI Max OFF; the UAE CPC20 baseline is earlier evidence. Daily10:00-19:00 Dubai schedule readback remains pending. No budget may be multiplied by country or increased to meet the target without further authorization.
+
+## Current live-readiness boundary - 24 November 2026, 10:58 UTC
+
+[The sanitized readiness summary](LIVE_READINESS_2026-11-24.json) records verified dashboard access and nine editor hashes/sizes matching historical0.2.12 members. Editor text is not fresh raw-host/opcache/served-asset proof. The installed lead client already has approved8663contact and no old5677matcher; no rewrite is indicated. All optional measurement controls are OFF. GTM published version1 is "Empty Container" with0tags/0triggers/5built-in variables; two changes remain unpublished.
+
+The private bounded queue candidate has five existing and four additional focused Source/VM test passes and is NOT installed. Cache-version delta, fresh served-asset identity, reviewed GTM publication/activation and current native acceptance remain required. Four country copy blocks and three form-locale candidates remain uninstalled. A fixed presentation-only locale query on the existing `/enquire/off-plan/` route is a protocol-preserving proposal, not implementation. India remains English; human/source review, Taiwan country applicability, staff-language coverage and genuine intake/consent/delivery/dedup gates remain held. No website/tracking deployment, activation or new native proof follows from this documentation update.
+
+The later post-safeguard full account readback again verified all24unique IDs:21Paused/3Removed/0Enabled and five off-plan pools totalingAED2,500. Native action7873290954 is Secondary/CountOne/AED0fallback; its exact event-snippet destination matches WordPress, but Google reports that it has never received data. No synthetic conversion was sent. The published privacy notice still lacks the approved choice-retention detail and the required Google data-use disclosure link. Direct served-script navigation was blocked by the client; no bypass or fresh served-byte acceptance is claimed. The required local full foundation run reached its600-second bound without a complete report; no unchanged retry was made. The separate scopedCI and existing runtime receipts retain their exact scopes.
+
+Two review-only tools are now executable: [measurement patch/rollback guards](measurement-release/README.md) cover the complete30-member snapshot while proposing only the queue and cache-version changes; [installed-preimage locale derivation](installed-localization/README.md) preserves8663 and exact text inverses for all9translated artifacts. Their10and21focused tests pass after Source integration. They expose no installer and do not implement the native PHP locale hooks. The [English privacy addendum](privacy-addendum/README.md) is an unpublished review draft. ScopedCI now targets74tests; no live/native acceptance is inferred.
+
+## Implemented locally
+
+- `copy.json`: customer-facing German, French, India English and Taiwan Traditional Chinese pages and RSAs. No inventory, pricing, returns or licensing approval is fabricated.
+- `keywords.json`:62 authored country-language phrases /124 exact-or-phrase placements. They are neither observed search queries nor admissions to the full14,000-term master. Three narrow Taiwan negative proposals remain unapplied.
+- `launch.json`: off-plan-only campaign review contract. Reuse the dated UAE campaign24372566774, only off-plan group204397706154/ad828621612892. Keep resale group204397706314, Owners/Tenants/Brand and all legacy campaigns paused. Actual campaign IDs/budgets are in `native-paused/APPLIED.json`; `launch.json` remains the inert planning contract. Current target readback covers India/France/Germany countries and Taiwan Region. Child entity, language and CMS/URL bindings remain incomplete.
+- `compile.py`: deterministic, network-free compiler. It produces four native WordPress Custom HTML blocks, native page field proposals, review CSVs and an inert activation review. It cannot create a page, enable an ad, import conversions or write a Sheet/mailbox.
+- `generated/MANIFEST.json`: input and output byte hashes; it excludes its own hash to avoid a cycle.
+
+```text
+python -B -m unittest discover -s tools/offplan-lead-first -p test_compile.py -v
+python -B tools/offplan-lead-first/compile.py --write
+python -B tools/offplan-lead-first/compile.py --verify
+```
+
+On Windows use the interpreter specified by the workspace AGENTS.md. Checks cover budget/identity/scope, Unicode double-width RSA limits, escaping, draft/readiness distinctions, duplicate/admission/metric rejection and deterministic output. They do not establish live WordPress or Google acceptance.
+
+## Native WordPress handover
+
+Create native **draft pages in the existing site**, using the proposed title/slug and each `.html` file as a Custom HTML block. No separate site, theme replacement, synthetic writer or new importer plugin is required by these artifacts. Proposed paths are not observed live URLs; inspect occupied paths before creation and retain the actual CMS IDs. The original360-slot register is unchanged; no false canonical ownership is assigned.
+
+**The landing copy is localized; the enquiry form is not yet localized.** Each page explicitly says the next step opens the existing English off-plan form. Mandarin handling was owner-confirmed. German/French staff-language coverage was not independently established; no fluent-staff promise is made. The generated blocks add no form, script, tag or measurement storage. Separate UI-label drafts have not been installed.
+
+Before publication/serving, verify native document language, hreflang/canonical/noindex settings, the actual enquiry journey and consent/privacy, factual claims, country applicability and platform approval. EEA measurement must respect applicable consent; enhanced matching, personalization and qualified imports remain outside this launch. Taiwan overseas-property requirements and applicability need qualified review; translation is not legal clearance. References are in `policy_sources.json`.
+
+## Live action remains separate
+
+The owner authorized off-plan launch within the current scope. This compiler itself creates no actual campaigns or pages. The earlier20-row account baseline and21November browser-access blocker are historical; [the applied receipt](native-paused/APPLIED.json) records24campaigns/21Paused/3Removed/0Enabled and five pools totalingAED2,500. Authenticated dashboard/editor access is now verified; [the current summary](LIVE_READINESS_2026-11-24.json) records four new country safeguards saved/reopened. Neither configuration readiness nor editor hashes prove genuine delivery, served bytes or provider acceptance. Retain resale/other/legacy pauses, finish native page/locale/privacy and campaign bindings, and perform final full-account readback before enabling. Do not replay the applied Add batch, old leads or synthetic production conversions, share the original workbook or introduce CRM synchronization.
+
+The earlier six-verified/94-incomplete roadmap is preserved. The full libraries, qualification intelligence and broader content architecture move behind this focused lead-first work; they are not marked complete or deleted. GitHub review/protection and separate production-change controls remain effective.
+
+## Offline form-localization tooling and verified market references
+
+[The form text compiler](form-localization/README.md) adds85 German/French/Traditional-Chinese strings per locale, guarded form-only previews, string-only client variants and inert PHP-template metadata. Its21 focused tests and34 independent offline probes passed. [Review evidence and scope](form-localization/REVIEW.json) retain the exact reviewed hashes and three resolved findings. It changes no pinned fixture, installed runtime, producer, destination or consent state. Outputs are generated outside the checkout and remain uninstalled; labels are not a fully localized production journey. Source route/asset resolution, privacy documents, approved contact binding, language review and live acceptance remain required. The scoped CI explicitly checks this tooling and its fixture inputs; no native runtime suite is claimed as rerun.
+
+[The targeting reference](country-target-reference.json) records the five exact top-level entries in [Google's official geo-target catalog](https://developers.google.com/google-ads/api/data/geotargets), dated6October2026, captured21November and extended by a cached India-entry extraction24November: UAE2784, Germany2276, France2250, India2356, Taiwan2158. Taiwan is catalog type Region with no parent; the child Province9075967 is not the requested whole-market target. These global reference IDs alone do not establish account targeting or country/legal eligibility. The24November authenticated readback now verifies India/France/Germany country targets and the intended Taiwan Region on the actual paused shells; language, child entity and CMS/URL bindings remain incomplete. `launch.json` remains an inert planning artifact.
+
+## Historical India preparation - 24 November 2026, before apply
+
+The owner explicitly added India within the sameAED2,500aggregate average/day. India preparation uses English(en-IN,Google language1000), matching the existing English enquiry workflow; no Hindi or other Indian-language coverage is inferred. The operator proposed UAE1,000/DE350/FR300/IN500/TW350 for initial testing; that allocation was subsequently applied once as recorded below. It is not a country split supplied by the owner or a performance forecast. The compiler itself never changes live budgets.
+
+The package now contains4country-page drafts,62authored phrases/124exact-or-phrase placements and76RSA assets. All forms remain the existing English funnel until separate native integration. The three non-English form-language candidates retain their original offline-only scope. India reference2356 was extracted from the same pinned official catalog, with no new download or account/policy acceptance. The later paused construction is recorded below; actual launch still needs the remaining live settings, intake/privacy/country/platform gates.
+
+[The provider-native paused campaign batch](native-paused/README.md) is a distinct reviewed artifact. Its pre-apply Google preview accepted5changes/0errors; the batch was subsequently applied once and all five remainPaused at totalAED2,500average/day. It is not the review-only keyword/RSA CSV format, a replay, an activation or native runtime acceptance.
+
+[The five-market review receipt](INDIA_REVIEW.json) records42preservation checks,17independent CSV checks and9native follow-up checks. Source22unit tests passed; new country-language guards were rechecked separately. These engineering results preserve all live/human/country acceptance boundaries.
+
+## Live paused construction —24November2026
+
+After scoped CI at16daa4dc passed43tests and nativePreview accepted5/5changes, the reviewed batch was applied once. [Live readback](native-paused/APPLIED.json) now binds UAE24372566774/AED1000,DE24546407422/AED350,FR24546407401/AED300,IN24540258368/AED500,TW24546407404/AED350. All five remainPaused; the account has21Paused/3Removed/0Enabled. This created four empty campaign shells and changed the UAE paused budget; the later four-country CPC20/Presence/network/AI Max readback is recorded in `LIVE_READINESS_2026-11-24.json`. Languages, schedules, positive adjustments, child entities, actual destinations, inherited assets and exclusions remain unfinished. No site/tracking change or activation occurred. Never replay the Add batch. The compiler retains inert proposed IDs separately; APPLIED.json is the actual dated identity map.
+
+## Planner provenance and localized exclusion review
+
+Use the existing native Planner export parser for private UTF-16 exports. Bind the selected market, language and search network to separate observed acquisition evidence. Join supplied seeds to their exact held placements. Historical estimates retain their original scope and empty cells. The German capture supplied four seed rows for eight held placements and zero related ideas. Live bids, admission and deployment have separate evidence and approval requirements. [Google Keyword Planner metrics](https://support.google.com/google-ads/answer/3022575?hl=en)
+
+The opt-in reviewer reads two UTF-8 lines from stdin, with the exact negative literal first and the query second. In PowerShell, supply the two lines from an approved private file.
+
+```powershell
+Get-Content -LiteralPath $privatePair -Encoding utf8 | python -B tools/keyword-system/negative_review_match.py PHRASE
+```
+
+The reviewer preserves word-internal marks and reports a hold for ambiguous unsegmented Han text. The output contains a local verdict and explicit provider and deployment status fields. The frozen matcher and corpus keep their existing identity. Verify applicability and exact scope separately. The eight existing UAE Buyers proposals still require review because their saved campaign scope reaches the paused Resale Buyers child. [Google negative matching](https://support.google.com/google-ads/answer/2453972?hl=en) · [Google exclusion scope](https://support.google.com/google-ads/answer/6238816?hl=en)
+## Read-only native draft inventory
+
+The [WP-CLI collector](capture_native_draft_inventory.php) produces the normalized capture. Use an already authorized, read-only single-site WordPress environment with an approved bootstrap, WP-CLI 2.8 or later, InnoDB tables on MariaDB, and no external object cache. Review must-use plugins and drop-ins before invoking WP-CLI because standard skip flags still allow must-use plugins. The collector starts its own read-only snapshot after WordPress loads. Keep the JSON and hash private.
+
+```sh
+wp --path="$approved_wordpress" --skip-plugins --skip-themes --skip-packages \
+  eval-file --use-include "$reviewed_capture_script" > "$private_capture"
+```
+
+The capture includes all native page statuses without a UI, REST, or `post_status=any` filter. It limits the fields and output size, verifies the selected site and transaction, and closes the snapshot before emitting a complete receipt. It includes only a password flag and excludes page bodies, titles and unrelated options. WordPress bootstrap, hosted rewrites and caches outside this scope require separate verification. [WP-CLI documentation](https://developer.wordpress.org/cli/commands/eval-file/) · [MariaDB snapshot documentation](https://mariadb.com/docs/server/ha-and-performance/standard-replication/enhancements-for-start-transaction-with-consistent-snapshot)
+
+Run `check_native_draft_readback.py CAPTURE.json SHA256` on a private, hash-pinned normalized capture of the authenticated Real Estate WordPress page inventory. The capture must use schema `bsre.offplan.native-draft-readback.v1`, the exact `site_origin`, and `captured_at_utc` in `YYYY-MM-DD HH:MM:SS UTC` on the current Dubai date. The `view` matches the [complete all-status view fields](check_native_draft_readback.py) and includes the independently observed `row_count`. Include every native page across all statuses and parents, including trash, automatic drafts and custom statuses. Public HTTP responses leave draft occupancy unknown.
+
+The `pages` array supplies each native page's integer `id` and `post_parent`, `post_name`, `post_status`, relative `page_uri` without enclosing slashes, `page_template` (empty for the default), `password_protected` and authenticated `public_permalink` (or null). The list fields `bsre_service_meta`, `bsre_parent_meta` and `prior_slugs` carry all relevant metadata values, including both `_wp_old_slug` and `_wp_desired_post_slug` for the last field. The `options` object contains the integer `bsre_parent_draft`, the extracted `bsre_draft_pages_offplan_id`, and both `bsre_offplan_country_page_ids_v1` and `bsre_offplan_regional_intake_page_ids_v1` maps. Represent missing alias options as empty objects after confirming their absence.
+
+The verifier checks the eight exact new alias slugs, preserves the observed India draft `26865` and verifies the registered canonical page `26751` with its hub `26750`. Duplicate IDs, occupied destinations, protected-page differences and existing alias bindings return `HOLD`. The receipt records native page evidence only. Planning-slot ownership, rewrites outside the page inventory, draft approval and publication remain separate checks.
+
+Keep a clean preflight capture and its SHA-256 before any separately authorized draft creation. Collect a second complete inventory after the eight drafts have been saved, later on the same Dubai date. Reconcile the captures locally and keep the receipt private because it contains the new CMS IDs.
+
+```sh
+python3 -B check_native_draft_batch.py BEFORE.json BEFORE_SHA256 AFTER.json AFTER_SHA256 > PRIVATE_RECEIPT.json
+```
+
+The batch checker requires every preexisting row's captured fields and both empty alias maps to be preserved. The eight added records must match the planned root slugs exactly and use draft status, the default template, no password and no public permalink, previous slugs or service or hub markers. Success exits `0`. A mismatch or missing evidence emits `HOLD` and exits `3`. Verify title and body hashes, editorial approval, CMS ownership and G055, hosted rewrites and publication authority with their own evidence. Both checkers read local captures only.
+
+## Hosted native route readback
+
+After separately authorized publication, capture a fresh complete [native inventory](capture_native_draft_inventory.php). Keep the existing pinned draft batch result for any newly published mapped route. The canonical UAE route and the fixed India English ID require no eight-page batch result. Use a private reviewed route file with schema `bsre.offplan.hosted-route-review.v1`, `site_origin` set to `https://blackswanrealestate.ae`, the exact `forward_archive_sha256`, and a `public_routes` object mapping each reviewed route to its full first-party plugin script and stylesheet URLs with the reviewed version query. Include the canonical UAE route. Derive expected asset URLs from the exact approved rendering, separately from the hosted observation.
+
+```text
+python -B capture_hosted_native_routes.py REVIEW REVIEW_SHA256 WEB_CAPTURE
+python -B check_hosted_native_routes.py INVENTORY INVENTORY_SHA256 WEB_CAPTURE WEB_SHA256 REVIEW REVIEW_SHA256 ARCHIVE ARCHIVE_SHA256 --draft-batch BATCH BATCH_SHA256
+```
+
+Omit `--draft-batch` when the eight new drafts have yet to be staged and no mapped route is selected. Capture public evidence after the authenticated inventory on the same Dubai date. The collector makes direct GETs to ten fixed public paths and fetches only matching reviewed first-party plugin assets, once per URL. It follows zero redirects, executes zero scripts and submits zero forms. It retains normalized observations and response hashes. A mismatch returns `HOLD` with exit `3`. An identity receipt confirms selected CMS IDs, same-origin intake endpoints, exact public canonicals, locale and matching served asset bytes. Held routes must remain non-interactive and unavailable. The receipt carries no authority for publication, tracking or campaign activation. Private captures and archives stay outside Git.
+
+## Read-only Ads account settings verification
+
+Use `check_ads_settings_readback.py CAPTURE.json SHA256` to compare a private, complete Ads Settings capture with the five prepared campaign IDs and their per-campaign allocations. For subsequent prelaunch readbacks, supply `--reference BASELINE.json --reference-sha256 SHA256` to detect identity and status drift across all 24 paused or removed campaigns. The checker records the displayed schedule and keeps readiness at `HOLD`. Effective inherited settings, reviewed assets and serving children require dedicated readbacks.
+
+### Staffed schedule reconciliation
+
+Run `check_staffed_schedules.py CAPTURE.json SHA256 --reference BASELINE.json --reference-sha256 SHA256` on an all-status Ads Settings capture. It verifies the same five paused IDs, all 24 account statuses and the approved AED2,500 aggregate average daily allocation. It reports the recorded all-day schedules and the shared reviewed week of 10:00–19:00 Dubai time, seven days per week with zero bid adjustments. The 27 November grid showed the reviewed hours for UAE and all-day for Germany, France, India and Taiwan.
+
+Capture the account time zone and exact weekly rows from the authenticated Ads account. Google's schedule uses the account time zone. Keep one private original readback with the observed zone and complete weekly view. In the normalized detail use `format` set to `OFFPLAN_AD_SCHEDULE_DETAIL_V1`, `account_id`, `account_time_zone`, the complete Settings digest as `settings_sha256`, the review-source digest as `original_source_sha256`, and the end of the readback as `captured_at_utc` in the same UTC format as the Settings grid. Set `readback_sources` to `{"time_zone":"Google Ads account settings","weekly_rows":"Google Ads Ad schedule, all days"}`. Each item in the `campaigns` array has its exact `campaign_id` and a `schedule` array of observed `day`, `start`, `end` and integer `bid_adjustment_percent` fields. Use full English weekday names and 24-hour account times. [Google Ads schedule reference](https://support.google.com/google-ads/answer/6372656)
+
+Use `--detail DETAIL.json --detail-sha256 SHA256 --original-detail ORIGINAL --original-detail-sha256 SHA256 --not-before-utc "YYYY-MM-DD HH:MM:SS UTC"` to check the detailed readback. Use the independently recorded start of the current verification window. The original file is limited to 96 KiB. A match requires both readbacks inside that window, the observed Dubai account zone, an exact row for each day, zero adjustments and a consistent grid. The command keeps launch on hold and records the grid, detail, original and frozen baseline hashes. A scope-only activation receipt leaves the staffed weekly schedule unverified. Check exact per-campaign schedule parity independently for the selected campaigns before activation. After any separately approved paused change, repeat the readback before release.
+
+For staged review, run the schedule and activation-scope checks with the same current Settings file and verification window. Match `capture_sha256` in the schedule receipt with `settings_capture_sha256` in the activation receipt. Require `EXACT_WEEK_MATCHED` for each selected parent. After any approved serving transition, use a fresh action-time readback.
+
+Google Search now matches using ad and landing-page language together with user preferences. The activation review carries the existing copy locale without emitting campaign language criteria. Every market requires an exact reviewed English RSA, keyword set and native destination, plus the approved regional variants. The [localization catalogue](global-localization/README.md) defines those content variants. The earlier campaign-only CSV and its language cells are retained as dated evidence. [Google Ads language criteria](https://developers.google.com/google-ads/api/docs/targeting/criteria#language_targeting_criteria)
+
+### Configured ad destination readback
+
+Keep the reviewed [activation scope](native-paused/README.md#five-market-activation-scope-readback), its matched staged receipt, and the destination review and Ads capture private. Use the independently recorded `--not-before` time from the current staged verification window. Complete all selected group Ads views after the staged scope readbacks and within the same Dubai date. Record the exact bytes and SHA-256 of each input.
+
+```sh
+python3 -B check_offplan_ad_destinations.py CAPTURE.json CAPTURE_SHA256 \
+  --review REVIEW.json --review-sha256 REVIEW_SHA256 \
+  --scope SCOPE.json --scope-sha256 SCOPE_SHA256 \
+  --staged STAGED.json --staged-sha256 STAGED_SHA256 \
+  --not-before "YYYY-MM-DD HH:MM:SS UTC" > PRIVATE_RECEIPT.json
+```
+
+The review has `schema` set to `bsre.offplan.ad-destination-review.v1`, `account_id`, `scope_sha256` and an `ads` array. Each reviewed row names its `ad_id`, `country`, `campaign_id`, `ad_group_id`, `locale` and exact `final_url`. Cover every selected group and the reviewed English ad in every selected country. Use the canonical `/enquire/off-plan/` path for UAE English and the exact native `/off-plan-dubai-<lowercase-locale>/` paths for the other supported market/locale pairs on the Real Estate site.
+
+The capture has `schema` set to `bsre.offplan.all-ad-destination-readback.v1`, `account_id`, `staged_sha256`, `changes_made` set to false and one item per selected group in `views`. Each view has `source` set to `AUTHENTICATED_GOOGLE_ADS_ADS_VIEW`, its observed `campaign_id` and `ad_group_id`, `ad_statuses` set to `["Enabled", "Paused", "Removed"]`, empty `other_filters`, `captured_at_utc`, independently observed `view_total` and all rows from all result pages in `ads`. Each row has `ad_id`, `campaign_id`, `ad_group_id`, `explicit_status`, `final_urls` and `final_mobile_urls`. Record the saved ad status separately from the inherited parent status. For a reviewed paused ad, record the literal desktop URL as a one-item array. Record the explicitly observed empty mobile field as `[]`, or its identical URL as a one-item array. Use null for uncollected URL fields of other paused or removed ads.
+
+A staged match exits `0` and binds the four input hashes, account, verification-window start, latest view time and counts to the configured ad destinations. Incomplete views, changed URL literals, missing reviewed ads or any enabled ad in the selected groups emit `HOLD` and exit `1`. Hosted redirects and delivery, inherited assets and URL overrides, hosted measurement, and launch authority retain their own open gates.
+
+For a separately authorized transition, the destination review must list the exact ad IDs approved for the transition. Leave unselected ad variants out of the review and keep them paused. Keep the complete staged capture and its receipt. Once the corresponding fresh parent and group activation-scope receipt matches, capture all ad statuses for every selected group again. Use the same independent action-window start as the parent and group check. Add `stage`, `activation_sha256` and `staged_ad_receipt_sha256` to the current ad capture and retain the original `staged_sha256`.
+
+Pass the current ad capture in the positional arguments and add the following options to the same command. Use `rollback` after the pause in place of `serving`.
+
+```sh
+--stage serving --activation CURRENT_SCOPE_RECEIPT.json --activation-sha256 CURRENT_SCOPE_SHA256 \
+--staged-ad-capture STAGED_ADS.json --staged-ad-capture-sha256 STAGED_ADS_SHA256 \
+--staged-ad-receipt STAGED_ADS_RECEIPT.json --staged-ad-receipt-sha256 STAGED_ADS_RECEIPT_SHA256
+```
+
+The current ad views must follow the matching activation-scope observation. Keep the exact same roster and normalized URL fields, including explicitly uncollected nulls on untouched rows. Serving requires the reviewed ads alone to be explicitly enabled. Rollback requires the original ad statuses restored. The checker records configured states and leaves actual serving, landing-page delivery and approval open.
+
+### Static Search URL options
+
+Google can use a positive keyword's final URL ahead of the ad URL and resolve a tracking template or suffix from a different level. Capture the exact account, selected campaigns and groups, reviewed RSAs and every positive keyword in those groups before release. Keep the original authenticated readback private. For API captures, retain the selected fields, returned field mask, IDs and independently reconciled totals across every result page. Normalize a field to empty only when the source confirms that its value was read. [Serving URL rules](https://developers.google.com/google-ads/api/docs/ads/upgraded-urls/serving-url-rules) · [Supported fields](https://developers.google.com/google-ads/api/docs/ads/upgraded-urls/supported-entities)
+
+```sh
+python3 -B check_offplan_url_options.py CAPTURE.json CAPTURE_SHA256 \
+  --configured DESTINATION_RECEIPT.json --configured-sha256 RECEIPT_SHA256 \
+  --review DESTINATION_REVIEW.json --review-sha256 REVIEW_SHA256 \
+  --scope ACTIVATION_SCOPE.json --scope-sha256 SCOPE_SHA256 \
+  --not-before "YYYY-MM-DD HH:MM:SS UTC"
+```
+
+Use [the v1 capture fields](check_offplan_url_options.py) and the same action-time window as the paused destination check. Start the URL-option readback after the staged destinations have been observed. Use the staged destination receipt with the current window and timestamps. In the customer options record the separately observed account auto-tagging boolean, blank tracking template and blank suffix. Use exact ID-keyed maps for campaigns, groups and reviewed ads, with the source relationship and type fields, blank template and suffix and empty custom parameters. Record AI Max off and group and ad types `SEARCH_STANDARD` and `RESPONSIVE_SEARCH_AD`.
+
+Each group needs a complete all-status positive-keyword view, including the observed group and campaign IDs, total and criterion IDs. Its filter selects only `KEYWORD` and `negative=false` within the group. Record literal empty desktop and mobile URL arrays, blank template and suffix and empty custom parameters for each non-removed row. Missing or configured fields hold this no-override configuration for review. The command performs no account write. Separately review inherited sitelinks at account, campaign and group levels, the account's dynamic sitelink setting, actual hosted redirects, and telemetry acceptance. [Sitelink inheritance](https://support.google.com/google-ads/answer/2375416) · [Dynamic sitelinks](https://support.google.com/google-ads/answer/6058574)
