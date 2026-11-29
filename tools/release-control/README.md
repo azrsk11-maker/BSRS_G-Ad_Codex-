@@ -1,5 +1,26 @@
 # Release packet review
 
+## Daily lead operations report
+
+Use [`daily_operations_report.py`](daily_operations_report.py) with authorized private JSON projections for one completed Dubai intake day. The report joins intake, staff outcomes and observed delivery on opaque receipt identities. Each source is evaluated through the reviewed evidence cutoff, including follow-up that occurred after the intake day.
+
+```text
+python3 -B tools/release-control/daily_operations_report.py REVIEW_JSON APPROVED_REVIEW_SHA256 \
+  --intake INTAKE_JSON --contacts CONTACTS_JSON --delivery DELIVERY_JSON --now-utc UTC_TIMESTAMP
+```
+
+The operator authenticates the custodian, checks coverage and obtains the approval hash separately from the file provider. The review uses schema `bsre-daily-lead-operations-review-v1`. It gives the `business` or `fixture` scope, opaque `approval_ref` and `source_ref`, `dubai_date`, and UTC whole-second values for `evidence_as_of_utc`, `reviewed_at_utc` and `valid_until_utc`. The separate `sources` entries `intake`, `contacts` and `delivery` have `complete` and `sha256`. A complete source has a lowercase SHA-256 of its exact UTF-8 bytes. Set the hash to null for a source whose coverage is incomplete.
+
+- **Intake** is an array of `case_key`, `accepted_event_key`, `accepted_at_utc` and `is_test`. The exact Dubai day is inclusive at the start and exclusive at the end. Retries of an identical receipt fold into one. Conflicting acceptances hold the intake and its dependent sections.
+- **Contacts** is an array of `event_id`, `case_key`, `stage`, `channel`, `source_kind`, `source_evidence_ref`, `occurred_at_utc` and `recorded_at_utc`. The `human_attempt` stage requires `authorized_ledger` evidence. The `conversation_verified` stage requires `authorized_ledger` or `contact_provider` evidence. Use `phone`, `whatsapp` or `email` for these stages. The diagnostic `phone_click` and `whatsapp_click` stages require the corresponding channel and `browser_diagnostic`. For `automated_ack`, use `system_ack` and one of `email`, `whatsapp` or `web`. The timing section measures the earliest evidenced human attempt with the existing 10:00–19:00 staffed clock and 30-minute target. Verified conversations have separate counts by case and channel. Clicks and acknowledgments count toward neither measure.
+- **Delivery** is an array of `event_id`, `case_key`, `accepted_event_key`, `destination`, `target_record_ref`, `observed_at_utc` and `source_kind`. The private Lead Sheet requires `private_lead_sheet` with `authenticated_sheet_row`. The Marketing inbox requires `marketing_inbox` with `authenticated_mailbox_message`. Delivery is complete per case when exactly one target record exists at both destinations. Multiple target records are exceptions. Outbox status alone supplies no matched inbox message.
+
+Output contains aggregate counts, the date and cutoff, and any held sections. Incomplete or invalid optional streams leave their counts null while valid sections remain available. Complete reviewed empty sources can establish zero. TEST cases are excluded, and fixture numbers appear only under `fixture_counts`. Exit code `3` indicates a held section. An eligible daily lead awaiting contact describes that intake cohort. Earlier open cases, actual operating performance and capacity require separate approved evidence.
+
+## Original four-campaign release packet
+
+The packet below covers the original AED2,000 average daily UAE portfolio. The later AED2,500 off-plan plan uses its separate [Ads account readback](../offplan-lead-first/README.md#read-only-ads-account-settings-verification) and [hosted route checks](../offplan-lead-first/README.md#hosted-native-route-readback).
+
 This read-only tool checks the internal consistency of a proposed production release. It **always returns `execution_allowed:false` and `release_authorized:false`**, including for a completely consistent packet. JSON assertions cannot authenticate the owner, a reviewer, business evidence, provider state or deployment permissions. There is no network client, deployment job, credentials store or production writer.
 
 This implements part of Master sections 18/21/24 and [the repository governance contract](../../docs/GOVERNANCE.md). It does not close the open [owner decisions](../../docs/decisions/OWNER_DECISIONS.md) or the live acceptance gates. The seven additional named gates summarize source truth, keyword scope, durable routing/retry, retention/recovery, staffing, qualification history and scoped rollback. They supplement the supplied WT tests; the supplied specification files are unchanged.
