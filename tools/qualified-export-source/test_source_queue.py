@@ -198,6 +198,84 @@ class SourceQueueTests(unittest.TestCase):
             self.assertIsNone(queue.db.execute("SELECT payload FROM queue").fetchone()[0])
             self.assertEqual(queue.projection(original, NOW)["rows"], [])
 
+    def test_reassigned_qualification_does_not_bypass_withdrawal(self):
+        original_owner = "SYNTHETIC-PERSON-001"
+        incoming_owner = "SYNTHETIC-PERSON-002"
+        incoming_outcome = "22222222-2222-4222-8222-222222222222"
+        replacement_outcome = "33333333-3333-4333-8333-333333333333"
+
+        def add_qualification(parts, outcome_id, person, day):
+            ledger, purpose, _, retention = parts
+            lead_id = f"SYNTHETIC-LEAD-00{day}"
+            ledger["records"].append(dict(ledger["records"][0], outcome_id=outcome_id,
+                person_key=person, lead_id=lead_id, canonical_lead_id=lead_id,
+                occurred_at_utc=f"2026-11-0{day}T08:00:00Z", occurred_at_dubai=f"2026-11-0{day}T12:00:00+04:00",
+                recorded_at_utc=f"2026-11-0{day}T08:10:00Z", order_id="BSRE:" + outcome_id))
+            ledger["intake"].append(dict(ledger["intake"][0], lead_id=lead_id,
+                                         accepted_at_utc=f"2026-11-0{day}T07:00:00Z"))
+            purpose.append(dict(purpose[0], lead_id=lead_id))
+            retention["records"].append(dict(retention["records"][0], outcome_id=outcome_id))
+
+        def input_args(item, prefix):
+            args = []
+            for name in source.INPUT_NAMES:
+                path = self.path.with_name(f"{prefix}-{name}.json")
+                path.write_text(source.canonical(item.values[name]), encoding="utf-8")
+                args.extend(["--" + name, str(path)])
+            return args
+
+        def run_cli(operation, database, *args):
+            with redirect_stdout(io.StringIO()) as output:
+                result = source.main([operation, "--db", str(database), "--now", NOW.isoformat(), *args])
+            self.assertEqual(result, 0, output.getvalue())
+            return json.loads(output.getvalue())
+
+        parts = fixture()
+        add_qualification(parts, incoming_outcome, incoming_owner, 2)
+        original = snapshot(parts)
+        original_args = input_args(original, "original")
+
+        # The revised earliest outcome is offered to another owner. Both people
+        # remain in the history, so a durable history gap cannot mask this case.
+        add_qualification(parts, replacement_outcome, original_owner, 3)
+        reassigned, later, _ = parts[0]["records"]
+        reassigned["person_key"] = incoming_owner
+        later["canonical_lead_id"] = reassigned["lead_id"]
+
+        for withdrawn_index, withdrawn_owners in ((1, {incoming_owner}), (0, {original_owner, incoming_owner})):
+            with self.subTest(withdrawn_lead_index=withdrawn_index):
+                revision = copy.deepcopy(parts)
+                revision[1][withdrawn_index]["withdrawn_at_utc"] = "2026-11-09T11:00:00Z"
+                database = self.path.with_name(f"queue-{withdrawn_index}.sqlite")
+                run_cli("stage", database, *original_args)
+                for outcome_id in (OID, incoming_outcome):
+                    run_cli("review", database, "--outcome-id", outcome_id, "--snapshot-sha256", original.sha256,
+                            "--reviewer-reference", "SYNTHETIC-OWNER")
+                initial_output = self.path.with_name(f"approved-{withdrawn_index}.json")
+                projected = run_cli("project", database, *original_args, "--output", str(initial_output))
+                self.assertEqual(projected["private_projection_rows"], 2)
+
+                changed = run_cli("stage", database, *input_args(snapshot(revision), f"revision-{withdrawn_index}"))
+                self.assertFalse(changed["durable_history_gap"])
+                self.assertEqual(changed["states"], {"HELD": 2})
+                self.assertEqual(changed["hold_counts"]["RESERVED_IDENTITY_CHANGED_REVIEW_REQUIRED"], 2)
+                with source.PrivateQueue(database) as queue:
+                    rows = {row["person_key"]: row for row in queue.db.execute("SELECT * FROM queue")}
+                    self.assertEqual({person: row["outcome_id"] for person, row in rows.items()},
+                                     {original_owner: OID, incoming_owner: incoming_outcome})
+                    self.assertEqual({person for person, row in rows.items() if row["withdrawal_latched"]},
+                                     withdrawn_owners)
+                    for person in withdrawn_owners:
+                        for field in ("payload", "payload_sha256", "reviewed_snapshot_sha256", "reviewer_reference"):
+                            self.assertIsNone(rows[person][field])
+
+                restored_output = self.path.with_name(f"restored-{withdrawn_index}.json")
+                restored = run_cli("project", database, *original_args, "--output", str(restored_output))
+                self.assertEqual(restored["private_projection_rows"], 0)
+                artifact = json.loads(restored_output.read_text(encoding="utf-8"))
+                self.assertTrue(artifact["UPLOAD_PROHIBITED"])
+                self.assertEqual(artifact["rows"], [])
+
     def test_fresh_expiry_purges_and_records_no_person_tombstone(self):
         with source.PrivateQueue(self.path) as queue:
             item = self.reviewed(queue)

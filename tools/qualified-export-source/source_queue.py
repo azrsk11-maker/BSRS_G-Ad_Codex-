@@ -246,10 +246,10 @@ class Snapshot:
                            "original_order_id": row["order_id"]}
             candidates[row["person_key"]] = {"outcome_id": oid, "payload": payload,
                 "retire_at": retire_at.astimezone(timezone.utc).isoformat(),
-                "withdrawn": withdrawn, "holds": sorted(set(holds))}
+                "holds": sorted(set(holds))}
         return {"fixture_only": data["fixture_only"], "candidates": candidates,
                 "provided_people": {row["person_key"] for row in data["records"]},
-                "withdrawn_people": withdrawn_people,
+                "withdrawn_people": withdrawn_people, "withdrawn_leads": withdrawn_leads,
                 "retention_history_gap": retention["history_incomplete"] is True,
                 "global_holds": global_holds, "audit": audit}
 
@@ -339,14 +339,20 @@ class PrivateQueue:
                               for person, item in evaluated["candidates"].items()
                               if item["outcome_id"] in existing_outcomes and
                               existing_outcomes[item["outcome_id"]] != person}
+            withdrawn_leads = evaluated["withdrawn_leads"]
             for person in sorted(all_people):
                 before = existing.get(person)
                 candidate = evaluated["candidates"].get(person)
+                withdrawn = person in evaluated["withdrawn_people"]
+                if before is not None:
+                    # A reassignment can move the withdrawn lead out of the original owner's current join.
+                    withdrawn = withdrawn or bool(before["withdrawal_latched"]) or bool(
+                        withdrawn_leads and before["payload"] and
+                        json.loads(before["payload"])["lead_id"] in withdrawn_leads)
                 if candidate is None:
                     holds = ["SOURCE_NO_LONGER_ELIGIBLE"]
                     if gap:
                         holds.append("DURABLE_HISTORY_GAP")
-                    withdrawn = bool(before["withdrawal_latched"] or person in evaluated["withdrawn_people"])
                     if withdrawn:
                         holds.append("WITHDRAWAL_LATCHED")
                     conflict = bool(before["identity_conflict_latched"] or person in changed_owners)
@@ -370,12 +376,12 @@ class PrivateQueue:
                 if when(candidate["retire_at"]) <= now and before is None:
                     # Expired requests cannot recreate a purged private row.
                     continue
-                owner = existing_outcomes.get(candidate["outcome_id"])
-                if owner is not None and owner != person:
+                # An occupied outcome cannot create a new reservation. Existing
+                # reservations still reconcile withdrawal and identity holds.
+                if before is None and candidate["outcome_id"] in existing_outcomes:
                     continue
                 payload = canonical(candidate["payload"]) if candidate["payload"] is not None else None
                 payload_hash = digest(payload.encode("utf-8")) if payload else None
-                withdrawn = bool(candidate["withdrawn"] or before and before["withdrawal_latched"])
                 conflict = bool(person in changed_owners or before and (before["identity_conflict_latched"] or
                     before["outcome_id"] != candidate["outcome_id"] or
                     before["payload_sha256"] and payload_hash and before["payload_sha256"] != payload_hash))
