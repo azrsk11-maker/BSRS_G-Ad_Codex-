@@ -8,6 +8,20 @@ Google native Preview returned5successful changes/0errors on24November2026. The 
 
 Only use the batch in account573-038-4686 after reviewing the exact current preview. This is a one-shot Add/Edit batch: after Apply, reconcile the provider result and actual campaign IDs before any further upload. Do not replay it or the historical generators. All four new Campaign IDs are deliberately blank before creation. Preserve the original reviewed bytes as evidence after application rather than editing them into a replay file.
 
+## International paused-child CSV preflight
+
+The [official workbook references](CHILD_TEMPLATES.json) pin the Google Ads web templates for ad groups, responsive search ads and keywords. The [preflight](../check_native_paused_children.py) checks a narrow projection of those headers and every row's explicit `Paused` status before Preview. Blank status can default to Enabled. Keep these child files separate from the existing campaign batch and from Google Ads Editor imports. [Web bulk upload templates](https://support.google.com/google-ads/answer/10702525)
+
+```sh
+python3 -B check_native_paused_children.py groups CHILDREN.csv CSV_SHA256 SCOPE.json SCOPE_SHA256
+```
+
+Run from `tools/offplan-lead-first` with `groups`, `ads` or `keywords` matching the one entity type in the file. Use the exact header order defined by the verifier. Record `bsre.offplan.native-paused-child-batch-scope.v1`, the Real Estate `account_id` and the exact approved `groups` rows with `country`, `locale`, `campaign_id`, `ad_group_name` and `ad_group_id`. Each market requires its English group. The held Hindi variant and the existing UAE groups are outside this batch. Pin both private files by SHA-256.
+
+Before group creation, use a fresh all-status readback to confirm each selected existing parent is paused and the proposed group names are absent. Set `ad_group_id` to null for this phase. Inspect the authorized Google Ads Preview for the selected parent IDs, the intended Standard Search groups, explicit paused additions and zero extra rows or errors. A successful local check covers the file's scope and shape. Account Preview, keyword and copy approval, live destination acceptance and separate permission are still required. [Google Ads Preview and apply](https://support.google.com/google-ads/answer/10702433)
+
+For ads and keywords, rebuild the scope with the observed saved group IDs after separately authorized group creation. Check the fresh account, parent and group mapping and paused statuses before using the CSV. The CSV carries only the saved group ID and offers no keyword URL overrides or other editable columns. Hold any unexpected provider action or ambiguous write for reconciliation before another attempt.
+
 `Max CPC Bid Limit for Target IS` remains blank: that field does not set the Maximize Clicks cap. Before serving, verify/set CPC20, geographic presence, AI Maxoff, GoogleSearchonly, positive adjustments0 and daily10:00–19:00Dubai coverage; resolve actual native pages, consent/privacy/contact/delivery and all applicable release gates. Original resale group204397706314 and every non-offplan/legacy campaign remain paused; Removed stays removed. No Source merge or greenCI itself authorizes activation.
 
 ## UAE child prelaunch verification
