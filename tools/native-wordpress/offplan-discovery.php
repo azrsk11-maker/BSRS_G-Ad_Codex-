@@ -5,7 +5,7 @@ namespace BSRE\NativePlanning;
 if (!defined('ABSPATH') || !defined('BSRE_OFFPLAN_DISCOVERY_EXCLUSION_ENABLED')
     || BSRE_OFFPLAN_DISCOVERY_EXCLUSION_ENABLED !== true) return;
 
-require_once __DIR__ . '/paid-entry-search.php';
+require_once __DIR__ . '/query-exclusions.php';
 
 function offplan_discovery_ids(): array {
     if (rtrim(home_url('/'), '/') !== 'https://blackswanrealestate.ae') return [];
@@ -39,17 +39,17 @@ function offplan_discovery_ids(): array {
 add_action('pre_get_posts', static function (\WP_Query $query): void {
     if (is_admin() || !$query->is_main_query()
         || (!$query->is_search() && !($query->is_feed() && !$query->is_singular()))) return;
-    $args = exclude_paid_page_ids(['post__in' => $query->get('post__in'), 'post__not_in' => $query->get('post__not_in')],
+    $args = Query\exclude_paid_page_ids(['post__in' => $query->get('post__in'), 'post__not_in' => $query->get('post__not_in')],
         offplan_discovery_ids());
     foreach ($args as $key => $value) $query->set($key, $value);
 });
 
 add_filter('rest_post_search_query', static function (array $args): array {
-    return current_user_can('edit_pages') ? $args : exclude_paid_page_ids($args, offplan_discovery_ids());
+    return current_user_can('edit_pages') ? $args : Query\exclude_paid_page_ids($args, offplan_discovery_ids());
 });
 
 add_filter('wp_sitemaps_posts_query_args', static function (array $args, string $post_type): array {
-    return $post_type === 'page' ? exclude_paid_page_ids($args, offplan_discovery_ids()) : $args;
+    return $post_type === 'page' ? Query\exclude_paid_page_ids($args, offplan_discovery_ids()) : $args;
 }, 10, 2);
 
 add_filter('aioseo_sitemap_exclude_posts', static function (array $ids, string $type): array {

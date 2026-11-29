@@ -63,13 +63,13 @@ class FoundationPhpIsolationTests(unittest.TestCase):
     def test_required_php_isolates_all_existing_lints_and_behavior_checks(self):
         result, calls = self.orchestrate(True)
         php_calls = [call for call in calls if call.args[0][0] == "synthetic-php"]
-        self.assertEqual(len(php_calls), 50)
-        self.assertEqual(sum("-l" in call.args[0] for call in php_calls), 36)
+        self.assertEqual(len(php_calls), 52)
+        self.assertEqual(sum("-l" in call.args[0] for call in php_calls), 38)
         lint_paths = [Path(call.args[0][-1]).relative_to(CHECKER.ROOT).as_posix()
                       for call in php_calls if "-l" in call.args[0]]
         self.assertEqual(lint_paths, [
-            "tools/native-wordpress/" + name for name in ["native-draft-preview.php",
-                "native-draft-writer.php", "offplan-discovery.php", "paid-entry-search.php",
+            "tools/native-wordpress/" + name for name in ["bsre-offplan-discovery.php", "native-draft-preview.php",
+                "native-draft-writer.php", "offplan-discovery.php", "paid-entry-search.php", "query-exclusions.php",
                 "tests/native-draft-preview-test.php", "tests/native-draft-writer-test.php",
                 "tests/offplan-discovery-test.php"]] + [
             "tools/consent-retention/per-choice/" + name for name in ["SelectiveChoiceRetirement.php",
@@ -142,7 +142,7 @@ class FoundationPhpIsolationTests(unittest.TestCase):
         self.assertEqual(delegated_patterns, ["*.php"])
         baseline, baseline_calls = self.orchestrate(True)
         self.assertEqual(delegated_calls, baseline_calls)
-        self.assertEqual(sum(call.args[0][0] == "synthetic-php" for call in delegated_calls), 50)
+        self.assertEqual(sum(call.args[0][0] == "synthetic-php" for call in delegated_calls), 52)
         self.assertEqual(result["passed"], baseline["passed"])
         self.assertFalse(result["release_authorized"])
 

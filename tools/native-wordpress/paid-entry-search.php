@@ -4,6 +4,8 @@ namespace BSRE\NativePlanning;
 
 if (!defined('ABSPATH')) return;
 
+require_once __DIR__ . '/query-exclusions.php';
+
 function paid_entry_search_ids(): array {
     if (rtrim(home_url('/'), '/') !== 'https://blackswanrealestate.ae') return [];
     $ids = [];
@@ -18,13 +20,7 @@ function paid_entry_search_args(array $args): array {
 }
 
 function exclude_paid_page_ids(array $args, array $ids): array {
-    if (!$ids) return $args;
-    // WP_Query gives post__in precedence over post__not_in.
-    if (!empty($args['post__in'])) {
-        $args['post__in'] = array_values(array_diff((array) $args['post__in'], $ids)) ?: [0];
-    }
-    $args['post__not_in'] = array_values(array_unique(array_merge((array) ($args['post__not_in'] ?? []), $ids)));
-    return $args;
+    return Query\exclude_paid_page_ids($args, $ids);
 }
 
 if (defined('BSRE_PAID_ENTRY_SEARCH_EXCLUSION_ENABLED') && BSRE_PAID_ENTRY_SEARCH_EXCLUSION_ENABLED === true) {

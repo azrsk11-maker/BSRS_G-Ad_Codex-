@@ -1,3 +1,7 @@
+## Installable off-plan discovery companion · 30 November 2026
+
+The native discovery correction now builds as a separate three-member WordPress ZIP. It uses the explicit off-plan opt-in, shares the pure query exclusion helper and leaves legacy Brand and Rent hook activation to their existing module. The builder reproduced exact bytes and rejected a changed archive. PHP 8.2.36 passed the direct discovery, legacy and loader checks. The pinned enquiry and recovery archives retain their original digests. Hosted activation and the cache and navigation readbacks remain open. [Packaging and rollback](../tools/native-wordpress/README.md#off-plan-discovery-exclusion)
+
 ## Positive keyword and destination evidence · 30 November 2026
 
 The current off-plan release review requires a v2 URL-options capture bound to the exact reviewed positive keywords in each selected group. Empty views, changed IDs or wording, match and state drift, and captures outside the release window hold the packet. The saved UAE baseline contains 16 paused criteria across eight phrases and awaits current readback and review. All 184 off-plan and 86 measurement tests passed locally. [Review contract](../tools/offplan-lead-first/README.md#current-off-plan-release-review)

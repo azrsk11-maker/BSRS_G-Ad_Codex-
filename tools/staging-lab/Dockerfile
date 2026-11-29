@@ -12,7 +12,7 @@ RUN curl --fail --location --proto '=https' --tlsv1.2 https://wordpress.org/word
     && tar -xzf wordpress.tar.gz && rm wordpress.tar.gz
 COPY tools/staging-lab/wp-config.php /opt/wordpress/wp-config.php
 COPY tools/staging-lab/database-profile.mjs /opt/lab/
-COPY tools/native-wordpress/native-draft-preview.php tools/native-wordpress/native-page-manifest.json tools/native-wordpress/paid-entry-search.php /opt/reviewed/
+COPY tools/native-wordpress/native-draft-preview.php tools/native-wordpress/native-page-manifest.json tools/native-wordpress/paid-entry-search.php tools/native-wordpress/query-exclusions.php /opt/reviewed/
 COPY tools/native-wordpress/entry-drafts /opt/reviewed/entry-drafts
 COPY tools/native-wordpress/native-draft-writer.php /opt/reviewed/native-draft-writer.php
 COPY tools/native-wordpress/tests/native-draft-writer-test.php /opt/reviewed/native-draft-writer-test.php
