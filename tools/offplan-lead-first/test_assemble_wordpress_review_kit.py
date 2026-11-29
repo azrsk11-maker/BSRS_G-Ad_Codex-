@@ -47,7 +47,7 @@ class WordPressReviewKitTests(unittest.TestCase):
             "forward/bsre-enquiries-0.2.29.zip": "FORWARD",
             "recovery/bsre-enquiries-0.2.30.zip": "SCOPED_RECOVERY_FROM_FORWARD",
             "recovery/dated-preimage-0.2.12.zip": "DATED_PREIMAGE_REFERENCE",
-            "discovery/bsre-offplan-discovery-0.1.0.zip": "OPT_IN_DISCOVERY",
+            "discovery/bsre-offplan-discovery-0.1.1.zip": "OPT_IN_DISCOVERY",
         }
         with ZipFile(BytesIO(self.raw)) as archive:
             self.assertEqual(archive.namelist(), sorted([*roles, kit.MANIFEST]))

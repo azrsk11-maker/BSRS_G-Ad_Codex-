@@ -7,7 +7,7 @@ Use the component roles and SHA-256 digests in `MANIFEST.json`. Extract the oute
 | `forward/bsre-enquiries-0.2.29.zip` | Forward package for the existing native enquiry installation. |
 | `recovery/bsre-enquiries-0.2.30.zip` | Scoped recovery for the English routes for Germany, France and Taiwan after the exact forward package. Canonical UAE measurement follows its existing WordPress controls. |
 | `recovery/dated-preimage-0.2.12.zip` | Retained file reference for the dated installed preimage. A fresh installed-file match and a recovery decision that preserves accepted records govern any restore. |
-| `discovery/bsre-offplan-discovery-0.1.0.zip` | Separate opt-in discovery companion. Its hooks require the reviewed boolean setting, and its scope can be reverted by deactivation. |
+| `discovery/bsre-offplan-discovery-0.1.1.zip` | Separate opt-in discovery companion, including native menu and Page List filtering. Its hooks require the reviewed boolean setting, and its scope can be reverted by deactivation. |
 | `notice-review/NOTICE_ADDENDUM.en.html` | Unpublished English notice fragment. Confirm the exact editable WordPress revision, approved insertion before “Your choices”, the rollback copy and the actual consent and retention behavior before saving. |
 
 Before the hosted change, retain fresh authenticated installed-file, page and plugin inventory evidence. Review cache and worker configuration, consent settings, destinations and the current Google Ads paused scope. Follow the existing approval and incident procedure and preserve the enquiry database, routing, accepted receipts and outbox.

@@ -2,7 +2,7 @@
 /**
  * Plugin Name: BSRE Off-Plan Discovery
  * Description: Excludes exact off-plan paid-entry pages from public discovery surfaces.
- * Version: 0.1.0
+ * Version: 0.1.1
  * Requires PHP: 7.1
  */
 namespace BSRE\NativePlanning;

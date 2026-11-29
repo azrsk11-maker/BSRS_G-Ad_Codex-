@@ -40,8 +40,12 @@ function get_post_status($id) { return $GLOBALS['pages'][$id][1] ?? false; }
 function get_page_uri($id) { return $GLOBALS['pages'][$id][2] ?? false; }
 function current_user_can($cap) { return $cap === 'edit_pages' && $GLOBALS['editor']; }
 function is_admin() { return $GLOBALS['admin']; }
+function wp_parse_url($url) { return parse_url($url); }
 function add_action($name, $fn) { $GLOBALS['hooks'][$name] = $fn; }
 function add_filter($name, $fn, $priority = 10, $accepted = 1) { $GLOBALS['hooks'][$name] = $fn; }
+function remove_filter($name, $fn) {
+    if (($GLOBALS['hooks'][$name] ?? null) === $fn) unset($GLOBALS['hooks'][$name]);
+}
 class WP_Query {
     public function __construct(public array $vars, private bool $main = true, private bool $search = false,
         private bool $feed = false, private bool $singular = false) {}
@@ -94,7 +98,69 @@ same($initial, $hooks['wp_sitemaps_posts_query_args']($initial, 'post'), 'Core p
 same([77, 32000, 26751, 32003], $hooks['aioseo_sitemap_exclude_posts']([77, 32000], 'general'),
     'AIOSEO existing exclusions and exact page IDs coexist');
 same([77], $hooks['aioseo_sitemap_exclude_posts']([77], 'video'), 'AIOSEO unrelated sitemap types are preserved');
+
+same([77, '26751', 32000, 32003], $hooks['wp_list_pages_excludes']([77, '26751']),
+    'Classic automatic list extends the existing exclusions without duplicates');
+$menu_item = static function ($id, $parent, $url, $page_id = null, $classes = []) {
+    return (object) [
+        'ID' => $id, 'menu_item_parent' => $parent, 'url' => $url, 'classes' => $classes,
+        'type' => $page_id === null ? 'custom' : 'post_type',
+        'object' => $page_id === null ? 'custom' : 'page', 'object_id' => $page_id,
+    ];
+};
+$menu = [
+    $menu_item(1, 0, '/market-guide/', null, ['menu-item-has-children', 'keep']),
+    $menu_item(2, 1, '/old-saved-url/', 26751),
+    $menu_item(3, 2, '/enquire/resale/'),
+    $menu_item(4, 0, '//blackswanrealestate.ae/enquire/off-plan/?fixture=1#form'),
+    $menu_item(5, 0, 'https://external.invalid/enquire/off-plan/'),
+    $menu_item(6, 0, '/enquire/off-plan-other/'),
+    $menu_item(7, 0, 'https://blackswanrealestate.ae:8443/enquire/off-plan/'),
+    $menu_item(8, 0, '/ordinary-parent/', null, ['menu-item-has-children', 'keep']),
+    $menu_item(9, 8, '/off-plan-dubai-en-de/'),
+];
+$rendered = array_values($hooks['wp_nav_menu_objects']($menu));
+same([1, 3, 5, 6, 7, 8], array_column($rendered, 'ID'), 'Assigned menu drops only exact paid destinations');
+same(1, $rendered[1]->menu_item_parent, 'Legacy child moves to the nearest visible ancestor');
+same(2, $menu[2]->menu_item_parent, 'The source menu object stays unchanged');
+same(['keep'], $rendered[5]->classes, 'Ordinary link loses the empty submenu indicator');
+$admin = true;
+same($menu, $hooks['wp_nav_menu_objects']($menu), 'Admin sees the underlying menu assignments');
+same([77], $hooks['wp_list_pages_excludes']([77]), 'Admin list exclusions stay unchanged');
+$admin = false;
+
+$page_nodes = [
+    (object) ['ID' => 201, 'post_parent' => 0, 'ancestors' => []],
+    (object) ['ID' => 26751, 'post_parent' => 201, 'ancestors' => [201]],
+    (object) ['ID' => 32010, 'post_parent' => 26751, 'ancestors' => [26751, 201]],
+];
+$original_block = ['render_callback' => static function () use ($page_nodes) {
+    return array_values(isset($GLOBALS['hooks']['get_pages'])
+        ? $GLOBALS['hooks']['get_pages']($page_nodes) : $page_nodes);
+}];
+same($original_block, $hooks['register_block_type_args']($original_block, 'core/latest-posts'),
+    'Unrelated block registration is preserved');
+$block_render = $hooks['register_block_type_args']($original_block, 'core/page-list')['render_callback'];
+$rendered_pages = $block_render([], '', null);
+same([201, 32010], array_column($rendered_pages, 'ID'), 'Native Page List omits the exact paid page');
+same(201, $rendered_pages[1]->post_parent, 'Page List retains the ordinary descendant');
+same([26751, 201], $rendered_pages[1]->ancestors, 'Descendant keeps its original permalink ancestry');
+same(26751, $page_nodes[2]->post_parent, 'Directly retrieved page remains unchanged');
+same(false, isset($hooks['get_pages']), 'Standalone get_pages does not inherit the block filter');
+$scoped_pages = $block_render(['parentPageID' => 26751], '', null);
+same(26751, $scoped_pages[1]->post_parent, 'An explicit parent block still lists its ordinary children');
+$throwing_render = ['render_callback' => static function () { throw new RuntimeException('fixture render interrupted'); }];
+$throwing_render = $hooks['register_block_type_args']($throwing_render, 'core/page-list')['render_callback'];
+try {
+    $throwing_render([], '', null);
+    throw new LogicException('Expected native callback to throw');
+} catch (RuntimeException $error) {
+    same('fixture render interrupted', $error->getMessage(), 'Native render error is preserved');
+}
+same(false, isset($hooks['get_pages']), 'Page List restores hook scope after an exception');
+
 $origin = 'https://blackswanbss.com';
 same([], offplan_discovery_ids(), 'A separate site never excludes the Real Estate IDs');
 same([77], $hooks['aioseo_sitemap_exclude_posts']([77], 'general'), 'Other-site sitemap entries are unchanged');
+same($menu, $hooks['wp_nav_menu_objects']($menu), 'Other-site menu remains intact');
 echo "Off-plan discovery checks passed ($checks assertions)\n";
