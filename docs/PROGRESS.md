@@ -1,3 +1,7 @@
+## Scoped Ads receipt retry review · 29 November 2026
+
+The `0.2.28` review starts from exact `0.2.26`. A scoped Ads route can return a fully linked WordPress receipt once the normal route, request and stored fingerprint checks pass and the caller supplies the original decision ID. It returns the original IDs with measurement denied. Uncertain deliveries, incomplete IDs and unbound decisions retain the existing signed relay. [Exact private package instructions](../tools/offplan-lead-first/measurement-release/README.md#scoped-ads-local-receipt-review-0228)
+
 ## Native off-plan inventory acquisition · 29 November 2026
 
 The [read-only collector](../tools/offplan-lead-first/capture_native_draft_inventory.php) produces the exact native inventory accepted by the [route checker](../tools/offplan-lead-first/check_native_draft_readback.py). It includes all page statuses in a complete MariaDB snapshot, with no page bodies or passwords in the receipt. The checks cover the UAE canonical page and hub, the previously recorded India draft, and occupancy of the eight planned new root aliases. The authenticated production receipt, hosted rewrites, slot ownership, publication and campaign readiness remain open.
