@@ -1,3 +1,7 @@
+## International paused-child upload preflight · 29 November 2026
+
+The [local preflight](../tools/offplan-lead-first/native-paused/README.md#international-paused-child-csv-preflight) uses projected fields from three verified Google Ads web templates. It checks exact parent or saved-group scope, explicit paused status, RSA route and exact or phrase keyword format. The historical campaign batch cannot pass this check. Actual international child rows, provider Preview and apply remain held.
+
 ## Off-plan Ads destination and transition checks · 29 November 2026
 
 The scoped [Google Ads readback](../tools/offplan-lead-first/README.md#configured-ad-destination-readback) follows reviewed ad IDs from staging through serving and rollback. A match requires the stage-appropriate explicit statuses, a complete original roster and unchanged configured desktop and mobile evidence. The [URL-option readback](../tools/offplan-lead-first/README.md#static-search-url-options) checks blank templates, suffixes, custom parameters and keyword URL overrides across the selected standard Search scope. Live captures, inherited sitelinks and actual hosted conversion delivery remain open.
