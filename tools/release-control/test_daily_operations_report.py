@@ -8,12 +8,19 @@ import sys
 from tempfile import TemporaryDirectory
 import unittest
 
-from daily_operations_report import REVIEW_SCHEMA, daily_operations_report
+from daily_operations_report import BACKLOG_REPORT_SCHEMA, BACKLOG_REVIEW_SCHEMA, REVIEW_SCHEMA, daily_operations_report
 
 
 NOW = "2026-11-30T09:00:00Z"
 AS_OF = "2026-11-30T07:00:00Z"
 EXPIRES = "2026-11-30T12:00:00Z"
+DAY_START = "2026-11-28T20:00:00Z"
+DAY_END = "2026-11-29T20:00:00Z"
+OPENING_COUNTS = {
+    "opening_cases_awaiting_first_attempt": 2,
+    "opening_cases_first_attempted_in_day": 1,
+    "opening_cases_still_awaiting_first_attempt_at_close": 1,
+}
 
 
 def case(key, at_utc, is_test=False):
@@ -78,7 +85,8 @@ class DailyOperationsReportTests(unittest.TestCase):
                 "sha256": sha256(raw).hexdigest() if section not in incomplete else None,
             }
         review = {
-            "schema": REVIEW_SCHEMA, "scope": scope, "approval_ref": "synthetic-approval",
+            "schema": BACKLOG_REVIEW_SCHEMA if "opening_backlog" in self.paths else REVIEW_SCHEMA,
+            "scope": scope, "approval_ref": "synthetic-approval",
             "source_ref": "synthetic-daily-export", "dubai_date": "2026-11-29",
             "evidence_as_of_utc": AS_OF, "reviewed_at_utc": "2026-11-30T08:00:00Z",
             "valid_until_utc": EXPIRES, "sources": source_refs,
@@ -90,9 +98,27 @@ class DailyOperationsReportTests(unittest.TestCase):
     def report(self, pin, now=NOW):
         return daily_operations_report(self.review_path, pin, now_utc=now, **self.paths)
 
+    def add_opening_backlog(self):
+        prior_a = case("synthetic-prior-a", "2026-11-28T19:59:59Z")
+        prior_b = case("synthetic-prior-b", "2026-11-27T20:00:00Z")
+        prior_test = case("synthetic-prior-test", "2026-11-28T19:58:00Z", is_test=True)
+        attempt = contact("prior-attempt-a", prior_a, "human_attempt", "phone", DAY_START)
+        attempt["recorded_at_utc"] = AS_OF
+        self.paths["opening_backlog"] = self.root / "opening-backlog.json"
+        self.documents["opening_backlog"] = {
+            "cases": [prior_a, dict(prior_a), prior_b, prior_test],
+            "contacts": [
+                attempt, dict(attempt),
+                contact("prior-inbound-b", prior_b, "conversation_verified", "whatsapp", DAY_START),
+                contact("prior-click-b", prior_b, "phone_click", "phone", DAY_START, "browser_diagnostic"),
+                contact("prior-attempt-test", prior_test, "human_attempt", "phone", DAY_START),
+            ],
+        }
+
     def test_reports_shared_receipt_identity_and_distinct_human_contact_outcomes(self):
         result = self.report(self.write_inputs())
         self.assertEqual(result["status"], "CALCULATED_OFFLINE_REVIEWED_EXTRACT")
+        self.assertNotIn("opening_backlog", result["counts"])
         self.assertEqual(result["window"]["from_utc"], "2026-11-28T20:00:00Z")
         self.assertEqual(result["window"]["to_utc"], "2026-11-29T20:00:00Z")
         self.assertEqual(result["counts"]["intake"], {"accepted_enquiries": 2})
@@ -151,6 +177,98 @@ class DailyOperationsReportTests(unittest.TestCase):
         self.assertEqual(result["counts"]["contacts"]["verified_contact_case_count"], 0)
         self.assertEqual(result["counts"]["delivery"]["both_complete_cases"], 0)
         self.assertIsNone(result["counts"]["contacts"]["first_attempt_timing"]["peak_first_contact_max_seconds"])
+
+    def test_opening_backlog_closes_only_for_a_human_attempt_in_the_day(self):
+        baseline = self.report(self.write_inputs())
+        self.add_opening_backlog()
+        result = self.report(self.write_inputs())
+        self.assertEqual(result["schema"], BACKLOG_REPORT_SCHEMA)
+        self.assertEqual(result["status"], "CALCULATED_OFFLINE_REVIEWED_EXTRACT")
+        self.assertEqual(result["counts"], {**baseline["counts"], "opening_backlog": OPENING_COUNTS})
+        self.assertNotIn("synthetic-prior-", json.dumps(result))
+
+    def test_opening_backlog_window_and_identity_conflicts_hold_only_that_stream(self):
+        self.add_opening_backlog()
+        backlog = self.documents["opening_backlog"]
+        opening_case = backlog["cases"][0]
+        day_case = self.documents["intake"][0]
+        attempt = backlog["contacts"][0]
+        for section, bad_row in (
+            ("cases", case("not-before-boundary", DAY_START)),
+            ("cases", {**opening_case, "case_key": day_case["case_key"]}),
+            ("cases", {**opening_case, "case_key": "other-prior", "accepted_event_key": day_case["accepted_event_key"]}),
+            ("contacts", contact("attempt-at-close", opening_case, "human_attempt", "phone", DAY_END)),
+            ("contacts", {**attempt, "channel": "email"}),
+            ("contacts", {**attempt, "event_id": "duplicate-evidence"}),
+        ):
+            with self.subTest(section=section, bad_row=bad_row):
+                backlog[section].append(bad_row)
+                result = self.report(self.write_inputs())
+                backlog[section].pop()
+                self.assertEqual(result["status"], "PARTIAL_REVIEWED_EXTRACT")
+                self.assertEqual(result["holds"], {"opening_backlog": "SOURCE_BYTES_OR_EVIDENCE_INVALID"})
+                self.assertIsNone(result["counts"]["opening_backlog"])
+                self.assertEqual(result["counts"]["intake"], {"accepted_enquiries": 2})
+
+    def test_complete_empty_opening_backlog_is_zero_but_missing_or_unapproved_is_unknown(self):
+        v1_pin = self.write_inputs()
+        self.add_opening_backlog()
+        self.documents["opening_backlog"] = {"cases": [], "contacts": []}
+        v1_review = self.report(v1_pin)
+        self.assertEqual(v1_review["holds"], {"review": "CURRENT_APPROVED_DAILY_BACKLOG_REVIEW_REQUIRED"})
+        pin = self.write_inputs()
+        result = self.report(pin)
+        self.assertEqual(result["counts"]["opening_backlog"], dict.fromkeys(OPENING_COUNTS, 0))
+        missing = daily_operations_report(self.review_path, pin, intake=self.paths["intake"], now_utc=NOW)
+        incomplete = self.report(self.write_inputs(incomplete={"opening_backlog"}))
+        for result in (missing, incomplete):
+            self.assertIsNone(result["counts"]["opening_backlog"])
+            self.assertEqual(result["holds"]["opening_backlog"], "COMPLETE_REVIEWED_SOURCE_REQUIRED")
+        pin = self.write_inputs()
+        self.paths["opening_backlog"].write_bytes(b"{}")
+        self.assertIsNone(self.report(pin)["counts"]["opening_backlog"])
+
+    def test_opening_backlog_rejects_reused_contact_identity_from_reviewed_day_contacts(self):
+        self.add_opening_backlog()
+        current = self.documents["contacts"][0]
+        backlog = self.documents["opening_backlog"]["contacts"]
+        first = backlog[0]
+        for field in ("event_id", "source_evidence_ref"):
+            with self.subTest(field=field):
+                backlog[:2] = [{**first, field: current[field]}]
+                result = self.report(self.write_inputs())
+                self.assertIsNone(result["counts"]["contacts"])
+                self.assertIsNone(result["counts"]["opening_backlog"])
+                self.assertEqual(result["holds"], dict.fromkeys(("contacts", "opening_backlog"),
+                                                               "CROSS_SOURCE_CONTACT_IDENTITY_CONFLICT"))
+                self.assertEqual(result["counts"]["intake"]["accepted_enquiries"], 2)
+                self.assertEqual(result["counts"]["delivery"]["both_complete_cases"], 1)
+                incomplete = self.report(self.write_inputs(incomplete={"contacts"}))
+                self.assertIsNone(incomplete["counts"]["contacts"])
+                self.assertEqual(incomplete["counts"]["opening_backlog"], OPENING_COUNTS)
+                self.assertEqual(incomplete["holds"], {"contacts": "COMPLETE_REVIEWED_SOURCE_REQUIRED"})
+                pin = self.write_inputs()
+                self.paths["contacts"].write_bytes(b"{}")
+                invalid = self.report(pin)
+                self.assertIsNone(invalid["counts"]["contacts"])
+                self.assertEqual(invalid["counts"]["opening_backlog"], OPENING_COUNTS)
+                self.assertEqual(invalid["holds"], {"contacts": "SOURCE_BYTES_OR_EVIDENCE_INVALID"})
+                backlog[:1] = [first, dict(first)]
+
+    def test_opening_backlog_fixture_and_cli_keep_business_counts_unknown(self):
+        self.add_opening_backlog()
+        pin = self.write_inputs(scope="fixture")
+        script = Path(__file__).with_name("daily_operations_report.py")
+        args = [sys.executable, "-B", str(script), str(self.review_path), pin, "--now-utc", NOW]
+        for section, path in self.paths.items():
+            args.extend(["--" + section.replace("_", "-"), str(path)])
+        process = run(args, capture_output=True, text=True, timeout=10)
+        self.assertEqual(process.returncode, 0)
+        self.assertEqual(process.stderr, "")
+        result = json.loads(process.stdout)
+        self.assertEqual(result, self.report(pin))
+        self.assertIsNone(result["counts"]["opening_backlog"])
+        self.assertEqual(result["fixture_counts"]["opening_backlog"], OPENING_COUNTS)
 
     def test_cli_uses_same_offline_contract_and_exit_status(self):
         pin = self.write_inputs(scope="fixture", incomplete={"delivery"})
