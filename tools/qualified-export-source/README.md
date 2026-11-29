@@ -54,7 +54,7 @@ python -B tools/qualified-export-source/source_queue.py project --db $privateDb 
 python -B tools/qualified-export-source/source_queue.py purge --db $privateDb --now $now
 ```
 
-`stage`, `review` and `purge` print aggregate status only. `project` prints only aggregates and writes an explicitly requested new private JSON review file with identifiers; it never overwrites an existing output. Do not log that file. Rejection exits 2 with a bounded code that contains no supplied values or paths. Exit 0 can still include holds and never denotes provider readiness. The CLI does not schedule itself; fresh eligibility, regular cleanup and retained evidence remain operational acceptance work.
+`stage`, `review` and `purge` print aggregate status only. `project` prints only aggregates and writes an explicitly requested new private JSON review file with identifiers. It flushes a private temporary sibling and makes the complete file visible at the target without replacing an existing output. The target directory must support same-directory no-replace rename on Windows or hard linking on other hosts. Failed writes leave the destination available for retry. If a storage fault prevents temporary-file cleanup, the aggregate result reports that custody work separately. Reconcile any `.bsre-private-review-*.partial` file in the approved directory before retrying or restoring data. Do not log the private file. Rejection exits 2 with a bounded code that contains no supplied values or paths. Exit 0 can still include holds and never denotes provider readiness. The CLI does not schedule itself; fresh eligibility, regular cleanup and retained evidence remain operational acceptance work.
 
 ## Focused verification
 

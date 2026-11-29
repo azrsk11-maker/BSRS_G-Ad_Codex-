@@ -18,6 +18,7 @@ import re
 import sqlite3
 import stat
 import sys
+import tempfile
 
 HERE = Path(__file__).resolve().parent
 REPOSITORY = HERE.parents[1]
@@ -92,6 +93,34 @@ def private_path(value, *, existing=False):
     require(resolved.parent.is_dir(), "PRIVATE_PARENT_REQUIRED")
     require(not existing or resolved.is_file(), "PRIVATE_FILE_REQUIRED")
     return resolved
+
+
+def write_private_projection(output, projection):
+    """Publish a complete new private review file without replacing a prior file."""
+    raw = (canonical(projection) + "\n").encode("utf-8")
+    fd, name = tempfile.mkstemp(prefix=".bsre-private-review-", suffix=".partial", dir=output.parent)
+    staged = Path(name)
+    published = False
+    cleanup_required = False
+    try:
+        with os.fdopen(fd, "wb") as stream:
+            require(stream.write(raw) == len(raw), "PRIVATE_PROJECTION_SHORT_WRITE")
+            stream.flush()
+            os.fsync(stream.fileno())
+        if os.name == "nt":
+            # Windows rename fails if the destination already exists.
+            os.rename(staged, output)
+        else:
+            os.link(staged, output)
+        published = True
+    finally:
+        try:
+            staged.unlink(missing_ok=True)
+        except OSError as error:
+            if not published:
+                raise SourceError("PRIVATE_PROJECTION_STAGING_CLEANUP_REQUIRED") from error
+            cleanup_required = True
+    return cleanup_required
 
 
 class Snapshot:
@@ -527,12 +556,10 @@ def main(argv=None):
                 result = queue.purge(now)
             else:
                 projection = queue.projection(snapshot, now)
-                # A projection is a dated private review artifact. Never overwrite
-                # an existing file or expose identifier-bearing content to stdout.
-                descriptor = os.open(output, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-                with os.fdopen(descriptor, "w", encoding="utf-8", newline="\n") as target:
-                    target.write(canonical(projection) + "\n")
+                cleanup_required = write_private_projection(output, projection)
                 result = {**projection["summary"], "private_projection_rows": len(projection["rows"])}
+                if cleanup_required:
+                    result["private_projection_staging_cleanup_required"] = True
     except (SourceError, AuditInputError, ValueError, TypeError, KeyError, OverflowError,
             RecursionError, OSError, sqlite3.Error) as error:
         code = str(error) if isinstance(error, SourceError) else "LOCAL_INPUT_OR_STORAGE_REJECTED"

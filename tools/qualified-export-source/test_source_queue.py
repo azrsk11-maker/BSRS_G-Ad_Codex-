@@ -9,6 +9,7 @@ from pathlib import Path
 import sqlite3
 import tempfile
 import unittest
+from unittest.mock import patch
 
 import source_queue as source
 
@@ -425,6 +426,70 @@ class SourceQueueTests(unittest.TestCase):
     def test_repository_output_is_rejected(self):
         with self.assertRaisesRegex(source.SourceError, "PRIVATE_OUTPUT_OUTSIDE_REPOSITORY_REQUIRED"):
             source.PrivateQueue(source.HERE / "must-never-exist.sqlite")
+
+    def test_failed_private_projection_write_leaves_the_destination_reusable(self):
+        with source.PrivateQueue(self.path) as queue:
+            item = self.reviewed(queue)
+        custody = Path(self.temp.name)
+        output = custody / "private-review.json"
+        args = ["project", "--db", str(self.path), "--now", NOW.isoformat(), "--output", str(output)]
+        for name in source.INPUT_NAMES:
+            path = custody / (name + ".json")
+            path.write_bytes(source.canonical(item.values[name]).encode())
+            args.extend(("--" + name, str(path)))
+        ordinary_open = source.os.fdopen
+
+        class FailingWrite:
+            def __init__(self, stream):
+                self.stream = stream
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc):
+                self.stream.close()
+
+            def write(self, contents):
+                self.stream.write(contents[:17])
+                raise OSError("synthetic short write")
+
+        def open_with_write_failure(fd, mode, **kwargs):
+            stream = ordinary_open(fd, mode, **kwargs)
+            return FailingWrite(stream) if "w" in mode else stream
+
+        before = {path.name for path in custody.iterdir()}
+        shown = io.StringIO()
+        with patch.object(source.os, "fdopen", side_effect=open_with_write_failure), redirect_stdout(shown):
+            self.assertEqual(source.main(args), 2)
+        self.assertEqual({path.name for path in custody.iterdir()}, before)
+        self.assertNotIn("SYNTHETIC_NEVER_UPLOAD", shown.getvalue())
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(source.main(args), 0)
+        saved = output.read_bytes()
+        self.assertEqual(len(json.loads(saved)["rows"]), 1)
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(source.main(args), 2)
+        self.assertEqual(output.read_bytes(), saved)
+        self.assertEqual({path.name for path in custody.iterdir()}, before | {output.name})
+
+    def test_concurrent_private_projection_writes_never_replace_the_winner(self):
+        custody = Path(self.temp.name)
+        output = custody / "private-review.json"
+        records = [{"synthetic_attempt": attempt, "UPLOAD_PROHIBITED": True} for attempt in (1, 2)]
+
+        def publish(record):
+            try:
+                self.assertFalse(source.write_private_projection(output, record))
+                return record
+            except FileExistsError:
+                return None
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            outcomes = list(pool.map(publish, records))
+        accepted = [record for record in outcomes if record is not None]
+        self.assertEqual(len(accepted), 1)
+        self.assertEqual(json.loads(output.read_bytes()), accepted[0])
+        self.assertEqual(list(custody.iterdir()), [output])
 
     def test_database_write_transaction_rolls_back_on_failure(self):
         with source.PrivateQueue(self.path) as queue:
