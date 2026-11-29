@@ -126,6 +126,20 @@ node --test tools/website-tracking/commercial-system/report.test.mjs tools/websi
 
 The new tests use independently calculated synthetic amounts in all six segments, buyer/seller rounding and duplicate suppression, negative refunds, exact input/approval binding, source separation, unknown/conflicting classification holds, unchanged base output and rejected contact fields. A real pinned Python audit test uses temporary synthetic files only. Set `BSRE_TEST_PYTHON` to an existing trusted executable if `python` is unavailable; missing Python is an explicit capability skip, never native acceptance. Review references, finance treatment and amounts in tests are synthetic and are not company decisions or results.
 
+## Weekly commercial entry point
+
+`weeklyCommercialReport(input, policy, options)` composes one report for seven completed Dubai calendar days. Use the standard sanitized commercial export and approved finance policy. Set `options.now_utc` to the evaluation time. All sections use the same window and clock.
+
+- Supply `postingCrosswalk` and the separately authenticated `approvedPostingCrosswalkHash`. The [posting reconciler](collection-postings.mjs) binds the original complete collection export to one canonical posting per reviewed finance occurrence. Exact repeats and explicit aliases collapse. Separate installments with equal amounts retain their own posting IDs. The report runs on the reconciled input and returns aggregate `collection_posting_counts`.
+- Supply `viewings` and `mandatesAndOffers` independently. Each contains `ledgerBytes`, `reviewBytes` and the independently obtained `approvedReviewSha256` for a business extract. The [viewing report](weekly-viewings.mjs) counts confirmed bookings and evidenced attendance by the occurrence time. A request remains separate from a booking. Cancellation and no-show preserve the original booking and contribute zero attendance. A prior booking can support attendance in the current week and must be present in the reviewed extract.
+- Optional `history` passes the existing pinned qualification-history options. Supply the Finance input without caller-asserted qualification rows in this mode. Optional `classification` uses the existing segment report. Its separate finance-input review hash must bind the reconciled input, and the posting crosswalk binds the original input.
+
+The trusted operating process authenticates the source custodian, verifies that the exports cover the week and obtains the approval hashes independently of the submitted files. These offline checks verify the submitted data against those approvals. The call snapshots the reviewed finance values, outcome bytes and evaluation time before the history audit can yield to another operation. Finance and outcome approval are separate. A missing or altered viewing review leaves those counts unknown while preserving the other reviewed outcomes and finance figures. Fixture outcome counts remain in their own fields. The first live weekly cycle requires actual authorized Finance, qualification and outcome evidence.
+
+```text
+node --test tools/website-tracking/commercial-system/weekly-report.test.mjs
+```
+
 ## Weekly signed mandates and submitted offers
 
 `withWeeklyMandateOfferReport(base, {ledgerBytes, reviewBytes, approvedReviewSha256, now_utc})` adds `weekly_mandates_and_offers` to a calculated commercial report for seven Dubai calendar days. It counts signed owner mandates and evidenced submitted commercial offers by actual occurrence, from the start of the week up to the exclusive end. A later recording can support an earlier occurrence when the record was present at the reviewed evidence cutoff. The commercial report's opportunity, transaction, cash and contribution figures retain their existing definitions.

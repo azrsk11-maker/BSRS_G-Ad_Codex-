@@ -6,8 +6,10 @@ import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {spawnSync} from 'node:child_process';
 import {commercialReport,commercialReportBySegment,commercialReportFromHistoryBySegment} from './report.mjs';
+import {collectionPostingCrosswalkHash} from './collection-postings.mjs';
 import {readQualificationHistory} from './history-bridge.mjs';
 import {COMMERCIAL_SEGMENTS,segmentFinanceInputHash,segmentClassificationHash} from './segments.mjs';
+import {weeklyCommercialReport} from './weekly-report.mjs';
 
 const NOW='2026-11-08T12:00:00Z';
 const policy={approved:true,approval_ref:'SYNTHETIC-FINANCE-DECISION',currency:'AED',timezone:'Asia/Dubai',
@@ -272,4 +274,16 @@ test('real pinned Python history supports explicit homogeneous buckets without i
   assert.deepEqual(await commercialReportFromHistoryBySegment(finance,approvedPolicy,history,doc),result);
   const handwritten={...input,qualification_audit:structuredClone(audit)};
   assert.throws(()=>commercialReportBySegment(handwritten,approvedPolicy,doc,{now_utc:NOW}),/EXECUTED_QUALIFICATION_AUDIT_REQUIRED/);
+
+  const weekly = {...structuredClone(finance), to: '2026-11-08T00:00:00+04:00'};
+  const crosswalk = {
+    schema: 'bsre-finance-posting-crosswalk-v1', finance_input_sha256: segmentFinanceInputHash(weekly), entries: [],
+  };
+  const pending = weeklyCommercialReport(weekly, policy, {
+    history, now_utc: NOW, postingCrosswalk: crosswalk, approvedPostingCrosswalkHash: collectionPostingCrosswalkHash(crosswalk),
+  });
+  weekly.spend[0].amount_minor = 999999;
+  const weeklyResult = await pending;
+  assert.equal(weeklyResult.qualification_evidence.method, 'EXECUTED_PINNED_LOCAL_HISTORY_AUDIT');
+  assert.equal(weeklyResult.totals.media_spend_minor, 10000);
 });
