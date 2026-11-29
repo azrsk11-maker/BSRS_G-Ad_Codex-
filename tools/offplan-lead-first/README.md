@@ -122,3 +122,21 @@ Use `--detail DETAIL.json --detail-sha256 SHA256 --original-detail ORIGINAL --or
 For staged review, run the schedule and activation-scope checks with the same current Settings file and verification window. Match `capture_sha256` in the schedule receipt with `settings_capture_sha256` in the activation receipt. Require `EXACT_WEEK_MATCHED` for each selected parent. After any approved serving transition, use a fresh action-time readback.
 
 Google Search now matches using ad and landing-page language together with user preferences. The activation review carries the existing copy locale without emitting campaign language criteria. Every market requires an exact reviewed English RSA, keyword set and native destination, plus the approved regional variants. The [localization catalogue](global-localization/README.md) defines those content variants. The earlier campaign-only CSV and its language cells are retained as dated evidence. [Google Ads language criteria](https://developers.google.com/google-ads/api/docs/targeting/criteria#language_targeting_criteria)
+
+### Configured ad destination readback
+
+Keep the reviewed [activation scope](native-paused/README.md#five-market-activation-scope-readback), its matched staged receipt, and the destination review and Ads capture private. Use the independently recorded `--not-before` time from the current staged verification window. Complete all selected group Ads views after the staged scope readbacks and within the same Dubai date. Record the exact bytes and SHA-256 of each input.
+
+```sh
+python3 -B check_offplan_ad_destinations.py CAPTURE.json CAPTURE_SHA256 \
+  --review REVIEW.json --review-sha256 REVIEW_SHA256 \
+  --scope SCOPE.json --scope-sha256 SCOPE_SHA256 \
+  --staged STAGED.json --staged-sha256 STAGED_SHA256 \
+  --not-before "YYYY-MM-DD HH:MM:SS UTC" > PRIVATE_RECEIPT.json
+```
+
+The review has `schema` set to `bsre.offplan.ad-destination-review.v1`, `account_id`, `scope_sha256` and an `ads` array. Each reviewed row names its `ad_id`, `country`, `campaign_id`, `ad_group_id`, `locale` and exact `final_url`. Cover every selected group and the reviewed English ad in every selected country. Use the canonical `/enquire/off-plan/` path for UAE English and the exact native `/off-plan-dubai-<lowercase-locale>/` paths for the other supported market/locale pairs on the Real Estate site.
+
+The capture has `schema` set to `bsre.offplan.all-ad-destination-readback.v1`, `account_id`, `staged_sha256`, `changes_made` set to false and one item per selected group in `views`. Each view has `source` set to `AUTHENTICATED_GOOGLE_ADS_ADS_VIEW`, its observed `campaign_id` and `ad_group_id`, `ad_statuses` set to `["Enabled", "Paused", "Removed"]`, empty `other_filters`, `captured_at_utc`, independently observed `view_total` and all rows from all result pages in `ads`. Each row has `ad_id`, `campaign_id`, `ad_group_id`, `explicit_status`, `final_urls` and `final_mobile_urls`. Record the saved ad status separately from the inherited parent status. For a reviewed paused ad, record the literal desktop URL as a one-item array. Record the explicitly observed empty mobile field as `[]`, or its identical URL as a one-item array. Use null for uncollected URL fields of other paused or removed ads.
+
+A match exits `0` and binds the four input hashes and counts to the configured ad destinations. Incomplete views, changed URL literals, missing reviewed ads or any enabled ad in the selected groups emit `HOLD` and exit `1`. Hosted redirects and delivery, inherited assets and URL overrides, hosted measurement, and launch authority retain their own open gates.
