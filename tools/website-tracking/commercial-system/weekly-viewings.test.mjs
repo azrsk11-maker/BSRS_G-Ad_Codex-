@@ -87,6 +87,16 @@ test('an uncovered week stays unknown and the existing commercial report is reta
   assertUnknown(viewings, 'VIEWING_COVERAGE_UNAVAILABLE');
 });
 
+test('ambiguous keys in the pinned viewing extract cannot turn a TEST booking into a count', () => {
+  const options = evidence([booked]);
+  options.ledgerBytes = Buffer.from(options.ledgerBytes.toString('utf8')
+    .replace('"is_test":false', String.raw`"is\u005ftest":true,"is_test":false`));
+  options.review.ledger_sha256 = createHash('sha256').update(options.ledgerBytes).digest('hex');
+  const {weekly_viewings: viewings, ...financial} = withWeeklyViewingReport(base, options);
+  assertUnknown(viewings, 'VIEWING_EXTRACT_INVALID');
+  assert.deepEqual(financial, base);
+});
+
 test('a blocked commercial report preserves its blockers and never reads evidence', () => {
   const blocked = commercialReport(financeInput, {});
   const unread = new Proxy({}, {get() { assert.fail('read from held report'); }});
