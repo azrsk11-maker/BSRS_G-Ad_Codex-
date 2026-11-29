@@ -346,3 +346,13 @@ python -B tools/offplan-lead-first/measurement-release/compose_country_review.py
 ```
 
 The review archive has 59 members and SHA-256 `d48af0e98eaed162500cdf90ed498daa7751c6b75af4470b63facb2ab192c384`. It preserves the existing locale and CMS bindings. The `0.2.25` recovery profile would use the receiver again for these two repeats. Qualify an exact recovery path for `0.2.26` before hosted deployment.
+
+## Regional receipt recovery 0.2.27
+
+The `regional-recovery-0227` profile is an upward version replacement for exact `0.2.26`. It preserves the reviewed `0.2.25` Arabic, Hindi and scoped English recovery behavior and keeps the `0.2.26` local repeat for confirmed French and Traditional Chinese receipts. Pending delivery still uses the signed receiver. The profile preserves locale bindings and the intake record schema.
+
+```text
+python -B tools/offplan-lead-first/measurement-release/compose_country_review.py BASE_0226_ZIP OUTPUT_ZIP --profile regional-recovery-0227
+```
+
+This composes 59 members with SHA-256 `6ecf1ad37d3002bf6bb59835e700707bb82d00bdeb40e58271e507eb79683623` from forward SHA-256 `d48af0e98eaed162500cdf90ed498daa7751c6b75af4470b63facb2ab192c384`. The native proof uses disposable WordPress, exact pending and linked records and outbound guards. Before any authorized hosted recovery, verify the actual installed bytes, database lock domain, safe restoration and receipt reconciliation.

@@ -1,3 +1,9 @@
+## Exact regional receipt recovery · 29 November 2026
+
+The held `0.2.27` recovery profile reproduces the exact 59-member archive from `0.2.26`. Four native cutovers passed 187 checks across 53 local requests. They cover linked and pending French and Traditional Chinese, Arabic and Hindi, and French-English with an earlier refusal or grant. The granted case reused one Chrome document and exercised the actual named-pipe MariaDB lock. The cutovers kept the original receipt IDs, resolved pending links through the existing signed receiver and returned confirmed repeats locally. All five edited PHP members linted and all 59 scoped release-tool tests passed. [Recovery profile](../tools/offplan-lead-first/measurement-release/README.md#regional-receipt-recovery-0227)
+
+The exact local engineering evidence covers the proposed pair. Hosted preimage, lock domain, approval, live tracking and campaign activation remain open.
+
 ## French and Traditional Chinese intake repeat · 28 November 2026
 
 Exact forward `0.2.24` r2 returned stable receipts on both localized paths but relayed exact repeats to the receiver. The retained receiver implementation deduplicated the synthetic attempts. The held `0.2.26` profile returns fully linked acceptance locally for these two intake-only routes, with the existing signed relay available for pending delivery. A stock WordPress upgrade from the exact prior archive kept both accepted rows and responses unchanged and returned each repeat with zero new relay calls. All 37 isolated upgrade checks passed. [Reproducible review profile](../tools/offplan-lead-first/measurement-release/README.md#french-and-traditional-chinese-intake-repeat-0226)
