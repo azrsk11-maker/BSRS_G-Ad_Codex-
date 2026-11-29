@@ -1,3 +1,7 @@
+## Native off-plan navigation · 30 November 2026
+
+Discovery 0.1.1 excludes exact bound paid pages from the automatic classic fallback, core Page List, assigned classic menus and native Navigation blocks. The stock WordPress fixture confirmed that ordinary and legacy links, a promoted submenu child, unrelated destinations and editor retrieval remained available. The direct 200 response and enquiry form matched after nonce normalization. The new review kit pins Discovery 0.1.1 and retains the exact forward, recovery, preimage and notice bytes. Scoped verification passed 198 off-plan tests, 86 measurement tests and 34 enabled PHP assertions. Hosted theme, explicit includes, cache, independent review and live release acceptance remain open. [Discovery companion](../tools/native-wordpress/README.md#off-plan-discovery-exclusion)
+
 ## Verified WordPress review kit · 30 November 2026
 
 The private review kit assembles the exact 0.2.29 forward, 0.2.30 scoped recovery, dated 0.2.12 preimage and Discovery 0.1.0 ZIPs with the English notice draft. Its manifest separates component roles from approval. The exact inventory and hashes matched on readback, including 151 files across the four inner archives. Seven focused tests cover crossed archives, extra or missing members, manifest edits and overwrite protection. All 198 off-plan and 86 measurement tests passed locally. The kit preserves existing hosted, privacy, tracking and Ads acceptance gates. [WordPress review kit](../tools/offplan-lead-first/README.md#wordpress-review-kit)

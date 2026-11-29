@@ -38,6 +38,8 @@ The PHP acceptance harness is supplied under `tests/` with isolated WordPress re
 
 ### Off-plan discovery exclusion
 
+Version 0.1.1 covers the automatic classic page menu, core Page List block, assigned classic menus and links in native Navigation blocks. The rendered menus omit exact bound page IDs and same-origin custom links to their canonical paths. The change preserves ordinary descendants, stored menus and direct page access. The Page List filter runs only inside the native block renderer. The hosted inventory must still check explicit page-list includes, custom theme or builder menus, cached output and other public representations.
+
 `bsre-offplan-discovery.php` is the installable companion for the current off-plan cohort. Build and verify its separate review ZIP from the repository root.
 
 ```text
