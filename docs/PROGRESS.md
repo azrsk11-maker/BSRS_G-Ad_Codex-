@@ -1,3 +1,9 @@
+## Live Google Ads transport evidence · 30 November 2026
+
+The exact Enquiries 0.2.29 and 0.2.30 archives apply the same CSP in the opaque measurement frame. Its child-frame denial and fixed image and connection origins differ from Google's published Ads guidance. The earlier browser proof used inert scripts. Existing configuration checks could match without the genuine Google scripts ever loading on the selected route. The regression reproduced that gap.
+
+The hosted measurement review now requires separate no-conversion network observations after the Ads-only grant for every selected route. It binds the exact native page and its provider configuration, requires both scripts to load successfully and rejects stubbed, failed, cross-route and stale observations. Local verification passed 215 off-plan and 86 measurement tests. The archive policies and live settings require their own reviewed evidence. [Review procedure](../tools/offplan-lead-first/README.md#current-off-plan-release-review) · [Google Ads CSP guidance](https://developers.google.com/tag-platform/security/guides/csp#google_ads)
+
 ## REST Pages discovery and native release checks · 30 November 2026
 
 The public REST Search and Pages collections each returned the exact UAE off-plan page alongside ordinary pages. The Pages collection uses a separate WordPress hook. Discovery 0.1.2 covers both collections and keeps the existing editor and direct page behavior. The regression reproduced the missing filter and passed 41 PHP assertions after the fix. The revised review kit verified the exact new companion and preserved the Enquiries forward, recovery and dated preimage archives and English notice bytes. It stays in private review. [Discovery companion](../tools/native-wordpress/README.md) · [WordPress collection hook](https://developer.wordpress.org/reference/hooks/rest_this-post_type_query/)

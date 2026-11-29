@@ -200,6 +200,9 @@ class CurrentOffplanReleaseTests(TestCase):
             published_privacy_sha256=self.write("published_privacy", hosted["published_privacy"]),
             provider_configuration_sha256=config_pin,
         )
+        hosted["hosted_measurement_checks"]["routes"][checker.UAE]["granted_ads_transport"][
+            "configuration_sha256"
+        ] = config_pin
         authority_documents, _, _ = authority_fixture()
         authority = authority_documents["authority"]
         for key in ("account_id", "scope_sha256", "selected_markets", "routes", "selected_average_daily_budget_aed"):
@@ -391,6 +394,10 @@ class CurrentOffplanReleaseTests(TestCase):
                     provider_configuration_sha256=pins.get("provider_configuration"),
                     india_provider_configuration_sha256=pins["india_provider_configuration"],
                 )
+                for path in routes:
+                    config_name = "provider_configuration" if path == checker.UAE else "india_provider_configuration"
+                    observation = hosted["hosted_measurement_checks"]["routes"][path]["granted_ads_transport"]
+                    observation["configuration_sha256"] = pins[config_name]
                 docs.update(hosted)
                 docs[checker.DISCOVERY_DOCUMENT] = public_discovery(
                     pins["ads_scope"], hosted_pin, hosted["hosted_route_receipt"]["public_routes"],

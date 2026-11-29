@@ -17,6 +17,9 @@ def inputs(*routes):
     documents, pins, ads = fixture(*routes)
     if IN in routes:
         documents["india_provider_configuration"]["gtm"]["observed_at_utc"] = "2026-11-29T19:55:00Z"
+        browser_checks = documents["hosted_measurement_checks"]
+        browser_checks["observed_at_utc"] = "2026-11-29T19:56:00Z"
+        browser_checks["routes"][IN]["granted_ads_transport"]["observed_at_utc"] = browser_checks["observed_at_utc"]
     configured = measurement(documents, pins, ads)
     config_name = "provider_configuration" if UAE in routes else "india_provider_configuration"
     documents[PROVIDER_HEALTH_DOCUMENT] = {
@@ -107,12 +110,12 @@ class ProviderHealthTests(unittest.TestCase):
     def test_mixed_scope_requires_both_configurations_and_the_later_observation(self):
         self.documents, self.pins, self.ads, self.configured = inputs(UAE, IN)
         health = self.documents[PROVIDER_HEALTH_DOCUMENT]
-        health["observed_at_utc"] = self.configured["configured_routes"][IN]["observed_at_utc"]
-        self.assertEqual(self.verify()["observed_at_utc"], "2026-11-29T19:55:00Z")
-        health["observed_at_utc"] = "2026-11-29T19:54:59Z"
+        health["observed_at_utc"] = self.configured["hosted_checks_observed_at_utc"]
+        self.assertEqual(self.verify()["observed_at_utc"], "2026-11-29T19:56:00Z")
+        health["observed_at_utc"] = "2026-11-29T19:55:59Z"
         with self.assertRaisesRegex(ValueError, "outside the current review window"):
             self.verify()
-        health["observed_at_utc"] = "2026-11-29T19:55:00Z"
+        health["observed_at_utc"] = "2026-11-29T19:56:00Z"
         del health["configuration_sha256_by_route"][IN]
         with self.assertRaisesRegex(ValueError, "Action health does not match"):
             self.verify()
