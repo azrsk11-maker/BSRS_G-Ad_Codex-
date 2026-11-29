@@ -38,6 +38,23 @@ Use a fresh authenticated Google Ads budget readback to build `ads_budget_assign
 
 For postlaunch reconciliation, supply `ads_serving_budget_assignments` in the same format. Bind it to the serving Settings capture. The observed resources, amounts and assignments must match the verified paused configuration.
 
+### Official Google Ads readback
+
+The [MCP ToolsConfig](official-ads-tools-config.yaml) is for the official Google Ads MCP 0.0.6 server. Set `GOOGLE_ADS_MCP_TOOLS_CONFIG` to its absolute path when using an authorized connection. The tool inventory should contain only `search_search` and `metadata_get_resource_metadata`. The YAML controls exposed tools. Google Ads credentials control account access. [Official MCP server](https://github.com/googleads/google-ads-mcp)
+
+`python -B tools/offplan-lead-first/check_official_ads_readback.py queries` prints two structured `tools/call` parameters for the Real Estate customer. The campaign request has no status filter or row limit, so paused and removed rows are included and new campaigns can be detected. The conversion request selects the one approved action by ID. A manager ID is omitted from both request objects. [Campaign fields](https://developers.google.com/google-ads/api/fields/v26/campaign) · [Campaign budget fields](https://developers.google.com/google-ads/api/fields/v26/campaign_budget) · [Conversion action fields](https://developers.google.com/google-ads/api/fields/v26/conversion_action) · [Removed campaign reporting](https://developers.google.com/google-ads/api/docs/reporting/uireports#common_differences)
+
+Preserve the exact call arguments, UTC capture time and authorized account context with the raw response in private evidence. Save the returned flat row arrays for the checker. Use independently retained byte digests for each array and the retained 27 November paused Settings capture, whose SHA-256 is pinned in the verifier.
+
+```text
+python -B tools/offplan-lead-first/check_official_ads_readback.py verify
+    --campaign-rows CAMPAIGN_ROWS.json --campaign-sha256 RETAINED_CAMPAIGN_DIGEST
+    --action-rows ACTION_ROWS.json --action-sha256 RETAINED_ACTION_DIGEST
+    --reference ACCOUNT_SETTINGS_READBACK.private.json
+```
+
+Run the command as one line. It checks all 24 retained campaign identities and configured states, the five exclusive nonremoved parent-budget attachments and their exact AED amounts, and the account-owned Secondary website action with one conversion per click and AED0 fallback. The returned assignments can support the separate authenticated budget evidence review. Authentication, observation time, hosted tags and consent, Ads diagnostics, provider receipt and deduplication, actual delivery and launch acceptance require their own evidence. The included test rows are synthetic.
+
 In the [URL options v2 review](check_offplan_url_options.py), bind the keyword review to the account, selected scope and campaign for each group. Capture the all-status view with no extra filters. Each nonremoved criterion must match its reviewed ID, exact text, Exact or Phrase match type and Enabled or Paused state. The review requires at least one criterion for each group. The current launch review and archived paid reconciliation require v2 with account auto-tagging enabled, consistent with the provider configuration. Historical v1 URL audits retain their original scope.
 
 The current `bsre.offplan.hosted-cutover-evidence.v3` projection covers the initial `0.2.12` to `0.2.29` installation. Before replacing the plugin, acquire a fresh authenticated Hostinger File Manager export of only `public_html/wp-content/plugins/bsre-enquiries` and verify the active version in WordPress. Run the [existing installed-file comparison](measurement-release/README.md#installed-hostinger-plugin-comparison) against the retained `0.2.12` ZIP. Retain the authentication and acquisition evidence, raw export and exact comparison output privately.
