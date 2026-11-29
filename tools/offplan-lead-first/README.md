@@ -99,6 +99,14 @@ The `pages` array supplies each native page's integer `id` and `post_parent`, `p
 
 The verifier checks the eight exact new alias slugs, preserves the observed India draft `26865` and verifies the registered canonical page `26751` with its hub `26750`. Duplicate IDs, occupied destinations, protected-page differences and existing alias bindings return `HOLD`. The receipt records native page evidence only. Planning-slot ownership, rewrites outside the page inventory, draft approval and publication remain separate checks.
 
+Keep a clean preflight capture and its SHA-256 before any separately authorized draft creation. Collect a second complete inventory after the eight drafts have been saved, later on the same Dubai date. Reconcile the captures locally and keep the receipt private because it contains the new CMS IDs.
+
+```sh
+python3 -B check_native_draft_batch.py BEFORE.json BEFORE_SHA256 AFTER.json AFTER_SHA256 > PRIVATE_RECEIPT.json
+```
+
+The batch checker requires every preexisting row's captured fields and both empty alias maps to be preserved. The eight added records must match the planned root slugs exactly and use draft status, the default template, no password and no public permalink, previous slugs or service or hub markers. Success exits `0`. A mismatch or missing evidence emits `HOLD` and exits `3`. Verify title and body hashes, editorial approval, CMS ownership and G055, hosted rewrites and publication authority with their own evidence. Both checkers read local captures only.
+
 ## Read-only Ads account settings verification
 
 Use `check_ads_settings_readback.py CAPTURE.json SHA256` to compare a private, complete Ads Settings capture with the five prepared campaign IDs and their per-campaign allocations. For subsequent prelaunch readbacks, supply `--reference BASELINE.json --reference-sha256 SHA256` to detect identity and status drift across all 24 paused or removed campaigns. The checker records the displayed schedule and keeps readiness at `HOLD`. Effective inherited settings, reviewed assets and serving children require dedicated readbacks.
