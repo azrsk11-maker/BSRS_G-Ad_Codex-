@@ -1,0 +1,183 @@
+"""Synthetic projections for the private off-plan authority evidence checker."""
+
+from copy import deepcopy
+from datetime import datetime, timezone
+import json
+import unittest
+
+from release_review_authority import (
+    ADS_HOLD, AUTHORITY_DOCUMENTS, AUTHORITY_HOLD, AUTHORITY_SCHEMA, INDEPENDENT_HOLD, ISSUER_HOLD,
+    MARKET_HOLD, MATCHED, OWNER_HOLD, SCOPE_HOLD, STAFFING_HOLD, TIME_HOLD, verify_authority_evidence,
+)
+from release_review_common import FORWARD_SHA256, RECOVERY_SHA256
+
+
+AE_PATH = "/enquire/off-plan/"
+DE_EN_PATH = "/off-plan-dubai-en-de/"
+DE_LOCAL_PATH = "/off-plan-dubai-de-de/"
+NOT_BEFORE = datetime(2026, 11, 30, 6, tzinfo=timezone.utc)
+NOW = datetime(2026, 11, 30, 7, tzinfo=timezone.utc)
+
+
+def fixture():
+    ads = {
+        "account_id": "synthetic-account",
+        "scope_sha256": "a" * 64,
+        "selected_markets": ["AE", "DE"],
+        "routes": {
+            AE_PATH: {"country": "AE", "locale": "en"},
+            DE_EN_PATH: {"country": "DE", "locale": "en-DE"},
+            DE_LOCAL_PATH: {"country": "DE", "locale": "de-DE"},
+        },
+        "selected_average_daily_budget_aed": 1350,
+    }
+    pins = {"authority": "b" * 64, "ads_staged": "c" * 64, "ads_destinations": "d" * 64}
+    authority = {
+        **deepcopy(ads),
+        "schema": AUTHORITY_SCHEMA,
+        "forward_sha256": FORWARD_SHA256,
+        "recovery_sha256": RECOVERY_SHA256,
+        "observed_at_utc": "2026-11-30 06:30:00 UTC",
+        "valid_until_utc": "2026-11-30T08:00:00Z",
+        "owner": {
+            "decision_ref": "private:synthetic-owner-decision",
+            "identity_ref": "private:synthetic-owner",
+            "decision": "CONDITIONAL_OFFPLAN_LAUNCH",
+        },
+        "independent_review": {
+            "review_ref": "private:synthetic-review",
+            "reviewer_ref": "private:synthetic-reviewer",
+            "decision": "APPROVED",
+            "independence_verified": True,
+        },
+        "staffing": {
+            "coverage_by_route": {
+                path: {
+                    "responder_ref": "private:synthetic-responder",
+                    "coverage_ref": "private:synthetic-coverage",
+                }
+                for path in ads["routes"]
+            },
+            "rehearsal_ref": "private:synthetic-rehearsal",
+            "rehearsal_passed": True,
+            "capacity_review_ref": "private:synthetic-capacity",
+            "launch_coverage_verified": True,
+        },
+        "market_reviews": {
+            market: {
+                "factual_review_ref": "private:synthetic-facts",
+                "regulatory_review_ref": "private:synthetic-applicability",
+                "disclosure_review_ref": "private:synthetic-disclosure",
+                "approved": True,
+            }
+            for market in ads["selected_markets"]
+        },
+        "ads_review": {
+            "staged_receipt_sha256": pins["ads_staged"],
+            "settings_capture_sha256": "e" * 64,
+            "destination_receipt_sha256": pins["ads_destinations"],
+            "inherited_assets_review_ref": "private:synthetic-assets",
+            "negative_scope_review_ref": "private:synthetic-negatives",
+            "url_override_review_ref": "private:synthetic-overrides",
+            "effective_scope_verified": True,
+        },
+    }
+    authority["market_reviews"]["AE"]["issuer"] = {
+        "basis": "ISSUED_PERMIT",
+        "evidence_ref": "private:synthetic-permit",
+        "rsa_and_destination_format_verified": True,
+    }
+    documents = {"authority": authority, "ads_staged": {"settings_capture_sha256": "e" * 64}}
+    return documents, pins, ads
+
+
+class AuthorityEvidenceTests(unittest.TestCase):
+    def setUp(self):
+        self.documents, self.pins, self.ads = fixture()
+        self.authority = self.documents["authority"]
+
+    def verify(self, *, now=NOW, not_before=NOT_BEFORE):
+        return verify_authority_evidence(self.documents, self.pins, self.ads, not_before=not_before, now=now)
+
+    def held(self, reason):
+        with self.assertRaises(ValueError) as error:
+            self.verify()
+        self.assertEqual(str(error.exception), reason)
+
+    def test_matches_exact_scope_and_returns_no_private_records_or_authority(self):
+        self.assertEqual(AUTHORITY_DOCUMENTS, ("authority",))
+        result = self.verify()
+        self.assertEqual(result, {
+            "status": MATCHED,
+            "authority_sha256": self.pins["authority"],
+            "reviewed_markets": 2,
+            "covered_routes": 3,
+            "independently_authenticated_here": False,
+            "activation_authorized": False,
+        })
+        self.assertNotIn("synthetic", json.dumps(result))
+
+    def test_requires_a_pinned_projection(self):
+        del self.pins["authority"]
+        self.held(AUTHORITY_HOLD)
+
+    def test_scope_and_package_drift_hold(self):
+        for field, changed in (("scope_sha256", "f" * 64), ("account_id", "synthetic-unrelated"),
+                               ("selected_markets", ["AE"]), ("selected_average_daily_budget_aed", 1351),
+                               ("forward_sha256", RECOVERY_SHA256), ("recovery_sha256", FORWARD_SHA256)):
+            with self.subTest(field=field):
+                old = self.authority[field]
+                self.authority[field] = changed
+                self.held(SCOPE_HOLD)
+                self.authority[field] = old
+        self.authority["routes"][DE_EN_PATH]["locale"] = "de-DE"
+        self.held(SCOPE_HOLD)
+
+    def test_authority_projection_must_be_in_current_action_time_window(self):
+        for field, changed in (("observed_at_utc", "2026-11-30 05:59:59 UTC"),
+                               ("observed_at_utc", "2026-11-30 07:00:01 UTC"),
+                               ("valid_until_utc", "2026-11-30T07:00:00Z"),
+                               ("observed_at_utc", "2026-11-31 06:30:00 UTC")):
+            with self.subTest(field=field, changed=changed):
+                old = self.authority[field]
+                self.authority[field] = changed
+                self.held(TIME_HOLD)
+                self.authority[field] = old
+
+    def test_owner_and_actual_independent_review_require_distinct_evidence(self):
+        self.authority["owner"]["decision"] = "DRAFT"
+        self.held(OWNER_HOLD)
+        self.authority["owner"]["decision"] = "CONDITIONAL_OFFPLAN_LAUNCH"
+        self.authority["independent_review"]["reviewer_ref"] = self.authority["owner"]["identity_ref"]
+        self.held(INDEPENDENT_HOLD)
+
+    def test_each_route_needs_coverage_and_passed_rehearsal(self):
+        self.authority["staffing"]["rehearsal_passed"] = False
+        self.held(STAFFING_HOLD)
+        self.authority["staffing"]["rehearsal_passed"] = True
+        del self.authority["staffing"]["coverage_by_route"][DE_LOCAL_PATH]
+        self.held(STAFFING_HOLD)
+
+    def test_reviewed_market_disclosure_and_issuer_display_are_required(self):
+        issuer = self.authority["market_reviews"]["AE"]["issuer"]
+        issuer["basis"] = "WRITTEN_APPLICABILITY"
+        self.assertEqual(self.verify()["status"], MATCHED)
+        issuer["rsa_and_destination_format_verified"] = False
+        self.held(ISSUER_HOLD)
+        issuer["rsa_and_destination_format_verified"] = True
+        del self.authority["market_reviews"]["DE"]["disclosure_review_ref"]
+        self.held(MARKET_HOLD)
+
+    def test_ads_effective_review_must_bind_both_receipts_and_underlying_settings(self):
+        for field in ("staged_receipt_sha256", "settings_capture_sha256", "destination_receipt_sha256"):
+            with self.subTest(field=field):
+                old = self.authority["ads_review"][field]
+                self.authority["ads_review"][field] = "f" * 64
+                self.held(ADS_HOLD)
+                self.authority["ads_review"][field] = old
+        self.authority["ads_review"]["negative_scope_review_ref"] = ""
+        self.held(ADS_HOLD)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,3 +1,7 @@
+## Current off-plan release review · 30 November 2026
+
+The current release report joins the exact 0.2.29 forward and 0.2.30 recovery identities with reviewed paused Ads scope, hosted routes, consent, provider configuration and owner and staff evidence. Paid attribution is reported separately after launch. The retained R7 file matched its exact approved bytes. All 163 scoped off-plan tests passed locally, including an end-to-end synthetic join of all five prelaunch evidence sections. International routes still need supported provider verification. Actual launch evidence and the applicable approvals remain open. [Review command](../tools/offplan-lead-first/README.md#current-off-plan-release-review)
+
 ## Daily lead operations report · 30 November 2026
 
 One offline report now joins a reviewed Dubai day's accepted enquiries with staff contact evidence, matched Lead Sheet rows and matched Marketing inbox messages. It uses the existing staffed-hour SLA, keeps verified two-way contact separate from first human attempts, and exposes missing or duplicate deliveries. Independently held streams keep their figures unknown. The local release-control group completed 111 tests with one existing platform skip. The first real daily cycle requires approved extracts and actual follow-up. [Report input and output](../tools/release-control/README.md#daily-lead-operations-report)

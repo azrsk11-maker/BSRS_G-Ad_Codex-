@@ -1,5 +1,29 @@
 # Off-plan lead-first country package
 
+## Current off-plan release review
+
+[`check_current_offplan_release.py`](check_current_offplan_release.py) joins separately reviewed receipts for the current 0.2.29 forward package, 0.2.30 direct recovery package and selected off-plan Search scope. Keep the JSON files in a private directory. The authenticated reviewer supplies the independent SHA-256 for the manifest and verifies the actual source evidence. Each manifest entry binds one named JSON file to its exact bytes.
+
+```text
+python3 -B tools/offplan-lead-first/check_current_offplan_release.py REVIEW_JSON APPROVED_REVIEW_SHA256
+```
+
+The manifest has schema `bsre.offplan.current-release-review.v1`, scope `business` or `fixture`, a UTC `not_before_utc` and `documents` mapping the following names to lowercase SHA-256 values. Store each document as `NAME.json` next to the manifest. A missing input only holds the affected section and its dependencies.
+
+| Section | Reviewed receipt names and purpose |
+| --- | --- |
+| Review packages | `technical_preflight` is the exact retained R7 receipt for the two archives and the earlier reconciled, excluded TEST. |
+| Ads scope | `ads_scope`, `ads_staged`, `ads_destination_review`, `ads_destinations` and `ads_schedule` bind the same paused account and verified child scope, reviewed ad URLs and staffed schedules. Selected budgets use their existing shares of the AED2,500 total. |
+| Hosted routes | `hosted_route_receipt`, `hosted_cutover` and `published_privacy` link published routes to the installed version, reviewed disclosures, rollback and authenticated current delivery evidence. A previously accepted TEST on the fallback version cannot verify delivery on the candidate. |
+| Tracking setup | `hosted_measurement_checks` records actual consent and payload checks on the selected hosted routes with Ads paused. `provider_configuration` and `provider_configuration_receipt` bind the current canonical UAE setup. Other routes need their own supported provider evidence. |
+| Approvals and staff | `authority` binds exact owner and independent review, staffing and capacity, market and issuer evidence, and the effective inherited Ads controls. |
+
+The current typed projections are defined in [the Ads checker](release_review_ads.py), [the hosted and measurement checker](release_review_hosted.py) and [the authority checker](release_review_authority.py). Private evidence and credentials stay outside Source. Raw captures are checked by their existing verifiers before their results are reviewed and put in this manifest.
+
+The optional `ads_serving`, `ads_serving_destinations`, `provider_paid_receipt` and `provider_paid_evidence` inputs reconcile a genuine canonical UAE receipt separately after launch. An aggregate action count, TEST, replay or unrelated ad does not satisfy that join. Genuine paid attribution is never a prelaunch prerequisite.
+
+The report may return `MATCHED_RELEASE_EVIDENCE_FOR_REVIEW`, `HOLD` or `SYNTHETIC_FIXTURE_ONLY`. All five prelaunch sections must match for a business evidence result. The report is read-only, and publication, tracking, Ads changes, activation and expenditure each use their separate approval and execution record.
+
 ## Expanded market localization — 25 November 2026
 
 The [shared service review](service-localization/README.md) adds resale, rental, seller, landlord and hub drafts on the same enquiry design. It includes mandatory English keyword coverage and selected regional languages for every market and service. Only off-plan is in launch scope.
