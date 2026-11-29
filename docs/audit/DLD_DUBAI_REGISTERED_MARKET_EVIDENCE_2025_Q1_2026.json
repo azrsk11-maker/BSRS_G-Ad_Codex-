@@ -1,0 +1,138 @@
+{
+  "schema": "bsre.dubai-registered-market-evidence.v1",
+  "status": "VERIFIED_BOUNDED_MARKET_CONTEXT",
+  "goal": "G096",
+  "property_destination": {"country": "AE", "emirate": "Dubai"},
+  "periods": {
+    "2025": {"label": "CY2025", "start_inclusive": "2025-01-01", "end_exclusive": "2026-01-01"},
+    "2026q1": {"label": "Q1 2026", "start_inclusive": "2026-01-01", "end_exclusive": "2026-04-01"}
+  },
+  "data_authority": "Dubai Land Department",
+  "publications": {
+    "annual_html": {
+      "url": "https://dubailand.gov.ae/en/open-data/research/dubai-real-estate-market-annual-data-review-2025/",
+      "published_on": "2026-10-12",
+      "location": "Executive overview and report download"
+    },
+    "annual_pdf": {
+      "url": "https://dubailand.gov.ae/media/gpzjz0se/dubai-real-estate-market-annual-data-review-2025-english.pdf",
+      "published_on": "2026-10-12",
+      "location": "English Annual Data Review. Figures 4.2, 4.3 and 5.5 on pages 16, 17 and 27."
+    },
+    "q1_transactions": {
+      "url": "https://dubailand.gov.ae/en/news-media/dubai-s-real-estate-transactions-surge-31-to-reach-aed-252-billion-in-q1-2026/",
+      "published_on": "2026-04-09",
+      "location": "Opening paragraphs"
+    },
+    "q1_rental": {
+      "url": "https://dubailand.gov.ae/en/news-media/dubai-s-rental-market-charts-stable-trajectory-reflecting-integrated-regulatory-environment-and-sustained-public-confidence/",
+      "published_on": "2026-04-19",
+      "location": "Opening rental market figures"
+    }
+  },
+  "facts": {
+    "annual_transactions": {
+      "period": "2025",
+      "source": "annual_html",
+      "population": "DLD's all real estate transactions cover sales, mortgage registrations and gifts. The sale count is its own group.",
+      "all_real_estate_transactions": 270328,
+      "sales_transactions": 217889,
+      "all_real_estate_value_aed_billion": 917,
+      "sales_value_aed_billion": 680,
+      "mortgage_value_aed_billion": 180,
+      "gift_value_aed_billion": 57,
+      "precision": "Counts are exact as published. Values are reported to the nearest displayed AED billion."
+    },
+    "annual_investment_table": {
+      "period": "2025",
+      "source": "annual_pdf",
+      "population": "Investments classified in Figure 5.5 by DLD's off-plan or existing property category and resident or non-resident investor type. These count investments within the figure, rather than unique investors or the market's registered sale transactions.",
+      "rows": {
+        "Non-Resident": {"off_plan": 77787, "existing": 15102, "total": 92889, "off_plan_percent": 83.7},
+        "Resident": {"off_plan": 80372, "existing": 76625, "total": 156997, "off_plan_percent": 51.2},
+        "Total": {"off_plan": 158159, "existing": 91727, "total": 249886, "off_plan_percent": 63.3}
+      },
+      "broader_annual_report_investments": 258554,
+      "broader_total_source": "annual_html",
+      "denominator_note": "The executive overview gives 258,554 investments on its broader measure. Figure 5.5 contains 249,886 investments. The evidence does not explain or allocate the difference. The off-plan percent uses only Figure 5.5."
+    },
+    "annual_rates": {
+      "period": "2025",
+      "source": "annual_pdf",
+      "commercial_unit_sales_aed_per_sqm": 22119,
+      "commercial_unit_sales_population": "Figure 4.2's Dubai citywide average sale price for commercial units. The separate commercial-villa series is outside this metric.",
+      "commercial_freehold_unit_rent_aed_per_sqm_per_year": 1977,
+      "residential_freehold_unit_rent_aed_per_sqm_per_year": 1141,
+      "unit_rent_population": "Figure 4.3's distinct Dubai citywide average rental rates for commercial and residential freehold units, with AED per square metre per annum as the unit."
+    },
+    "q1_real_estate_transactions": {
+      "period": "2026q1",
+      "source": "q1_transactions",
+      "population": "DLD's aggregate real estate transactions within the larger total of all real estate procedures. The release gives no sales-only or sales-stage partition.",
+      "procedures": 718160,
+      "transactions": 60303,
+      "transaction_value_aed_billion": 252
+    },
+    "q1_rental_registrations": {
+      "period": "2026q1",
+      "source": "q1_rental",
+      "population": "New rental contracts and renewal contracts reported during the quarter. The stated AED value is the DLD's aggregate rental-contract value. The release does not break out residential and commercial contracts or give active tenancy stock.",
+      "new": 118385,
+      "renewal": 135607,
+      "derived_new_plus_renewal": 253992,
+      "reported_contract_value_aed_billion": 32.2
+    }
+  },
+  "family_context": {
+    "OFP": {"family": "Off-plan and payment plan", "fact": "annual_investment_table.rows.Total.off_plan", "use": "Off-plan investment activity for the table population. Payment-plan terms and the registration stage of all market sales are unproved."},
+    "RDY": {"family": "Ready and secondary", "fact": "annual_investment_table.rows.Total.existing", "use": "Investment activity in existing property for the table population. Secondary transfers have no separate count in the table."},
+    "CML": {"family": "Commercial purchase", "fact": "annual_rates.commercial_unit_sales_aed_per_sqm", "use": "Historical citywide commercial-unit sale price context."},
+    "RNT": {"family": "Residential rental", "fact": "annual_rates.residential_freehold_unit_rent_aed_per_sqm_per_year", "use": "Historical citywide residential freehold-unit rent context."},
+    "CLS": {"family": "Commercial leasing", "fact": "annual_rates.commercial_freehold_unit_rent_aed_per_sqm_per_year", "use": "Historical citywide commercial freehold-unit rent context."}
+  },
+  "planning_source": {
+    "checkouts": [
+      {"role": "canonical Source", "path": "work/recovery-journal-20261110", "commit": "dd17a599a2bd808d5d4ed3ec0d8bb4bb32e7f2c2", "tree": "21fb83a7cb543a93ac0fdd77ff1976e8a6816ba3"},
+      {"role": "Sharjah evidence integration base", "path": "work/goal-resume-20261127/sharjah-market-evidence-20261129/source", "commit": "1cc3b12710976a07dac75b9ca7ddadd6de278d7f", "tree": "8654f4c5544788c0bdf9b5b25ac529b0aa873d9f"}
+    ],
+    "git_blobs": {
+      "docs/google-ads/BlackSwan_Real_Estate_Algorithmic_Master_Plan_v3.md": "555c947e9251caff370416eac25445b604657119",
+      "docs/google-ads/page_family_allocation.json": "d48fa02940a06b393c5d7e9a990500567c3491a9",
+      "docs/google-ads/planned_campaign_page_registry.json": "27c6a2fb371cb37aa9b3de94a5dd7cdb8e01d30d",
+      "docs/EXECUTION_BACKLOG_100.md": "db305247282ccb5a127a99f404c5f0743d6544de",
+      "docs/audit/DLD_POSITIVE_DISCOVERY_2026-11-20.json": "696c67b7539570310e0098ef68cdd38de5e65b35"
+    }
+  },
+  "comparison": {
+    "prior_dld": "The 20 November process evidence assessed 33 official FAQ question units and three contract definitions, corroborating two existing commercial contexts. The current evidence adds dated market aggregates and classified investment rows.",
+    "adrec": "Abu Dhabi's H1 2026 evidence uses a residential-sale population, active residential leases and specified office/retail supply or occupancy measures.",
+    "sharjah": "Sharjah's H1 2026 evidence combines sales, usufruct sales and initial sale contracts in its property-class table.",
+    "comparability": "Carry each emirate's dates, definitions and denominators with its figures. No combined totals, market ranking, inferred sale-stage count or comparable rent metric follows from the three packets."
+  },
+  "limits": {
+    "completion_dependencies": ["G024", "G051", "G056"],
+    "g096_verified": false,
+    "specific_slots_bound": 0,
+    "signal_or_evaluation_cells_accepted": 0,
+    "keyword_admissions": 0,
+    "public_claim_approval": false,
+    "purpose": "Period-specific market context for existing families. Current listings, availability, payment terms, inventory, permits, advertising rights, keywords, search demand, costs and release approvals require their own evidence."
+  },
+  "source_checks": {
+    "annual_html": {
+      "publication_date": "12 October, 2026",
+      "transaction_populations_and_values": "270,328 real estate transactions.*AED 917 billion.*217,889 transactions valued at AED 680 billion.*mortgage registrations at AED 180 billion.*gift transactions at AED 57 billion",
+      "broader_investments": "258,554 investments"
+    },
+    "q1_transactions": {
+      "publication_date": "09 April 2026",
+      "transaction_value": "total transactions reaching AED252 billion",
+      "procedures_and_transactions": "718,160 real estate procedures.*60,303 were real estate transactions"
+    },
+    "q1_rental": {
+      "publication_date": "19 April 2026",
+      "rental_contract_value": "total value of rental contracts during Q1 2026 reached AED32.2 billion",
+      "new_and_renewal_counts": "New rental contracts reached 118,385, alongside 135,607 renewal contracts"
+    }
+  }
+}

@@ -1,0 +1,133 @@
+{
+  "status": "passed",
+  "elapsed_seconds": 6.531,
+  "evidence_sha256": "6929a44641023fa40fcd957383d47d421b12a16cf518965db2253941835ee058",
+  "source_fetch_count": 8,
+  "sources": {
+    "annual_html": {
+      "published_on": "2026-10-12",
+      "checks": [
+        "publication_date",
+        "transaction_populations_and_values",
+        "broader_investments"
+      ],
+      "fetches": [
+        {
+          "observed_at_utc": "2026-11-29T17:20:18+00:00",
+          "status": 200,
+          "final_url": "https://dubailand.gov.ae/en/open-data/research/dubai-real-estate-market-annual-data-review-2025/",
+          "content_type": "text/html; charset=utf-8",
+          "response_bytes": 104209,
+          "response_sha256": "7a575871e603b9acc368a999245f2d26c9420523abef6245417cd16bf8c9cc12",
+          "checked_fragment_sha256": "ec18274c6de04b1e3662eba35615f0ff4c079e66aca5f729f86f1622219f9e3f"
+        },
+        {
+          "observed_at_utc": "2026-11-29T17:20:18+00:00",
+          "status": 200,
+          "final_url": "https://dubailand.gov.ae/en/open-data/research/dubai-real-estate-market-annual-data-review-2025/",
+          "content_type": "text/html; charset=utf-8",
+          "response_bytes": 104209,
+          "response_sha256": "b1b216c9b8c1dfd90c461fd482aa34a06f30990b4ee6d4e9c73c52b5302ca61c",
+          "checked_fragment_sha256": "ec18274c6de04b1e3662eba35615f0ff4c079e66aca5f729f86f1622219f9e3f"
+        }
+      ]
+    },
+    "annual_pdf": {
+      "published_on": "2026-10-12",
+      "checks": [
+        "commercial_unit_sales",
+        "commercial_freehold_unit_rent",
+        "residential_freehold_unit_rent",
+        "Non-Resident",
+        "Resident",
+        "Total"
+      ],
+      "fetches": [
+        {
+          "observed_at_utc": "2026-11-29T17:20:20+00:00",
+          "status": 200,
+          "final_url": "https://dubailand.gov.ae/media/gpzjz0se/dubai-real-estate-market-annual-data-review-2025-english.pdf",
+          "content_type": "application/pdf",
+          "response_bytes": 13219860,
+          "response_sha256": "1627736ac2873e8a2e7f43d7e658506802c54c6ca220c0fb4dcf28f37f0e3015",
+          "checked_pdf_pages_one_based": [
+            16,
+            17,
+            27
+          ]
+        },
+        {
+          "observed_at_utc": "2026-11-29T17:20:20+00:00",
+          "status": 200,
+          "final_url": "https://dubailand.gov.ae/media/gpzjz0se/dubai-real-estate-market-annual-data-review-2025-english.pdf",
+          "content_type": "application/pdf",
+          "response_bytes": 13219860,
+          "response_sha256": "1627736ac2873e8a2e7f43d7e658506802c54c6ca220c0fb4dcf28f37f0e3015",
+          "checked_pdf_pages_one_based": [
+            16,
+            17,
+            27
+          ]
+        }
+      ]
+    },
+    "q1_transactions": {
+      "published_on": "2026-04-09",
+      "checks": [
+        "publication_date",
+        "transaction_value",
+        "procedures_and_transactions"
+      ],
+      "fetches": [
+        {
+          "observed_at_utc": "2026-11-29T17:20:18+00:00",
+          "status": 200,
+          "final_url": "https://dubailand.gov.ae/en/news-media/dubai-s-real-estate-transactions-surge-31-to-reach-aed-252-billion-in-q1-2026/",
+          "content_type": "text/html; charset=utf-8",
+          "response_bytes": 102615,
+          "response_sha256": "a821323e35e77e94000317b7ea241fa9be51f287df195511f0316019e2fc89bf",
+          "checked_fragment_sha256": "25567fa943c9734267c37739356a42ad3b7558adbfcda1f4f5c982ec899fbecb"
+        },
+        {
+          "observed_at_utc": "2026-11-29T17:20:19+00:00",
+          "status": 200,
+          "final_url": "https://dubailand.gov.ae/en/news-media/dubai-s-real-estate-transactions-surge-31-to-reach-aed-252-billion-in-q1-2026/",
+          "content_type": "text/html; charset=utf-8",
+          "response_bytes": 102615,
+          "response_sha256": "d78897e7bcfb44c69a9e591dadd8404b2b1aaa8a25ca3b06cd9a88154ab59a15",
+          "checked_fragment_sha256": "25567fa943c9734267c37739356a42ad3b7558adbfcda1f4f5c982ec899fbecb"
+        }
+      ]
+    },
+    "q1_rental": {
+      "published_on": "2026-04-19",
+      "checks": [
+        "publication_date",
+        "rental_contract_value",
+        "new_and_renewal_counts"
+      ],
+      "fetches": [
+        {
+          "observed_at_utc": "2026-11-29T17:20:19+00:00",
+          "status": 200,
+          "final_url": "https://dubailand.gov.ae/en/news-media/dubai-s-rental-market-charts-stable-trajectory-reflecting-integrated-regulatory-environment-and-sustained-public-confidence/",
+          "content_type": "text/html; charset=utf-8",
+          "response_bytes": 102401,
+          "response_sha256": "0b0b755393145aef55b96bac486b0cad2b6ecdee5388b2f6ce6bf15e0d114416",
+          "checked_fragment_sha256": "5a2222d69c79ae15199db75208eb39867834c00f21270701a5fae9ffc8753e4f"
+        },
+        {
+          "observed_at_utc": "2026-11-29T17:20:18+00:00",
+          "status": 200,
+          "final_url": "https://dubailand.gov.ae/en/news-media/dubai-s-rental-market-charts-stable-trajectory-reflecting-integrated-regulatory-environment-and-sustained-public-confidence/",
+          "content_type": "text/html; charset=utf-8",
+          "response_bytes": 102401,
+          "response_sha256": "b326e2f925f45849dfe3bf47d4c0e78b48046ac7943c6ef230c4de229b9d2f50",
+          "checked_fragment_sha256": "5a2222d69c79ae15199db75208eb39867834c00f21270701a5fae9ffc8753e4f"
+        }
+      ]
+    }
+  },
+  "planning_blob_checks": 10,
+  "arithmetic_and_family_bindings": "passed"
+}
