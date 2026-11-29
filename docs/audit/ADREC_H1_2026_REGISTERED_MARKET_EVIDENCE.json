@@ -1,0 +1,124 @@
+{
+  "schema": "bsre.adrec-registered-market-evidence.v1",
+  "status": "VERIFIED_BOUNDED_MARKET_CONTEXT",
+  "goal": "G096",
+  "property_destination": {
+    "country": "AE",
+    "emirate": "Abu Dhabi"
+  },
+  "publisher": {
+    "name": "Abu Dhabi Real Estate Centre",
+    "role": "Abu Dhabi real estate regulator",
+    "article_url": "https://adrec.gov.ae/en/news/press-29---adrec-releases-the-abu-dhabi-real-estate-market-report-for-h1-2026",
+    "published_on": "2026-08-18",
+    "reporting_period": {
+      "label": "H1 2026",
+      "start_inclusive": "2026-01-01",
+      "end_exclusive": "2026-07-01"
+    },
+    "capture": {
+      "observed_at_utc": "2026-11-29T17:05:47Z",
+      "representation": "HTTPS response body, HTML, UTF-8",
+      "http_status": 200,
+      "bytes": 131021,
+      "sha256": "d01e2529f395a49111d4783dfa40bdd79483548fc906122124e67ae4c4e084a3"
+    }
+  },
+  "planning_source": {
+    "commit": "dd17a599a2bd808d5d4ed3ec0d8bb4bb32e7f2c2",
+    "tree": "21fb83a7cb543a93ac0fdd77ff1976e8a6816ba3",
+    "git_blobs": {
+      "docs/google-ads/BlackSwan_Real_Estate_Algorithmic_Master_Plan_v3.md": "555c947e9251caff370416eac25445b604657119",
+      "docs/google-ads/page_family_allocation.json": "d48fa02940a06b393c5d7e9a990500567c3491a9",
+      "docs/google-ads/planned_campaign_page_registry.json": "27c6a2fb371cb37aa9b3de94a5dd7cdb8e01d30d",
+      "docs/EXECUTION_BACKLOG_100.md": "db305247282ccb5a127a99f404c5f0743d6544de"
+    }
+  },
+  "facts": [
+    {
+      "metric": "residential_unit_sales_value",
+      "section": "Supply, demand and sales",
+      "value": 70400000000,
+      "unit": "AED",
+      "population": "All residential unit sales in the report",
+      "families": ["OFP", "RDY"]
+    },
+    {
+      "metric": "off_plan_share_of_residential_unit_sales_value",
+      "section": "Supply, demand and sales",
+      "value": 89,
+      "unit": "percent",
+      "population": "Residential unit sales value",
+      "families": ["OFP", "RDY"]
+    },
+    {
+      "metric": "off_plan_share_of_residential_unit_sales_deals",
+      "section": "Supply, demand and sales",
+      "value": 82,
+      "unit": "percent",
+      "population": "Residential unit sales deals",
+      "families": ["OFP", "RDY"]
+    },
+    {
+      "metric": "cash_share_of_ready_purchases",
+      "section": "Supply, demand and sales",
+      "value": 61,
+      "unit": "percent",
+      "population": "Purchases in the ready residential market",
+      "families": ["RDY"]
+    },
+    {
+      "metric": "active_residential_lease_contracts",
+      "section": "Residential leasing and rental price movement",
+      "value": 233000,
+      "unit": "contracts",
+      "population": "Active residential lease contracts across the emirate",
+      "families": ["RNT"]
+    },
+    {
+      "metric": "residential_lease_value",
+      "section": "Residential leasing and rental price movement",
+      "value": 9300000000,
+      "unit": "AED",
+      "population": "Total residential lease value in the period",
+      "families": ["RNT"]
+    },
+    {
+      "metric": "retail_gross_leasable_area",
+      "section": "Retail and office markets",
+      "value": 3850000,
+      "unit": "square_metres",
+      "population": "Retail gross leasable area",
+      "families": ["CLS"]
+    },
+    {
+      "metric": "office_supply",
+      "section": "Retail and office markets",
+      "value": 3400000,
+      "unit": "square_metres",
+      "population": "Office supply",
+      "families": ["CLS"]
+    },
+    {
+      "metric": "office_occupancy",
+      "section": "Retail and office markets",
+      "value": 95,
+      "unit": "percent",
+      "population": "Overall office market. The publisher also reports 95 percent for prime and Grade A.",
+      "families": ["CLS"]
+    }
+  ],
+  "limits": {
+    "scope": "Emirate-level market context for four existing page families",
+    "excluded_claims": [
+      "Current brokerage inventory, availability, asking prices or terms",
+      "Keyword volume, CPC or acquisition demand",
+      "Mandates, listing rights or advertising permits",
+      "Specific campaign or CMS ownership, an approved research cell, or approval to publish, advertise or spend"
+    ],
+    "completion_dependencies": ["G024", "G051", "G056"],
+    "g096_verified": false,
+    "specific_slots_bound": 0,
+    "signal_or_evaluation_cells_accepted": 0
+  }
+}
