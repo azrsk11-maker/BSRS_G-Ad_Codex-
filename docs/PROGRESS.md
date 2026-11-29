@@ -1,3 +1,7 @@
+## Direct recovery for localized off-plan pages · 29 November 2026
+
+The direct composition profile builds the exact `0.2.30` recovery archive from the localized `0.2.29` forward. It reuses the original recovery edits and verifies the complete target roster. The localized templates remain byte-identical across that boundary. Hosted authorization, execution and post-change verification remain open. [Reproduction](../tools/offplan-lead-first/measurement-release/README.md#localized-off-plan-whatsapp-greetings)
+
 ## Regional WhatsApp greeting review · 29 November 2026
 
 The exact R6 forward and recovery templates now have a prepared localized WhatsApp greeting for five non-English variants. The reviewed transformation changes ten fixed prefill URLs and two version declarations per archive. It preserves the destination, the public reference, English fallback and the website form and tracking behavior. The two candidate profiles remain in review. [Package reproduction](../tools/offplan-lead-first/measurement-release/README.md#localized-off-plan-whatsapp-greetings)
