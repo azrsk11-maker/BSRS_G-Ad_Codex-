@@ -5,6 +5,9 @@ on:
     paths:
       - '.github/workflows/offplan-localization.yml'
       - 'tools/offplan-lead-first/**'
+      - 'tools/native-wordpress/offplan-discovery.php'
+      - 'tools/native-wordpress/paid-entry-search.php'
+      - 'tools/native-wordpress/tests/offplan-discovery-test.php'
       - 'tools/keyword-system/keyword_audit.py'
       - 'tools/keyword-system/test_keyword_audit.py'
       - 'tools/keyword-system/negative_review_match.py'
@@ -57,6 +60,12 @@ jobs:
           php tools/offplan-lead-first/capture_native_draft_inventory.test.php --emit-synthetic > "$capture"
           read -r pin _ < <(sha256sum "$capture")
           python3 -B tools/offplan-lead-first/check_native_draft_readback.py "$capture" "$pin"
+      - name: Verify scoped paid page discovery exclusions
+        run: |
+          php -l tools/native-wordpress/offplan-discovery.php
+          php tools/native-wordpress/tests/offplan-discovery-test.php --disabled
+          php tools/native-wordpress/tests/offplan-discovery-test.php
+          php tools/native-wordpress/tests/native-draft-preview-test.php
       - name: Verify review-only measurement patch and rollback guards
         env:
           BSRE_SOURCE_ROOT: ${{ github.workspace }}

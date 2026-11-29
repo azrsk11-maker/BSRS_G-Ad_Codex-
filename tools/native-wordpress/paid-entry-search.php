@@ -14,7 +14,10 @@ function paid_entry_search_ids(): array {
 }
 
 function paid_entry_search_args(array $args): array {
-    $ids = paid_entry_search_ids();
+    return exclude_paid_page_ids($args, paid_entry_search_ids());
+}
+
+function exclude_paid_page_ids(array $args, array $ids): array {
     if (!$ids) return $args;
     // WP_Query gives post__in precedence over post__not_in.
     if (!empty($args['post__in'])) {
