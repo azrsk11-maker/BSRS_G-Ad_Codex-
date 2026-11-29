@@ -1,3 +1,7 @@
+## Off-plan Ads and delivery readbacks · 30 November 2026
+
+The staged review now checks the earliest and latest of the exact required Settings and child observations. A fresh latest capture can no longer hide an older UAE child. The review also requires five distinct AED daily budget resources with their exact nonremoved campaign assignments. The serving review checks those same resources after activation. Hosted delivery now ties one existing genuine accepted receipt to the selected page after cutover and one same-lead record in each destination, with the historical TEST identity excluded. All 209 off-plan and 86 measurement tests passed locally. Current authenticated budget and delivery evidence, independent review and launch remain open. [Evidence contracts](../tools/offplan-lead-first/README.md#current-off-plan-release-review)
+
 ## Published privacy evidence binding · 30 November 2026
 
 The hosted release review now matches each public enquiry form's actual notice link and the published first-layer section against separately pinned approved wording. It verifies the direct page and notice captures, the Google data-use link and the retained reviewed consent and retention attestations. The historical v1 hash-only projection remains a dated receipt. Scoped tests passed 201 off-plan checks, 86 measurement checks and eight notice-placement checks. Independent notice approval, hosted public captures and browser verification remain open. [Hosted review evidence contract](../tools/offplan-lead-first/README.md#current-off-plan-release-review)

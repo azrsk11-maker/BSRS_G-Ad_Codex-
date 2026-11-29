@@ -86,13 +86,13 @@ class OffplanActivationScopeTest(TestCase):
             }
         return current, children, scope
 
-    def verify(self, stage, fixture, reference=None, *, prior=USE_MATCHED_STAGE):
+    def verify(self, stage, fixture, reference=None, *, prior=USE_MATCHED_STAGE, not_before=None):
         current, children, scope = fixture
         reference = self.reference if reference is None else reference
         if prior is USE_MATCHED_STAGE:
             prior = self.verify("staged", self.fixture("staged", *scope["markets"]), reference) if stage != "staged" else None
         start, _, now = WINDOWS[stage]
-        return check.verify(stage, current, children, reference, scope, utc(start), scope_sha256=pin(scope),
+        return check.verify(stage, current, children, reference, scope, not_before or utc(start), scope_sha256=pin(scope),
                             reference_sha256=pin(reference), settings_capture_sha256=pin(current), prior=prior,
                             now=check.timestamp(utc(now)))
 
@@ -124,6 +124,10 @@ class OffplanActivationScopeTest(TestCase):
                 self.assertEqual(staged["scope_sha256"], pin(fixture[2]))
                 with self.assertRaisesRegex(ValueError, "matched prior stage receipt"):
                     self.verify(stage, fixture, prior=None)
+                historical = staged.copy()
+                del historical["earliest_readback_utc"]
+                with self.assertRaisesRegex(ValueError, "complete readback window"):
+                    self.verify(stage, fixture, prior=historical)
                 with self.assertRaisesRegex(ValueError, "differs from the prior stage"):
                     self.verify(stage, self.fixture(stage, "AE"), prior=staged)
                 with self.assertRaisesRegex(ValueError, "differs from the prior stage"):

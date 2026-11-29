@@ -13,7 +13,7 @@ from check_hosted_native_routes import INDIA, SITE, UAE
 from check_offplan_activation_scope import MATCHED as ADS_SCOPE_MATCHED
 from check_offplan_ad_destinations import DUBAI
 from check_offplan_url_options import SCHEMA_V2 as URL_OPTIONS_V2, verify as verify_url_options
-from release_review_ads import ADS_DOCUMENTS, verify_ads_evidence
+from release_review_ads import ADS_DOCUMENTS, check_budget_assignments, planned_scope, verify_ads_evidence
 from release_review_authority import AUTHORITY_DOCUMENTS, verify_authority_evidence
 from release_review_common import FORWARD_SHA256, FORWARD_VERSION, RECOVERY_SHA256, RECOVERY_VERSION
 from release_review_discovery import DISCOVERY_DOCUMENT, verify_discovery_evidence
@@ -30,11 +30,12 @@ R7_SHA256 = "26fcfdfd55b2a675a3a569a2ba2a60c02a825ee5f35e7fd374d1934481d90807"
 TECHNICAL_DOCUMENT = "technical_preflight"
 POSTLAUNCH_DOCUMENTS = ("ads_serving", "ads_serving_destinations", "provider_paid_receipt", "provider_paid_evidence")
 INDIA_POSTLAUNCH_DOCUMENTS = POSTLAUNCH_DOCUMENTS[:2] + ("india_provider_paid_receipt", "india_provider_paid_evidence")
+SERVING_BUDGET_DOCUMENT = "ads_serving_budget_assignments"
 KEYWORD_URL_DOCUMENTS = ("ads_url_options_capture", "ads_keyword_review")
 DOCUMENTS = (
     {TECHNICAL_DOCUMENT, PROVIDER_HEALTH_DOCUMENT, DISCOVERY_DOCUMENT} | set(ADS_DOCUMENTS) | set(HOSTED_DOCUMENTS) |
     set(MEASUREMENT_DOCUMENTS) | set(INDIA_MEASUREMENT_DOCUMENTS) | set(AUTHORITY_DOCUMENTS) |
-    set(POSTLAUNCH_DOCUMENTS) | set(INDIA_POSTLAUNCH_DOCUMENTS) | set(KEYWORD_URL_DOCUMENTS)
+    set(POSTLAUNCH_DOCUMENTS) | set(INDIA_POSTLAUNCH_DOCUMENTS) | set(KEYWORD_URL_DOCUMENTS) | {SERVING_BUDGET_DOCUMENT}
 )
 MAX_DOCUMENT_BYTES = 2_000_000
 DIGEST = re.compile(r"[a-f0-9]{64}")
@@ -197,10 +198,17 @@ def verify_postlaunch(documents, pins, ads, now, *, route=UAE):
     staged_at = instant(before["latest_readback_utc"])
     paused_ads_at = instant(documents["ads_destinations"]["latest_ad_readback_utc"])
     serving_window = instant(transitions["not_before_utc"])
-    require(staged_at <= paused_ads_at < serving_window <= instant(serving["latest_readback_utc"])
+    require(staged_at <= paused_ads_at < serving_window <= instant(serving["earliest_readback_utc"])
+            <= instant(serving["latest_readback_utc"])
             <= instant(transitions["latest_ad_readback_utc"]) <= now
             and serving_window <= instant(click["clicked_at_utc"]) <= instant(receipt["accepted_at_utc"])
             <= instant(paid["provider"]["conversion_at_utc"]) <= now)
+    _, pools, _, _ = planned_scope(documents["ads_scope"])
+    budgets = documents[SERVING_BUDGET_DOCUMENT]
+    check_budget_assignments(budgets, serving, ads["account_id"], pools,
+                             instant(serving["earliest_readback_utc"]), now)
+    require(serving["settings_capture_sha256"] != before["settings_capture_sha256"]
+            and budgets["assignments"] == documents["ads_budget_assignments"]["assignments"])
     return {"supported_route": route, "genuine_paid_receipt_matched": True}
 
 
@@ -258,7 +266,7 @@ def verify_archived_postlaunch(documents, pins, ads, *, not_before, now, route):
 
 
 def postlaunch_section(documents, pins, names, ads, *, not_before, now, fixture, route):
-    needed = (*names, *ADS_DOCUMENTS, *KEYWORD_URL_DOCUMENTS, *HOSTED_DOCUMENTS, DISCOVERY_DOCUMENT,
+    needed = (*names, SERVING_BUDGET_DOCUMENT, *ADS_DOCUMENTS, *KEYWORD_URL_DOCUMENTS, *HOSTED_DOCUMENTS, DISCOVERY_DOCUMENT,
               *measurement_documents(ads), PROVIDER_HEALTH_DOCUMENT)
     result = section(
         documents, needed,

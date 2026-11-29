@@ -95,15 +95,31 @@ def fixture(*selected):
         **observed("AUTHENTICATED_HOST_AND_WORDPRESS_CUTOVER", 39, "a"),
         **shared, "schema": review.CUTOVER_SCHEMA, "installed_version": review.FORWARD_VERSION,
         "installed_archive_sha256": review.FORWARD_SHA256, "cache_opcache_verified": True,
+        "cutover_at_utc": "2026-11-29T19:38:00Z", "candidate_delivery_sha256": pins["candidate_delivery"],
         "receipt_lock_verified": True, "rollback": {
             "version": review.RECOVERY_VERSION, "archive_sha256": review.RECOVERY_SHA256, "public_routes": dict(public),
         },
-        "delivery": {
-            **observed("AUTHENTICATED_CANDIDATE_DELIVERY_READBACK", 42, "b"),
-            "mode": "EXISTING_GENUINE_RECEIPT", "archive_sha256": review.FORWARD_SHA256,
-            "public_routes": dict(public), "destination_before_sha256": "c" * 64, "destination_after_sha256": "c" * 64,
-            "private_sheet_verified": True, "marketing_inbox_verified": True, "reconciled": True,
-            "additional_submissions": 0, "additional_conversions": 0, "existing_test_reused": False,
+    }
+    receipt_path = selected[0]
+    lead_id_sha256 = "d" * 64
+    documents["candidate_delivery"] = {
+        **observed("AUTHENTICATED_CANDIDATE_DELIVERY_READBACK", 42, "b"),
+        "schema": review.DELIVERY_SCHEMA, "scope_sha256": ads["scope_sha256"],
+        "hosted_route_receipt_sha256": pins["hosted_route_receipt"], "mode": "EXISTING_GENUINE_RECEIPT",
+        "destination_before_sha256": "c" * 64, "destination_after_sha256": "c" * 64,
+        "additional_submissions": 0, "additional_conversions": 0,
+        "receipt": {
+            **observed("VERIFIED_SIGNED_INTAKE_RECEIPT", 41, "0"),
+            "route_path": receipt_path, "page_id": public[receipt_path], "archive_sha256": review.FORWARD_SHA256,
+            "accepted_at_utc": "2026-11-29T19:40:30Z", "record_kind": "GENUINE_ENQUIRY", "replayed": False,
+            "lead_id_sha256": lead_id_sha256, "transaction_id_sha256": "e" * 64,
+        },
+        "destinations": {
+            name: {
+                **observed(provenance, 42, source),
+                "matches": [{"lead_id_sha256": lead_id_sha256, "target_record_sha256": source * 64}],
+            }
+            for (name, provenance), source in zip(review.DELIVERY_SOURCES.items(), ("1", "2"), strict=True)
         },
     }
     documents.update(privacy_documents(public, shared, pins["approved_privacy"]))
@@ -299,6 +315,9 @@ class HostedReviewTests(unittest.TestCase):
     def test_install_and_direct_recovery_must_match_exact_archives_and_scope(self):
         for field, value in [("installed_version", "0.2.12"), ("installed_archive_sha256", review.RECOVERY_SHA256),
                              ("cache_opcache_verified", False), ("receipt_lock_verified", False),
+                             ("schema", "bsre.offplan.hosted-cutover-evidence.v1"),
+                             ("cutover_at_utc", "2026-11-29T19:39:01Z"),
+                             ("candidate_delivery_sha256", "0" * 64),
                              ("hosted_route_receipt_sha256", "0" * 64)]:
             with self.subTest(field=field):
                 documents, pins, ads = fixture(UAE)
@@ -310,20 +329,71 @@ class HostedReviewTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "recovery archive or native rollback scope"):
             hosted(documents, pins, ads)
 
-    def test_candidate_delivery_requires_current_unchanged_destinations_and_excludes_original_test(self):
-        for field, value in [("source_evidence_sha256", review.EXCLUDED_TEST_SHA256), ("existing_test_reused", True),
+    def test_candidate_delivery_requires_exact_scope_unchanged_destinations_and_zero_new_activity(self):
+        for field, value in [("source_evidence_sha256", review.EXCLUDED_TEST_SHA256),
+                             ("scope_sha256", "4" * 64), ("hosted_route_receipt_sha256", "4" * 64),
                              ("additional_submissions", 1), ("additional_conversions", False),
-                             ("destination_after_sha256", "4" * 64), ("mode", "APPROVED_TEST_RECEIPT"),
-                             ("archive_sha256", review.RECOVERY_SHA256), ("marketing_inbox_verified", False)]:
+                             ("destination_after_sha256", "4" * 64), ("mode", "APPROVED_TEST_RECEIPT")]:
             with self.subTest(field=field):
                 documents, pins, ads = fixture(UAE)
-                documents["hosted_cutover"]["delivery"][field] = value
+                documents["candidate_delivery"][field] = value
                 with self.assertRaisesRegex(ValueError, "Candidate delivery reconciliation"):
                     hosted(documents, pins, ads)
 
+    def test_candidate_delivery_requires_a_current_genuine_selected_route_receipt(self):
+        for changes in [
+            {"accepted_at_utc": "2026-11-29T19:37:59Z"},
+            {"accepted_at_utc": "2026-11-29T19:38:00Z"},
+            {"accepted_at_utc": "2026-11-29T19:42:00Z", "observed_at_utc": "2026-11-29T19:42:00Z"},
+            {"route_path": IN, "page_id": review.INDIA_PAGE_ID},
+            {"page_id": review.INDIA_PAGE_ID},
+            {"archive_sha256": review.RECOVERY_SHA256},
+            {"record_kind": "TEST"},
+            {"replayed": True},
+            {"source_evidence_sha256": review.EXCLUDED_TEST_SHA256},
+            {"transaction_id_sha256": review.EXCLUDED_TEST_TRANSACTION_SHA256},
+        ]:
+            with self.subTest(fields=tuple(changes)):
+                documents, pins, ads = fixture(UAE)
+                documents["candidate_delivery"]["receipt"].update(changes)
+                with self.assertRaisesRegex(ValueError, "Candidate delivery reconciliation"):
+                    hosted(documents, pins, ads)
+        documents, pins, ads = fixture(IN)
+        documents["candidate_delivery"]["receipt"].update(route_path=UAE, page_id=review.CANONICAL_PAGE_ID)
+        with self.assertRaisesRegex(ValueError, "Candidate delivery reconciliation"):
+            hosted(documents, pins, ads)
+
+    def test_candidate_receipt_can_be_accepted_between_actual_cutover_and_cutover_observation(self):
+        documents, pins, ads = fixture(UAE)
+        documents["candidate_delivery"]["receipt"]["accepted_at_utc"] = "2026-11-29T19:38:01Z"
+        self.assertEqual(hosted(documents, pins, ads)["status"], "HOSTED_EVIDENCE_MATCHED")
+
+    def test_candidate_delivery_requires_one_same_lead_in_each_destination(self):
+        for name in review.DELIVERY_SOURCES:
+            for problem in ("missing", "duplicate", "other_lead", "reused_source", "before_receipt", "after_readback"):
+                with self.subTest(destination=name, problem=problem):
+                    documents, pins, ads = fixture(UAE)
+                    delivery = documents["candidate_delivery"]
+                    observation = delivery["destinations"][name]
+                    match, = observation["matches"]
+                    if problem == "missing":
+                        observation["matches"] = []
+                    elif problem == "duplicate":
+                        observation["matches"].append({**match, "target_record_sha256": "a" * 64})
+                    elif problem == "other_lead":
+                        match["lead_id_sha256"] = "a" * 64
+                    elif problem == "reused_source":
+                        observation["source_evidence_sha256"] = delivery["receipt"]["source_evidence_sha256"]
+                    else:
+                        observation["observed_at_utc"] = (
+                            "2026-11-29T19:40:29Z" if problem == "before_receipt" else "2026-11-29T19:42:01Z"
+                        )
+                    with self.assertRaisesRegex(ValueError, "Candidate delivery reconciliation|current review window"):
+                        hosted(documents, pins, ads)
+
     def test_candidate_delivery_rejects_diagnostics_with_otherwise_valid_evidence(self):
         documents, pins, ads = fixture(UAE)
-        documents["hosted_cutover"]["delivery"]["mode"] = "SAFE_CHALLENGE_DIAGNOSTICS"
+        documents["candidate_delivery"]["mode"] = "SAFE_CHALLENGE_DIAGNOSTICS"
         with self.assertRaisesRegex(ValueError, "requires an existing genuine receipt"):
             hosted(documents, pins, ads)
 
@@ -391,7 +461,7 @@ class HostedReviewTests(unittest.TestCase):
         for name, inner, bad_time in [
             ("hosted_cutover", None, "2026-11-29T19:41:00Z"),
             ("published_privacy", None, "2026-11-29T19:42:00Z"),
-            ("hosted_cutover", "delivery", "2026-11-29T19:38:00Z"),
+            ("candidate_delivery", None, "2026-11-29T19:38:00Z"),
             ("provider_configuration", "ads", "2026-11-29T19:38:00Z"),
             ("hosted_measurement_checks", None, "2026-11-29T20:01:00Z"),
         ]:

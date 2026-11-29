@@ -74,10 +74,12 @@ def check_prior(stage, prior, account, scope_sha256, reference_sha256, start):
     allowed = ("staged",) if stage == "serving" else ("staged", "serving")
     require(isinstance(prior, dict) and prior.get("status") == MATCHED and prior.get("scope_match") is True
             and prior.get("launch_authorized") is False and prior.get("stage") in allowed
-            and prior.get("account_id") == account, "A matched prior stage receipt is required")
+            and prior.get("account_id") == account and isinstance(prior.get("earliest_readback_utc"), str),
+            "A matched prior stage receipt with a complete readback window is required")
     require(prior.get("scope_sha256") == scope_sha256 and prior.get("reference_sha256") == reference_sha256,
             "Reviewed scope or frozen reference differs from the prior stage")
-    require(timestamp(prior["latest_readback_utc"]) < start, "Current stage must follow the prior stage readbacks")
+    require(timestamp(prior["earliest_readback_utc"]) <= timestamp(prior["latest_readback_utc"]) < start,
+            "Current stage must follow the prior stage readbacks")
 
 
 def verify(stage, current, children, reference, scope, not_before, *, scope_sha256, reference_sha256,
@@ -137,6 +139,7 @@ def verify(stage, current, children, reference, scope, not_before, *, scope_sha2
         "stage": stage, "account_id": account, "campaigns_compared": len(observed),
         "scope_sha256": scope_sha256, "reference_sha256": reference_sha256,
         "settings_capture_sha256": settings_capture_sha256.lower() if settings_capture_sha256 is not None else None,
+        "earliest_readback_utc": min(observed_times).strftime(CAPTURE_TIME_FORMAT),
         "latest_readback_utc": max(observed_times).strftime(CAPTURE_TIME_FORMAT),
         "selected_markets": sorted(selected), "child_readback_markets": sorted(children),
         "configured_daily_budget_aed": configured_budget,

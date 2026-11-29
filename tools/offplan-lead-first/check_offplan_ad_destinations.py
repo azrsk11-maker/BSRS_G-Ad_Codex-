@@ -161,7 +161,9 @@ def verify(capture, review, scope, staged, not_before, *, capture_sha256, review
             and valid_digest(staged.get("settings_capture_sha256")) and valid_digest(staged.get("reference_sha256")),
             "Expected a matched, paused staged receipt for the exact reviewed scope")
     now = datetime.now(timezone.utc) if now is None else now
-    start, staged_time = capture_time(not_before), capture_time(staged.get("latest_readback_utc"))
+    start = capture_time(not_before)
+    staged_first = capture_time(staged.get("earliest_readback_utc"))
+    staged_time = capture_time(staged.get("latest_readback_utc"))
     reviewed = check_review(review, account, scope_pin, groups)
     transition_documents = (activation, staged_ad_capture, staged_ad_receipt)
     transition_pins = (activation_sha256, staged_ad_capture_sha256, staged_ad_receipt_sha256)
@@ -169,7 +171,7 @@ def verify(capture, review, scope, staged, not_before, *, capture_sha256, review
     if stage == "staged":
         require(all(value is None for value in (*transition_documents, *transition_pins)),
                 "Transition inputs are only valid for serving or rollback")
-        require(current_date and start <= staged_time <= now,
+        require(current_date and start <= staged_first <= staged_time <= now,
                 "Staged receipt must be current within the verification window on the current Dubai date")
         ads, latest = check_capture(capture, account, staged_binding, groups, reviewed, staged_time, now, stage)
         return staged_receipt(receipt_pins, groups, reviewed, ads, account, start, latest)
@@ -185,8 +187,8 @@ def verify(capture, review, scope, staged, not_before, *, capture_sha256, review
     metadata = {"account_id", "not_before_utc", "latest_ad_readback_utc"}
     legacy = staged_ad_receipt.keys().isdisjoint(metadata)
     require(legacy or metadata <= staged_ad_receipt.keys(), "Incomplete staged ad receipt metadata")
-    staged_start = staged_time if legacy else capture_time(staged_ad_receipt["not_before_utc"])
-    require(staged_start <= staged_time and baseline_time < start
+    staged_start = staged_first if legacy else capture_time(staged_ad_receipt["not_before_utc"])
+    require(staged_start <= staged_first <= staged_time and baseline_time < start
             and staged_start.astimezone(DUBAI).date() == baseline_time.astimezone(DUBAI).date(),
             "All staged ad readbacks must precede the action-time window on the staged Dubai date")
     expected_receipt = staged_receipt(dict(receipt_pins, capture_sha256=baseline_pin), groups, reviewed,
@@ -211,8 +213,10 @@ def verify(capture, review, scope, staged, not_before, *, capture_sha256, review
             and valid_digest(activation.get("settings_capture_sha256"))
             and activation["settings_capture_sha256"].lower() != staged["settings_capture_sha256"].lower(),
             "Expected a matched current activation receipt for the same account, scope, reference and requested stage")
+    activation_first = capture_time(activation.get("earliest_readback_utc"))
     activation_time = capture_time(activation.get("latest_readback_utc"))
-    require(start <= activation_time <= now, "Current activation receipt is outside the action-time window")
+    require(start <= activation_first <= activation_time <= now,
+            "Current activation receipt is outside the action-time window")
     binding = {**staged_binding, "stage": stage, "activation_sha256": activation_pin,
                "staged_ad_receipt_sha256": baseline_receipt_pin}
     observed, latest = check_capture(capture, account, binding, groups, reviewed, activation_time, now, stage)

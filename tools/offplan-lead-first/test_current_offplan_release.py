@@ -81,8 +81,9 @@ class CurrentOffplanReleaseTests(TestCase):
 
     def bind_hosted(self, hosted, scope_pin):
         hosted_pin = self.write("hosted_route_receipt", hosted["hosted_route_receipt"])
-        for name in ("hosted_cutover", "published_privacy", "hosted_measurement_checks"):
+        for name in ("hosted_cutover", "candidate_delivery", "published_privacy", "hosted_measurement_checks"):
             hosted[name].update(scope_sha256=scope_pin, hosted_route_receipt_sha256=hosted_pin)
+        hosted["hosted_cutover"]["candidate_delivery_sha256"] = self.write("candidate_delivery", hosted["candidate_delivery"])
         hosted["approved_privacy"]["scope_sha256"] = scope_pin
         hosted["published_privacy"]["approved_privacy_sha256"] = self.write("approved_privacy", hosted["approved_privacy"])
         return hosted_pin
@@ -224,6 +225,17 @@ class CurrentOffplanReleaseTests(TestCase):
         self.assertFalse(result["prelaunch_evidence_matched"])
         self.assert_no_authority(result)
 
+        delivery = inputs["candidate_delivery"]
+        accepted_at = delivery["receipt"]["accepted_at_utc"]
+        delivery["receipt"]["accepted_at_utc"] = "2026-11-27T19:37:59Z"
+        self.bind_hosted(inputs, ads["scope_sha256"])
+        pin, _ = self.make_review(inputs)
+        held = self.report(pin)["prelaunch"]
+        self.assertEqual(held["hosted_routes"]["status"], "HOLD")
+        self.assertEqual(held["measurement_configuration"]["reason"], "PREREQUISITE_EVIDENCE_HELD")
+        delivery["receipt"]["accepted_at_utc"] = accepted_at
+        self.bind_hosted(inputs, ads["scope_sha256"])
+
         surfaces = inputs[checker.DISCOVERY_DOCUMENT]["routes"][checker.UAE]["surfaces"]
         rss = surfaces["rss"]
         surfaces["rss"] = {**rss, "paid_url_matches": 1}
@@ -279,7 +291,9 @@ class CurrentOffplanReleaseTests(TestCase):
             "ads_destination_review_sha256": pins["ads_destination_review"],
             "ads_destinations_sha256": pins["ads_destinations"],
         } if india else {}
-        serving = {**docs["ads_staged"], "stage": "serving", "latest_readback_utc": utc("19:48:00"),
+        serving = {**docs["ads_staged"], "stage": "serving", "earliest_readback_utc": utc("19:47:30"),
+                   "latest_readback_utc": utc("19:48:00"),
+                   "settings_capture_sha256": "1" * 64,
                    "enabled_daily_budget_aed": budget}
         paid_data = {
             **bindings, "schema": "bsre.offplan.genuine-paid-receipt.v1", "configuration_sha256": pins[config],
@@ -312,6 +326,11 @@ class CurrentOffplanReleaseTests(TestCase):
             "paid_attribution_evidence_matched": True, "configuration_sha256": pins[config],
             "paid_sha256": pins[paid], "activation_authorized": False,
         }
+        serving_budgets = deepcopy(docs["ads_budget_assignments"])
+        serving_budgets.update(settings_capture_sha256=serving["settings_capture_sha256"],
+                               observed_at_utc=utc("19:48:02"))
+        docs[checker.SERVING_BUDGET_DOCUMENT] = serving_budgets
+        pins[checker.SERVING_BUDGET_DOCUMENT] = self.write(checker.SERVING_BUDGET_DOCUMENT, serving_budgets)
 
     def test_paid_receipt_and_serving_scope_are_joined_separately(self):
         docs = staged_evidence("AE")
@@ -323,12 +342,19 @@ class CurrentOffplanReleaseTests(TestCase):
         self.assertEqual(checker.verify_postlaunch(docs, pins, ads, self.now),
                          {"supported_route": checker.UAE, "genuine_paid_receipt_matched": True})
         for name, key, value in (("ads_serving", "enabled_daily_budget_aed", 2500),
+                                 ("ads_serving", "earliest_readback_utc", utc("19:46:59")),
                                  ("ads_serving_destinations", "stage", "rollback"),
+                                 (checker.SERVING_BUDGET_DOCUMENT, "observed_at_utc", utc("19:46:59")),
                                  ("provider_paid_receipt", "configuration_sha256", "f" * 64)):
             altered = deepcopy(docs)
             altered[name][key] = value
             with self.assertRaises(ValueError):
                 checker.verify_postlaunch(altered, pins, ads, self.now)
+        changed_budget = deepcopy(docs)
+        assignment = changed_budget[checker.SERVING_BUDGET_DOCUMENT]["assignments"]["AE"]
+        assignment["budget_resource_name"] = assignment["budget_resource_name"].rsplit("/", 1)[0] + "/999888777"
+        with self.assertRaises(ValueError):
+            checker.verify_postlaunch(changed_budget, pins, ads, self.now)
         docs["provider_paid_evidence"]["paid_click"]["clicked_at_utc"] = utc("19:46:00")
         with self.assertRaises(ValueError):
             checker.verify_postlaunch(docs, pins, ads, self.now)
