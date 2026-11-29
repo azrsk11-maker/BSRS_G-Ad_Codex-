@@ -1,3 +1,7 @@
+## Native off-plan inventory acquisition · 29 November 2026
+
+The [read-only collector](../tools/offplan-lead-first/capture_native_draft_inventory.php) produces the exact native inventory accepted by the [route checker](../tools/offplan-lead-first/check_native_draft_readback.py). It includes all page statuses in a complete MariaDB snapshot, with no page bodies or passwords in the receipt. The checks cover the UAE canonical page and hub, the previously recorded India draft, and occupancy of the eight planned new root aliases. The authenticated production receipt, hosted rewrites, slot ownership, publication and campaign readiness remain open.
+
 ## Integrated off-plan 0.2.26 and 0.2.27 review · 29 November 2026
 
 The integrated branch brings forward exact `0.2.26` and recovery `0.2.27`, the English notice placement, staffed ad schedule checks and provider receipt matching. Both current provider observations require the exact `0.2.26` archive. Historic GTM acquisition and R5 evidence retain their original scope. The staged activation and exact weekly schedule review can be compared against the same pinned Settings capture. The package and check results remain under review. Hosted acceptance, editorial approval, staffing, genuine attribution and action-time Ads gates remain open.
