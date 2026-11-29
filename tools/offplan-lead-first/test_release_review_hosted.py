@@ -1,6 +1,8 @@
 """Synthetic evidence tests. No WordPress, Ads, GTM or other provider calls."""
 
 from datetime import datetime, timezone
+from hashlib import sha256
+from pathlib import Path
 import unittest
 
 from check_ads_settings_readback import read_plan
@@ -12,12 +14,51 @@ EARLIEST = datetime(2026, 11, 29, 19, 35, tzinfo=timezone.utc)
 IN = review.INDIA
 UAE = review.UAE
 FR = "/off-plan-dubai-en-fr/"
+NOTICE_FRAGMENT = (Path(__file__).with_name("privacy-addendum") / "NOTICE_ADDENDUM.en.html").read_bytes().removesuffix(b"\n")
+GOOGLE_LINK = "https://business.safety.google/privacy/"
 
 
 def observed(provenance, minute, digest):
     return {
         "provenance": provenance, "observed_at_utc": f"2026-11-29T19:{minute}:00Z",
         "source_evidence_sha256": digest * 64,
+    }
+
+
+def response(url, html):
+    return {"final_url": url, "http_status": 200, "redirect_count": 0, "body_html": html}
+
+
+def privacy_documents(public, shared, approval_pin):
+    review_scope = {key: shared[key] for key in ("site_origin", "scope_sha256")}
+    form_responses, notice_responses, routes = {}, {}, {}
+    for path, page_id in public.items():
+        url = review.SITE + path
+        locale = review.LOCALES[path]
+        notice = review.CANONICAL_PRIVACY_URL if path != IN else review.SITE + "/india-privacy/"
+        routes[path] = {"page_id": page_id, "locale": locale, "privacy_url": notice, "fragment_locale": "en",
+                        "fragment_sha256": sha256(NOTICE_FRAGMENT).hexdigest(), "preference_validity_days": 180,
+                        **dict.fromkeys(review.APPROVED_PRIVACY_DISCLOSURES, True)}
+        form_responses[path] = response(url, (
+            f'<!doctype html><html lang="{locale}"><head><link rel="canonical" href="{url}"></head><body>'
+            f'<form data-bsre-form data-role="off_plan" data-landing-path="{UAE}">'
+            f'<p class="purpose">Read the <a href="{notice}">privacy notice</a>.</p></form></body></html>'
+        ))
+        notice_responses[notice] = response(notice, (
+            '<!doctype html><html lang="en"><body><article class="bsre-enquiry-privacy">'
+            f'{NOTICE_FRAGMENT.decode("utf-8")}</article></body></html>'
+        ))
+    return {
+        "approved_privacy": {
+            **review_scope, "schema": review.APPROVED_PRIVACY_SCHEMA, "forward_archive_sha256": review.FORWARD_SHA256,
+            "routes": routes,
+        },
+        "published_privacy": {
+            **observed("AUTHENTICATED_WORDPRESS_AND_PUBLIC_DISCLOSURE_READBACK", 44, "e"),
+            **shared, "schema": review.PRIVACY_SCHEMA, "forward_archive_sha256": review.FORWARD_SHA256,
+            "approved_privacy_sha256": approval_pin, "view": review.VIEW.copy(),
+            "form_responses": form_responses, "notice_responses": notice_responses,
+        },
     }
 
 
@@ -65,19 +106,7 @@ def fixture(*selected):
             "additional_submissions": 0, "additional_conversions": 0, "existing_test_reused": False,
         },
     }
-    disclosure = {
-        "http_status": 200, "published_disclosure_sha256": "d" * 64, "approved_disclosure_sha256": "d" * 64,
-        "google_data_use_url": review.GOOGLE_DATA_USE_URL, "first_layer_google_link_verified": True,
-        "separate_optional_choices_disclosed": True, "personalization_denial_disclosed": True,
-        "preference_validity_days": 180, "choice_retention_disclosed": True, "closed_enquiry_retention_disclosed": True,
-    }
-    documents["published_privacy"] = {
-        **observed("AUTHENTICATED_WORDPRESS_AND_PUBLIC_DISCLOSURE_READBACK", 44, "e"),
-        **shared, "schema": review.PRIVACY_SCHEMA, "forward_archive_sha256": review.FORWARD_SHA256,
-        "routes": {path: {"page_id": page_id, "locale": review.LOCALES[path], "privacy_url": (
-            review.CANONICAL_PRIVACY_URL if path == UAE else review.SITE + "/india-privacy/"), **disclosure}
-            for path, page_id in public.items()},
-    }
+    documents.update(privacy_documents(public, shared, pins["approved_privacy"]))
     documents["hosted_measurement_checks"] = {
         **observed("INDEPENDENT_HOSTED_BROWSER_MEASUREMENT_READBACK", 45, "f"),
         **shared, "schema": review.MEASUREMENT_SCHEMA, "account_id": ads["account_id"],
@@ -263,8 +292,8 @@ class HostedReviewTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Ads route country or locale differs"):
             hosted(documents, pins, ads)
         ads["routes"][UAE]["locale"] = "en-AE"
-        documents["published_privacy"]["routes"][UAE]["locale"] = "en-AE"
-        with self.assertRaisesRegex(ValueError, "Actual published, approved privacy"):
+        documents["approved_privacy"]["routes"][UAE]["locale"] = "en-AE"
+        with self.assertRaisesRegex(ValueError, "Approved privacy wording"):
             hosted(documents, pins, ads)
 
     def test_install_and_direct_recovery_must_match_exact_archives_and_scope(self):
@@ -299,15 +328,64 @@ class HostedReviewTests(unittest.TestCase):
             hosted(documents, pins, ads)
 
     def test_exact_published_notice_checks_real_link_wording_and_optional_choices(self):
-        for field, value in [("published_disclosure_sha256", "0" * 64), ("http_status", 404),
-                             ("choice_retention_disclosed", False), ("first_layer_google_link_verified", False),
-                             ("privacy_url", review.CANONICAL_PRIVACY_URL + "?ignored=1"),
-                             ("google_data_use_url", "https://example.test/"), ("preference_validity_days", 120)]:
-            with self.subTest(field=field):
+        for field, value in [("fragment_sha256", "0" * 64), ("privacy_url", review.CANONICAL_PRIVACY_URL + "?ignored=1"),
+                             ("preference_validity_days", 120), ("separate_optional_choices_disclosed", False),
+                             ("personalization_denial_disclosed", False), ("choice_retention_disclosed", False),
+                             ("closed_enquiry_retention_disclosed", False)]:
+            with self.subTest(approval_field=field):
                 documents, pins, ads = fixture(UAE)
-                documents["published_privacy"]["routes"][UAE][field] = value
-                with self.assertRaisesRegex(ValueError, "Actual published, approved privacy"):
+                documents["approved_privacy"]["routes"][UAE][field] = value
+                with self.assertRaisesRegex(ValueError, "approved fragment|Approved privacy wording"):
                     hosted(documents, pins, ads)
+        for before, after in [(GOOGLE_LINK, "https://example.test/"), ("180 days", "120 days"),
+                              ("<article ", "<article hidden "), ("<section ", "<details><section "),
+                              ("<article ", "<article style='display: none' ")]:
+            with self.subTest(changed_markup=before, value=after):
+                documents, pins, ads = fixture(UAE)
+                notice = documents["published_privacy"]["notice_responses"][review.CANONICAL_PRIVACY_URL]
+                notice["body_html"] = notice["body_html"].replace(before, after)
+                with self.assertRaisesRegex(ValueError, "first-layer disclosure"):
+                    hosted(documents, pins, ads)
+        docs, pins, ads = fixture(UAE)
+        docs["published_privacy"]["notice_responses"][review.CANONICAL_PRIVACY_URL]["http_status"] = 404
+        with self.assertRaisesRegex(ValueError, "direct public HTML response"):
+            hosted(docs, pins, ads)
+
+    def test_current_privacy_rejects_replaced_digests_or_unbound_v1_observation(self):
+        documents, pins, ads = fixture(UAE, IN)
+        observed_privacy = documents["published_privacy"]
+        observed_privacy["approved_privacy_sha256"] = "8" * 64
+        notice_url = documents["approved_privacy"]["routes"][IN]["privacy_url"]
+        notice = observed_privacy["notice_responses"][notice_url]
+        notice["body_html"] = notice["body_html"].replace("180 days", "120 days")
+        with self.assertRaisesRegex(ValueError, "separately reviewed approval"):
+            hosted(documents, pins, ads)
+        observed_privacy["approved_privacy_sha256"] = pins["approved_privacy"]
+        with self.assertRaisesRegex(ValueError, "approved fragment"):
+            hosted(documents, pins, ads)
+        observed_privacy["schema"] = "bsre.offplan.published-privacy-evidence.v1"
+        with self.assertRaisesRegex(ValueError, "separately reviewed approval"):
+            hosted(documents, pins, ads)
+
+    def test_india_privacy_url_must_be_the_actual_active_form_link(self):
+        for after in ('href="https://blackswanrealestate.ae/about/"',
+                      'href="https://blackswanrealestate.ae/india-privacy/" hidden',
+                      'href="https://blackswanrealestate.ae/india-privacy/" href="/about/"'):
+            with self.subTest(after=after):
+                documents, pins, ads = fixture(UAE, IN)
+                form = documents["published_privacy"]["form_responses"][IN]
+                form["body_html"] = form["body_html"].replace('href="https://blackswanrealestate.ae/india-privacy/"', after)
+                with self.assertRaisesRegex(ValueError, "form must link directly"):
+                    hosted(documents, pins, ads)
+
+    def test_exact_google_link_is_checked_even_if_replacement_fragment_is_pinned(self):
+        documents, pins, ads = fixture(UAE)
+        updated = NOTICE_FRAGMENT.replace(GOOGLE_LINK.encode("utf-8"), b"https://example.test/")
+        documents["approved_privacy"]["routes"][UAE]["fragment_sha256"] = sha256(updated).hexdigest()
+        notice = documents["published_privacy"]["notice_responses"][review.CANONICAL_PRIVACY_URL]
+        notice["body_html"] = notice["body_html"].replace(NOTICE_FRAGMENT.decode("utf-8"), updated.decode("utf-8"))
+        with self.assertRaisesRegex(ValueError, "Google link differs"):
+            hosted(documents, pins, ads)
 
     def test_observation_time_links_native_cutover_privacy_delivery_and_provider(self):
         for name, inner, bad_time in [

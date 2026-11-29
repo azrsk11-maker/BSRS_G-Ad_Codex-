@@ -1,3 +1,7 @@
+## Published privacy evidence binding · 30 November 2026
+
+The hosted release review now matches each public enquiry form's actual notice link and the published first-layer section against separately pinned approved wording. It verifies the direct page and notice captures, the Google data-use link and the retained reviewed consent and retention attestations. The historical v1 hash-only projection remains a dated receipt. Scoped tests passed 201 off-plan checks, 86 measurement checks and eight notice-placement checks. Independent notice approval, hosted public captures and browser verification remain open. [Hosted review evidence contract](../tools/offplan-lead-first/README.md#current-off-plan-release-review)
+
 ## Native off-plan navigation · 30 November 2026
 
 Discovery 0.1.1 excludes exact bound paid pages from the automatic classic fallback, core Page List, assigned classic menus and native Navigation blocks. The stock WordPress fixture confirmed that ordinary and legacy links, a promoted submenu child, unrelated destinations and editor retrieval remained available. The direct 200 response and enquiry form matched after nonce normalization. The new review kit pins Discovery 0.1.1 and retains the exact forward, recovery, preimage and notice bytes. Scoped verification passed 198 off-plan tests, 86 measurement tests and 34 enabled PHP assertions. Hosted theme, explicit includes, cache, independent review and live release acceptance remain open. [Discovery companion](../tools/native-wordpress/README.md#off-plan-discovery-exclusion)

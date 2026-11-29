@@ -79,6 +79,14 @@ class CurrentOffplanReleaseTests(TestCase):
     def report(self, pin):
         return checker.check_release(self.review, pin, now=self.now)
 
+    def bind_hosted(self, hosted, scope_pin):
+        hosted_pin = self.write("hosted_route_receipt", hosted["hosted_route_receipt"])
+        for name in ("hosted_cutover", "published_privacy", "hosted_measurement_checks"):
+            hosted[name].update(scope_sha256=scope_pin, hosted_route_receipt_sha256=hosted_pin)
+        hosted["approved_privacy"]["scope_sha256"] = scope_pin
+        hosted["published_privacy"]["approved_privacy_sha256"] = self.write("approved_privacy", hosted["approved_privacy"])
+        return hosted_pin
+
     def add_keyword_urls(self, documents, pins):
         capture_key, review_key = checker.KEYWORD_URL_DOCUMENTS
         scope = documents["ads_scope"]
@@ -184,9 +192,7 @@ class CurrentOffplanReleaseTests(TestCase):
         ads = verify_ads_evidence(inputs, pins, not_before=checker.instant(utc("19:00:00")), now=self.now)
         hosted, _, _ = hosted_fixture(checker.UAE)
         hosted = json.loads(json.dumps(hosted).replace("2026-11-29", "2026-11-27"))
-        hosted_pin = self.write("hosted_route_receipt", hosted["hosted_route_receipt"])
-        for name in ("hosted_cutover", "published_privacy", "hosted_measurement_checks"):
-            hosted[name].update(scope_sha256=ads["scope_sha256"], hosted_route_receipt_sha256=hosted_pin)
+        hosted_pin = self.bind_hosted(hosted, ads["scope_sha256"])
         config_pin = self.write("provider_configuration", hosted["provider_configuration"])
         hosted["provider_configuration_receipt"]["configuration_sha256"] = config_pin
         hosted["hosted_measurement_checks"].update(
@@ -335,9 +341,7 @@ class CurrentOffplanReleaseTests(TestCase):
                 self.add_keyword_urls(docs, pins)
                 hosted, _, _ = hosted_fixture(*routes)
                 hosted = json.loads(json.dumps(hosted).replace("2026-11-29", "2026-11-27"))
-                hosted_pin = self.write("hosted_route_receipt", hosted["hosted_route_receipt"])
-                for name in ("hosted_cutover", "published_privacy", "hosted_measurement_checks"):
-                    hosted[name].update(scope_sha256=pins["ads_scope"], hosted_route_receipt_sha256=hosted_pin)
+                hosted_pin = self.bind_hosted(hosted, pins["ads_scope"])
                 for name, receipt in (checker.MEASUREMENT_DOCUMENTS[1:], checker.INDIA_MEASUREMENT_DOCUMENTS):
                     if name in hosted:
                         pins[name] = self.write(name, hosted[name])

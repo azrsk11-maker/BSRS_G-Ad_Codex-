@@ -9,24 +9,25 @@ import re
 from urllib.parse import urlsplit
 
 from check_ads_settings_readback import read_plan, require
-from check_hosted_native_routes import LOCALES, OTHER_GATES, SITE, UAE, INDIA, digest
+from check_hosted_native_routes import LOCALES, OTHER_GATES, SITE, UAE, INDIA, VIEW, digest
 from check_uae_activation_scope import timestamp as hosted_timestamp
+from privacy_evidence_markup import verify_form_link, verify_notice
 from release_review_common import FORWARD_SHA256, FORWARD_VERSION, RECOVERY_SHA256, RECOVERY_VERSION
 
 
-HOSTED_DOCUMENTS = ("hosted_route_receipt", "hosted_cutover", "published_privacy")
+HOSTED_DOCUMENTS = ("hosted_route_receipt", "hosted_cutover", "approved_privacy", "published_privacy")
 MEASUREMENT_DOCUMENTS = ("hosted_measurement_checks", "provider_configuration", "provider_configuration_receipt")
 INDIA_MEASUREMENT_DOCUMENTS = ("india_provider_configuration", "india_provider_configuration_receipt")
 
 CUTOVER_SCHEMA = "bsre.offplan.hosted-cutover-evidence.v1"
-PRIVACY_SCHEMA = "bsre.offplan.published-privacy-evidence.v1"
+APPROVED_PRIVACY_SCHEMA = "bsre.offplan.approved-privacy-review.v1"
+PRIVACY_SCHEMA = "bsre.offplan.published-privacy-evidence.v2"
 MEASUREMENT_SCHEMA = "bsre.offplan.hosted-measurement-checks.v1"
 CONFIG_SCHEMA = "bsre.offplan.provider-configuration.v1"
 CANONICAL_PAGE_ID = 26751
 INDIA_PAGE_ID = 26865
 PROTECTED_PAGE_IDS = {26750, CANONICAL_PAGE_ID, INDIA_PAGE_ID}
 ADS_CANONICAL_LOCALE = "en-AE"
-GOOGLE_DATA_USE_URL = "https://business.safety.google/privacy/"
 CANONICAL_PRIVACY_URL = SITE + "/property-enquiry-privacy-notice/"
 DESTINATION_SHA256 = "41a6bcda74817721ca274095fec574e7a588d0a9e4ba983d2c03f00ecf6a04c0"
 EXCLUDED_TEST_SHA256 = "20666277a989f2632a4f3278319b857becb29b460a40ed86d781c1b056ac9aa5"
@@ -41,12 +42,10 @@ INDIA_RECEIPT_ADS_BINDINGS = {
     "ads_destination_review_sha256": ("destination_review_sha256", "ads_destination_review"),
     "ads_destinations_sha256": ("destination_receipt_sha256", "ads_destinations"),
 }
-ROUTE_PRIVACY_FIELDS = {
-    "page_id", "locale", "privacy_url", "http_status", "published_disclosure_sha256",
-    "approved_disclosure_sha256", "google_data_use_url", "first_layer_google_link_verified",
-    "separate_optional_choices_disclosed", "personalization_denial_disclosed",
-    "preference_validity_days", "choice_retention_disclosed", "closed_enquiry_retention_disclosed",
-}
+APPROVED_PRIVACY_DISCLOSURES = {"separate_optional_choices_disclosed", "personalization_denial_disclosed",
+                                "choice_retention_disclosed", "closed_enquiry_retention_disclosed"}
+ROUTE_PRIVACY_FIELDS = ({"page_id", "locale", "privacy_url", "fragment_locale", "fragment_sha256",
+                         "preference_validity_days"} | APPROVED_PRIVACY_DISCLOSURES)
 NO_EVENT_COUNTERS = {
     "default_optional_requests", "withdrawn_optional_requests", "default_conversion_commands",
     "withdrawn_conversion_commands", "forms_submitted", "synthetic_conversions_sent",
@@ -178,29 +177,39 @@ def _privacy_url(value):
         return False
 
 
-def _published_privacy(data, public, scope, receipt_sha256, earliest, latest):
-    checked_at = _observation(data, {"schema", "site_origin", "scope_sha256", "hosted_route_receipt_sha256",
-                                    "forward_archive_sha256", "routes"},
+def _published_privacy(documents, pins, public, scope, earliest, latest):
+    approval = _document(documents, pins, "approved_privacy")
+    data = _document(documents, pins, "published_privacy")
+    common_fields = {"schema", "site_origin", "scope_sha256", "forward_archive_sha256"}
+    _fields(approval, common_fields | {"routes"}, "approved privacy review")
+    checked_at = _observation(data, common_fields | {"hosted_route_receipt_sha256", "approved_privacy_sha256",
+                                                    "view", "form_responses", "notice_responses"},
                               "AUTHENTICATED_WORDPRESS_AND_PUBLIC_DISCLOSURE_READBACK", earliest, latest)
-    require(data["schema"] == PRIVACY_SCHEMA and data["site_origin"] == SITE and data["scope_sha256"] == scope
-            and data["hosted_route_receipt_sha256"] == receipt_sha256
-            and data["forward_archive_sha256"] == FORWARD_SHA256,
-            "Published disclosure evidence differs from the reviewed hosted scope")
-    _fields(data["routes"], public.keys(), "disclosure route scope")
-    for path, disclosure in data["routes"].items():
-        _fields(disclosure, ROUTE_PRIVACY_FIELDS, "published disclosure")
-        require(type(disclosure["page_id"]) is int and disclosure["page_id"] == public[path]
-                and disclosure["locale"] == LOCALES[path] and _privacy_url(disclosure["privacy_url"])
-                and (path != UAE or disclosure["privacy_url"] == CANONICAL_PRIVACY_URL)
-                and type(disclosure["http_status"]) is int and disclosure["http_status"] == 200
-                and digest(disclosure["published_disclosure_sha256"])
-                and disclosure["published_disclosure_sha256"] == disclosure["approved_disclosure_sha256"]
-                and disclosure["google_data_use_url"] == GOOGLE_DATA_USE_URL
-                and type(disclosure["preference_validity_days"]) is int and disclosure["preference_validity_days"] == 180
-                and all(disclosure[key] is True for key in ("first_layer_google_link_verified",
-                        "separate_optional_choices_disclosed", "personalization_denial_disclosed",
-                        "choice_retention_disclosed", "closed_enquiry_retention_disclosed")),
-                "Actual published, approved privacy wording and disclosure placement are required for each hosted route")
+    require(approval["schema"] == APPROVED_PRIVACY_SCHEMA and data["schema"] == PRIVACY_SCHEMA
+            and data["approved_privacy_sha256"] == pins["approved_privacy"]
+            and data["hosted_route_receipt_sha256"] == pins["hosted_route_receipt"]
+            and all(row["site_origin"] == SITE and row["scope_sha256"] == scope
+                    and row["forward_archive_sha256"] == FORWARD_SHA256 for row in (approval, data)),
+            "Published privacy evidence must match its separately reviewed approval and hosted scope")
+    require(data["view"] == VIEW and all(type(data["view"][key]) is type(value) for key, value in VIEW.items()),
+            "Direct anonymous GET observations without form submissions or vendor requests are required")
+    approved_routes = _fields(approval["routes"], public.keys(), "approved privacy route scope")
+    forms = _fields(data["form_responses"], public.keys(), "public form response scope")
+    notices = set()
+    for path, route in approved_routes.items():
+        _fields(route, ROUTE_PRIVACY_FIELDS, "approved privacy route")
+        require(type(route["page_id"]) is int and route["page_id"] == public[path]
+                and route["locale"] == LOCALES[path] and _privacy_url(route["privacy_url"])
+                and (path != UAE or route["privacy_url"] == CANONICAL_PRIVACY_URL)
+                and isinstance(route["fragment_locale"], str) and digest(route["fragment_sha256"])
+                and type(route["preference_validity_days"]) is int and route["preference_validity_days"] == 180
+                and all(route[key] is True for key in APPROVED_PRIVACY_DISCLOSURES),
+                "Approved privacy wording and notice identity are required for each exact hosted route")
+        notices.add((route["privacy_url"], route["fragment_locale"], route["fragment_sha256"]))
+        verify_form_link(forms[path], SITE + path, route["locale"], route["privacy_url"])
+    responses = _fields(data["notice_responses"], {url for url, _, _ in notices}, "public notice response scope")
+    for url, locale, fragment_sha256 in sorted(notices):
+        verify_notice(responses[url], url, locale, fragment_sha256)
     return checked_at
 
 
@@ -210,7 +219,6 @@ def verify_hosted_evidence(documents, pins, ads, *, not_before, now):
     selected = _selected_routes(ads)
     receipt = _document(documents, pins, "hosted_route_receipt")
     cutover = _document(documents, pins, "hosted_cutover")
-    privacy = _document(documents, pins, "published_privacy")
     receipt_sha256 = pins["hosted_route_receipt"]
     public, native_observed, web_observed = _check_existing_route_receipt(receipt, selected, earliest, latest)
     cutover_observed = _observation(cutover, {
@@ -227,7 +235,7 @@ def verify_hosted_evidence(documents, pins, ads, *, not_before, now):
     require(rollback["version"] == RECOVERY_VERSION and rollback["archive_sha256"] == RECOVERY_SHA256
             and _same_ids(rollback["public_routes"], public), "Direct recovery archive or native rollback scope differs")
     delivery_observed = _delivery(cutover["delivery"], public, cutover_observed, latest)
-    privacy_observed = _published_privacy(privacy, public, ads["scope_sha256"], receipt_sha256, web_observed, latest)
+    privacy_observed = _published_privacy(documents, pins, public, ads["scope_sha256"], web_observed, latest)
     return {
         "status": "HOSTED_EVIDENCE_MATCHED",
         "public_routes": dict(public),
