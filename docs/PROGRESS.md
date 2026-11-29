@@ -1,3 +1,7 @@
+## Regional WhatsApp greeting review · 29 November 2026
+
+The exact R6 forward and recovery templates now have a prepared localized WhatsApp greeting for five non-English variants. The reviewed transformation changes ten fixed prefill URLs and two version declarations per archive. It preserves the destination, the public reference, English fallback and the website form and tracking behavior. The two candidate profiles remain in review. [Package reproduction](../tools/offplan-lead-first/measurement-release/README.md#localized-off-plan-whatsapp-greetings)
+
 ## Off-plan search and sitemap exclusion · 29 November 2026
 
 The current UAE off-plan route is self-canonical and noindex. The 29 November public search, native page XML sitemap and declared RSS sitemap all exposed the URL. The opt-in discovery companion targets exact published off-plan page IDs and keeps direct access and unrelated WordPress queries available. Scoped PHP checks passed, including an unchanged legacy search harness. Hosted activation, cached response checks and complete navigation acceptance remain open. [Discovery correction](../tools/native-wordpress/README.md#off-plan-discovery-exclusion)

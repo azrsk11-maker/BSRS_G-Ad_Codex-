@@ -283,6 +283,12 @@ The `0.2.22` r3 review reproduces SHA-256 `a873a5c67af5d2155328391ff9f3d01147ced
 
 The coordination scope is a common database server with active sessions. Receiver idempotency still covers uncertainty when a connection drops after HTTP dispatch begins. Verify the hosted lock domain and recovery cutover before deployment. [MariaDB named locks](https://mariadb.com/docs/server/reference/sql-functions/secondary-functions/miscellaneous-functions/get_lock)
 
+## Localized off-plan WhatsApp greetings
+
+The `localized-whatsapp-0229` forward and `localized-whatsapp-recovery-0230` recovery profiles apply the same five draft greetings for UAE Arabic, German, French, India Hindi and Taiwan Traditional Chinese to the exact R6 package pair. Each changes two WhatsApp links per native template and the two plugin version declarations. Both preserve the approved destination, the public `/enquire/off-plan/` reference, English fallback, form fields, layout and existing consent and measurement code. Each URL has just one fixed `text` parameter. The new package versions make the changed release identity visible to existing cache and readback controls.
+
+Use `compose_country_review.py BASE_ZIP OUTPUT_ZIP --profile localized-whatsapp-0229` with the exact `0.2.26` archive. Its result SHA-256 is `6588819c1b559a9ce2686f01dc38da3f85aaebb6ae8a9f644110174cba6283c7`. The recovery profile starts from exact `0.2.27` and produces `9dd71b76a657c6700430bdb357d5841519d6cd668368331120d1ca4510eacdee`. The separate `0.2.28` replay candidate retains its own review. The forward and recovery copies need market language review, deployed direct readback and the remaining activation gates before use.
+
 ## Paid-click attribution boundary
 
 Use forward `0.2.20` for the country Ads review and recovery `0.2.22` r3 for the intake-only return path. In forward `0.2.20`, the Germany local-language route and three English country aliases require an exact click-free Ads iframe query. The canonical and India paths may pass a consented click ID to the canonical frame. The frame runs with `sandbox allow-scripts` and an opaque origin. Google documents first-party cookie and local storage for Conversion Linker and advises against iframe conversion tags for accurate measurement. Adding a click ID to the same iframe URL would leave that provider behavior unverified. [Conversion Linker](https://support.google.com/tagmanager/answer/7549390) · [Google Ads iframe guidance](https://support.google.com/google-ads/answer/9148089?hl=en)
