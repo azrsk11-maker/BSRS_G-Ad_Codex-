@@ -1,3 +1,9 @@
+## Weekly commercial counts and media planning · 30 November 2026
+
+The weekly commercial composer now reports signed mandates and submitted offers using separate reviewed ledger occurrences. It preserves existing finance figures and keeps synthetic counts separate. All 47 focused commercial tests passed with zero skips. The first actual weekly review still requires its reviewed source records. [Report contract](../tools/website-tracking/commercial-system/README.md#weekly-signed-mandates-and-submitted-offers)
+
+The five paused off-plan allocations match AED2,500 average per day. The corresponding ordinary billing scenario is AED5,000 on a day and AED76,000 for an unchanged full calendar month, before VAT. Actual exposure for the intended month requires billing and budget-history readback. [Planning basis](../tools/offplan-lead-first/README.md#media-spend-planning)
+
 ## Localized provider evidence binding · 29 November 2026
 
 The canonical UAE provider checker can verify the exact localized `0.2.29` forward archive in both the installed configuration and an eligible genuine receipt projection. Configuration-only, crossed-version, aggregate-only and the approved delivery TEST evidence all remain held. All 78 local measurement-release tests passed with synthetic evidence. Authenticated hosted and provider evidence remain open. [Provider verification](../tools/offplan-lead-first/measurement-release/README.md#canonical-uae-provider-evidence-review)
