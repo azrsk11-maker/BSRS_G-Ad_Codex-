@@ -1,3 +1,7 @@
+## Hosted off-plan route verification · 29 November 2026
+
+The read-only hosted route verifier joins the prior native draft batch, a later complete authenticated WordPress inventory, the exact forward plugin archive and a direct anonymous response capture. It checks selected page IDs, held route status, canonical and locale, enabled shared form, expected intake endpoints and served asset hashes. The release still requires actual hosted evidence, independent review, country and staffing approval, deployed measurement checks and a fresh Ads roster. The reconciled TEST remains excluded. [Verification instructions](../tools/offplan-lead-first/README.md#hosted-native-route-readback)
+
 ## International paused-child upload preflight · 29 November 2026
 
 The [local preflight](../tools/offplan-lead-first/native-paused/README.md#international-paused-child-csv-preflight) uses projected fields from three verified Google Ads web templates. It checks exact parent or saved-group scope, explicit paused status, RSA route and exact or phrase keyword format. The historical campaign batch cannot pass this check. Actual international child rows, provider Preview and apply remain held.

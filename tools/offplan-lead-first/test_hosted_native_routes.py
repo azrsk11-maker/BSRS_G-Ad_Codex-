@@ -1,0 +1,141 @@
+from copy import deepcopy
+from hashlib import sha256
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest import TestCase
+from zipfile import ZipFile
+
+import check_hosted_native_routes as check
+import check_native_draft_batch as batch
+from test_native_draft_batch import capture
+from test_native_draft_readback import NOW, page
+
+
+DE = "/off-plan-dubai-en-de/"
+AR = "/off-plan-dubai-ar-ae/"
+VERSION = "0.2.26"
+ARCHIVE = "a" * 64
+ASSET_HASHES = {"lead.js": "b" * 64, "assets.css": "c" * 64}
+ASSET_URLS = {check.SITE + check.ASSETS + path + "?ver=" + VERSION: value
+              for path, value in ASSET_HASHES.items()}
+
+
+def observation(path, selected):
+    base = "/wp-json/bsre/v1"
+    if path not in (check.UAE, check.INDIA):
+        base += "/offplan-country/" + path.strip("/")
+    url = check.SITE + path
+    return {"http_status": 200 if selected else 404, "final_url": url, "redirect_count": 0,
+            "body_sha256": "d" * 64, "canonical_urls": [url] if selected else [],
+            "language": check.LOCALES[path] if selected else "en",
+            "form_count": int(selected), "enabled_form_count": int(selected),
+            "context_path": base + "/context" if selected else None,
+            "lead_path": base + "/lead" if selected else None,
+            "asset_urls": sorted(ASSET_URLS) if selected else [],
+            "asset_sha256_by_url": ASSET_URLS.copy() if selected else {}}
+
+
+class HostedRouteTests(TestCase):
+    def setUp(self):
+        self.existing = [
+            page(26750, "enquire", "publish", bsre_parent_meta=["1"]),
+            page(26751, "off-plan", "publish", post_parent=26750, page_uri="enquire/off-plan",
+                 public_permalink=check.SITE + check.UAE, bsre_service_meta=["off-plan"]),
+            page(26865, check.INDIA.strip("/"), "draft"),
+        ]
+        self.drafts = [page(i, slug, "draft") for i, slug in enumerate(check.native.NEW_SLUGS, 32000)]
+        self.staged = batch.review(capture("2026-11-28 20:03:00 UTC", self.existing), "1" * 64,
+                                   capture("2026-11-28 20:05:00 UTC", self.existing + self.drafts), "2" * 64,
+                                   now=NOW)
+        self.selected = {check.UAE, check.INDIA, DE, AR}
+        self.inventory = capture("2026-11-28 20:10:00 UTC", deepcopy(self.existing + self.drafts))
+        for row in self.inventory["pages"]:
+            path = f"/{row['post_name']}/"
+            if path in self.selected - {check.UAE}:
+                row.update(post_status="publish", public_permalink=check.SITE + path)
+                for option, paths in check.OPTION_ROUTES.items():
+                    if path in paths:
+                        self.inventory["options"][option][path] = row["id"]
+        self.capture = {"schema": check.CAPTURE_SCHEMA, "site_origin": check.SITE,
+                        "captured_at_utc": "2026-11-28 20:11:00 UTC", "view": dict(check.VIEW),
+                        "routes": {path: observation(path, path in self.selected) for path in check.LOCALES}}
+        self.review = {"schema": check.REVIEW_SCHEMA, "site_origin": check.SITE, "forward_archive_sha256": ARCHIVE,
+                       "public_routes": {path: sorted(ASSET_URLS) for path in self.selected}}
+
+    def verify(self):
+        return check.verify(self.inventory, self.staged, self.capture, self.review, VERSION, ASSET_HASHES,
+                            ARCHIVE, now=NOW)
+
+    def test_reconciles_only_exact_public_ids_and_leaves_other_gates_false(self):
+        receipt = self.verify()
+        self.assertEqual(receipt["status"], "HOSTED_ROUTE_IDENTITY_RECONCILED")
+        self.assertEqual(receipt["public_routes"], {check.UAE: 26751, check.INDIA: 26865, DE: 32000, AR: 32006})
+        self.assertEqual(set(receipt["held_routes"]), check.LOCALES.keys() - self.selected)
+        for flag in check.OTHER_GATES:
+            self.assertIs(receipt[flag], False)
+
+    def test_uae_only_can_reconcile_before_any_alias_draft_creation(self):
+        self.staged = None
+        self.inventory = capture(self.inventory["captured_at_utc"], self.existing)
+        self.review["public_routes"] = {check.UAE: sorted(ASSET_URLS)}
+        self.capture["routes"] = {path: observation(path, path == check.UAE) for path in check.LOCALES}
+        self.assertEqual(self.verify()["public_routes"], {check.UAE: 26751})
+
+    def test_rejects_swapped_cms_id_and_wrong_alias_option(self):
+        key = "bsre_offplan_country_page_ids_v1"
+        self.inventory["options"][key][DE] = 32001
+        with self.assertRaisesRegex(ValueError, "alias options"):
+            self.verify()
+        self.inventory["options"][key][DE] = 32000
+        self.inventory["pages"][3]["id"], self.inventory["pages"][4]["id"] = 32001, 32000
+        with self.assertRaisesRegex(ValueError, "occupancy"):
+            self.verify()
+
+    def test_rejects_retired_capture_and_incomplete_scope(self):
+        self.capture["captured_at_utc"] = "2026-11-28 20:09:00 UTC"
+        with self.assertRaisesRegex(ValueError, "follow the native inventory"):
+            self.verify()
+        self.capture["captured_at_utc"] = "2026-11-28 20:11:00 UTC"
+        del self.capture["routes"][AR]
+        with self.assertRaisesRegex(ValueError, "every known off-plan route"):
+            self.verify()
+
+    def test_rejects_generic_200_preview_redirect_fallback_and_wrong_binding(self):
+        for field, value, error in (
+            ("http_status", 404, "Published native form"),
+            ("form_count", 2, "Published native form"),
+            ("enabled_form_count", 0, "Published native form"),
+            ("redirect_count", 1, "Exact direct response"),
+            ("canonical_urls", [check.SITE + check.UAE], "Published native form"),
+            ("language", "en", "Published native form"),
+            ("lead_path", "/wp-json/bsre/v1/lead", "Published native form"),
+        ):
+            self.capture["routes"][DE] = observation(DE, True) | {field: value}
+            with self.subTest(field=field), self.assertRaisesRegex(ValueError, error):
+                self.verify()
+
+    def test_rejects_unintended_held_public_page_and_live_form(self):
+        held = "/off-plan-dubai-de-de/"
+        row = self.capture["routes"][held]
+        for changed in ({"http_status": 200}, {"form_count": 1, "enabled_form_count": 1},
+                        {"context_path": "/wp-json/bsre/v1/context"}):
+            self.capture["routes"][held] = row | changed
+            with self.assertRaisesRegex(ValueError, "Held route exposes"):
+                self.verify()
+
+    def test_rejects_stale_served_bytes_even_with_expected_cache_key(self):
+        row = self.capture["routes"][AR]
+        row["asset_sha256_by_url"][row["asset_urls"][0]] = "0" * 64
+        with self.assertRaisesRegex(ValueError, "Served first-party asset bytes differ"):
+            self.verify()
+
+    def test_archive_member_hashes_and_wrong_archive_pin(self):
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "plugin.zip"
+            with ZipFile(path, "w") as archive:
+                archive.writestr("bsre-enquiries/bsre-enquiries.php", f"<?php\n/*\n * Version: {VERSION}\n */")
+                archive.writestr("bsre-enquiries/assets/lead.js", b"script bytes")
+            version, members = check.load_release_assets(path, sha256(path.read_bytes()).hexdigest())
+            self.assertEqual((version, members), (VERSION, {"lead.js": sha256(b"script bytes").hexdigest()}))
+            with self.assertRaisesRegex(ValueError, "Forward archive hash differs"):
+                check.load_release_assets(path, "f" * 64)
