@@ -16,6 +16,7 @@ from release_review_common import FORWARD_SHA256, FORWARD_VERSION, RECOVERY_SHA2
 
 HOSTED_DOCUMENTS = ("hosted_route_receipt", "hosted_cutover", "published_privacy")
 MEASUREMENT_DOCUMENTS = ("hosted_measurement_checks", "provider_configuration", "provider_configuration_receipt")
+INDIA_MEASUREMENT_DOCUMENTS = ("india_provider_configuration", "india_provider_configuration_receipt")
 
 CUTOVER_SCHEMA = "bsre.offplan.hosted-cutover-evidence.v1"
 PRIVACY_SCHEMA = "bsre.offplan.published-privacy-evidence.v1"
@@ -34,6 +35,12 @@ DELIVERY_MODES = {"EXISTING_GENUINE_RECEIPT", "SAFE_CHALLENGE_DIAGNOSTICS"}
 PROVIDER_RECEIPT_FIELDS = {
     "status", "configuration_evidence_matched", "paid_attribution_evidence_matched",
     "provider_independently_checked", "launch_ready", "activation_authorized", "configuration_sha256", "reason",
+}
+INDIA_RECEIPT_ADS_BINDINGS = {
+    "scope_sha256": ("scope_sha256", "ads_scope"),
+    "ads_staged_sha256": ("staged_sha256", "ads_staged"),
+    "ads_destination_review_sha256": ("destination_review_sha256", "ads_destination_review"),
+    "ads_destinations_sha256": ("destination_receipt_sha256", "ads_destinations"),
 }
 ROUTE_PRIVACY_FIELDS = {
     "page_id", "locale", "privacy_url", "http_status", "published_disclosure_sha256",
@@ -234,18 +241,33 @@ def verify_hosted_evidence(documents, pins, ads, *, not_before, now):
     }
 
 
-def _canonical_provider(documents, pins, ads, earliest, latest):
-    configuration = _document(documents, pins, "provider_configuration")
-    result = _document(documents, pins, "provider_configuration_receipt")
-    _fields(result, PROVIDER_RECEIPT_FIELDS, "canonical provider-configuration receipt")
+def _provider_configuration(documents, pins, ads, path, earliest, latest):
+    if path == INDIA:
+        names, page_id = INDIA_MEASUREMENT_DOCUMENTS, INDIA_PAGE_ID
+        subject, market = "India English", "India English"
+        extra = {"route_path": INDIA}
+        for field, (ads_field, name) in INDIA_RECEIPT_ADS_BINDINGS.items():
+            require(digest(pins.get(name)) and ads.get(ads_field) == pins[name],
+                    "Expected the pinned India English Ads scope and destination readback")
+            extra[field] = pins[name]
+    else:
+        names, page_id = MEASUREMENT_DOCUMENTS[1:], CANONICAL_PAGE_ID
+        subject, market = "Canonical", "UAE"
+        extra = {}
+    configuration_name, receipt_name = names
+    configuration = _document(documents, pins, configuration_name)
+    result = _document(documents, pins, receipt_name)
+    _fields(result, PROVIDER_RECEIPT_FIELDS | extra.keys(), f"{subject.lower()} provider-configuration receipt")
     require(result["status"] == "HOLD" and result["configuration_evidence_matched"] is True
-            and result["configuration_sha256"] == pins["provider_configuration"]
+            and result["configuration_sha256"] == pins[configuration_name]
             and result["reason"] == "Genuine paid receipt evidence is unavailable"
             and all(result[key] is False for key in ("paid_attribution_evidence_matched",
                     "provider_independently_checked", "launch_ready", "activation_authorized")),
             "Expected the existing matched configuration receipt without postlaunch paid evidence")
-    _fields(configuration, {"schema", "wordpress", "ads", "gtm"}, "canonical provider configuration")
-    require(configuration["schema"] == CONFIG_SCHEMA, "Canonical provider configuration schema differs")
+    require(all(result[key] == value for key, value in extra.items()),
+            "India provider configuration receipt differs from the exact Ads scope or destination readback")
+    _fields(configuration, {"schema", "wordpress", "ads", "gtm"}, f"{subject.lower()} provider configuration")
+    require(configuration["schema"] == CONFIG_SCHEMA, f"{subject} provider configuration schema differs")
     wp, ads_config, gtm = (configuration[key] for key in ("wordpress", "ads", "gtm"))
     wp_at = _observation(wp, {"url", "page_id", "archive_sha256", "advertising_enabled"},
                          "AUTHENTICATED_HOST_AND_WORDPRESS_READBACK", earliest, latest)
@@ -254,10 +276,10 @@ def _canonical_provider(documents, pins, ads, earliest, latest):
     ads_at = _observation(ads_config, ads_fields, "AUTHENTICATED_GOOGLE_ADS_CONFIGURATION", earliest, latest)
     gtm_at = _observation(gtm, set(), "AUTHENTICATED_GTM_VERSIONS_READBACK", earliest, latest)
     require(len({row["source_evidence_sha256"] for row in (wp, ads_config, gtm)}) == 3,
-            "Canonical provider sources must identify distinct evidence")
-    require(wp["url"] == SITE + UAE and type(wp["page_id"]) is int and wp["page_id"] == CANONICAL_PAGE_ID
+            f"{subject} provider sources must identify distinct evidence")
+    require(wp["url"] == SITE + path and type(wp["page_id"]) is int and wp["page_id"] == page_id
             and wp["archive_sha256"] == FORWARD_SHA256 and wp["advertising_enabled"] is True,
-            "Canonical provider configuration differs from the exact hosted UAE page or archive")
+            f"{subject} provider configuration differs from the exact hosted {market} page or archive")
     plan, _ = read_plan()
     policy = plan["accepted_conversion_policy"]
     require(ads_config["account"] == ads.get("account_id") == plan["account_id"]
@@ -267,8 +289,12 @@ def _canonical_provider(documents, pins, ads, earliest, latest):
             and ads_config["duplicate_ga4_import"] is False and ads_config["account_level_goal"] is False
             and ads_config["auto_tagging"] is True and ads_config["website_source"] is True
             and ads_config["destination_sha256"] == DESTINATION_SHA256,
-            "Canonical native Ads action, configuration or destination differs")
-    return max(wp_at, ads_at, gtm_at).strftime("%Y-%m-%dT%H:%M:%SZ")
+            f"{subject} native Ads action, configuration or destination differs")
+    return {
+        "configuration_sha256": pins[configuration_name],
+        "configuration_receipt_sha256": pins[receipt_name],
+        "observed_at_utc": max(wp_at, ads_at, gtm_at).strftime("%Y-%m-%dT%H:%M:%SZ"),
+    }
 
 
 def verify_measurement_evidence(documents, pins, ads, hosted, *, not_before, now):
@@ -285,16 +311,25 @@ def verify_measurement_evidence(documents, pins, ads, hosted, *, not_before, now
     checks = _document(documents, pins, "hosted_measurement_checks")
     if UAE in selected:
         _document(documents, pins, "provider_configuration")
-    observed = _observation(checks, {
+    fields = {
         "schema", "site_origin", "account_id", "scope_sha256", "forward_archive_sha256", "hosted_route_receipt_sha256",
         "published_privacy_sha256", "provider_configuration_sha256", "ads_paused", "routes",
-    }, "INDEPENDENT_HOSTED_BROWSER_MEASUREMENT_READBACK", max(earliest, _utc(hosted.get("privacy_observed_at_utc"))), latest)
+    }
+    if INDIA in selected:
+        _document(documents, pins, "india_provider_configuration")
+        fields.add("india_provider_configuration_sha256")
+        page_id = hosted["public_routes"][INDIA]
+        require(type(page_id) is int and page_id == INDIA_PAGE_ID,
+                "Expected the exact hosted India English page binding")
+    observed = _observation(checks, fields, "INDEPENDENT_HOSTED_BROWSER_MEASUREMENT_READBACK",
+                            max(earliest, _utc(hosted.get("privacy_observed_at_utc"))), latest)
     require(checks["schema"] == MEASUREMENT_SCHEMA and checks["site_origin"] == SITE
             and checks["account_id"] == ads.get("account_id") and checks["scope_sha256"] == ads["scope_sha256"]
             and checks["forward_archive_sha256"] == FORWARD_SHA256
             and checks["hosted_route_receipt_sha256"] == pins["hosted_route_receipt"]
             and checks["published_privacy_sha256"] == pins["published_privacy"] and checks["ads_paused"] is True
-            and checks["provider_configuration_sha256"] == (pins["provider_configuration"] if UAE in selected else None),
+            and checks["provider_configuration_sha256"] == (pins["provider_configuration"] if UAE in selected else None)
+            and (INDIA not in selected or checks["india_provider_configuration_sha256"] == pins["india_provider_configuration"]),
             "Hosted consent and privacy observations must match the selected paused scope")
     _fields(checks["routes"], selected.keys(), "measurement route scope")
     for path, row in checks["routes"].items():
@@ -304,14 +339,11 @@ def verify_measurement_evidence(documents, pins, ads, hosted, *, not_before, now
                 and all(row[key] is True for key in BROWSER_CHECKS),
                 "Hosted default denial, withdrawal and privacy require observed no-conversion evidence on every selected route")
     configured = {}
-    if UAE in selected:
-        provider_observed = _canonical_provider(documents, pins, ads,
-                                                max(earliest, _utc(hosted.get("cutover_observed_at_utc"))), latest)
-        configured[UAE] = {
-            "configuration_sha256": pins["provider_configuration"],
-            "configuration_receipt_sha256": pins["provider_configuration_receipt"],
-            "observed_at_utc": provider_observed,
-        }
+    for path in (UAE, INDIA):
+        if path in selected:
+            configured[path] = _provider_configuration(
+                documents, pins, ads, path, max(earliest, _utc(hosted.get("cutover_observed_at_utc"))), latest,
+            )
     holds = sorted(selected.keys() - configured.keys())
     return {
         "status": "HOSTED_MEASUREMENT_CONFIG_HOLD" if holds else "PRELAUNCH_CONFIGURATION_MATCHED",

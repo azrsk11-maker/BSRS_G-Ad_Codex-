@@ -6,6 +6,7 @@ from hashlib import sha256
 import json
 from pathlib import Path
 import re
+import sys
 
 from check_gtm_exports import VerificationError, read_json, require
 from check_gtm_publication import verify_publication
@@ -24,6 +25,10 @@ DESTINATION_SHA256 = "41a6bcda74817721ca274095fec574e7a588d0a9e4ba983d2c03f00ecf
 GTM_CAPTURE_SHA256 = "be44e31eaf01516ffb6277a1f3d721cf38e96115f163b051d68315807a232877"
 TEST_CAPTURE_SHA256 = "20666277a989f2632a4f3278319b857becb29b460a40ed86d781c1b056ac9aa5"
 PAGE_ID = 26751
+INDIA_PAGE_ID = 26865
+INDIA_PATH = "/off-plan-dubai-en-in/"
+INDIA_ROUTE = "india-en"
+CANONICAL_ROUTE = "uae"
 OBSERVATION = {"provenance", "observed_at_utc", "source_evidence_sha256"}
 
 
@@ -74,6 +79,55 @@ def reviewed_scope():
     }
 
 
+def reviewed_india_scope(release_review, approved_sha256, now, *, postlaunch):
+    """Verify only the independently reviewed India Ads packet and read its exact ad identities."""
+    require(release_review is not None and digest(approved_sha256),
+            "India English requires a separately reviewed private Ads manifest and SHA-256")
+    # This command also runs directly from the nested measurement directory.
+    sys.path.insert(0, str(LAUNCH.parent))
+    try:
+        import check_current_offplan_release as release
+        from release_review_ads import ADS_DOCUMENTS, verify_ads_evidence
+    finally:
+        sys.path.pop(0)
+
+    try:
+        manifest, not_before = release.read_manifest(release_review, approved_sha256, now)
+        pins = manifest["documents"]
+        require(manifest["scope"] == "business" and pins.keys() == set(ADS_DOCUMENTS),
+                "India English requires a business-scope Ads-only review manifest")
+        documents, failures = release.read_documents(release_review.parent, pins)
+        require(not failures, "India Ads review documents are missing or have changed")
+        verify_ads = release.verify_archived_stage if postlaunch else verify_ads_evidence
+        ads = verify_ads(documents, pins, not_before=not_before, now=now)
+    except VerificationError:
+        raise
+    except (OSError, *release.INVALID):
+        raise VerificationError("India staged Ads review did not match the pinned scope and destination evidence") from None
+
+    scope = reviewed_scope()
+    require(ads["account_id"] == scope["account"] and "IN" in ads["selected_markets"]
+            and ads["routes"].get(INDIA_PATH) == {"country": "IN", "locale": "en-IN"},
+            "The reviewed Ads packet must select India and include its exact English route")
+    url = release.SITE + INDIA_PATH
+    parent = documents["ads_scope"]["markets"]["IN"]["campaign_id"]
+    approved_ads = frozenset((row["campaign_id"], row["ad_group_id"], row["ad_id"])
+                             for row in documents["ads_destination_review"]["ads"]
+                             if row["country"] == "IN" and row["locale"] == "en-IN"
+                             and row["final_url"] == url and row["campaign_id"] == parent)
+    require(approved_ads, "No reviewed India English ad matches the applied parent and exact route")
+    binding = {
+        "route_path": INDIA_PATH, "scope_sha256": pins["ads_scope"], "ads_staged_sha256": pins["ads_staged"],
+        "ads_destination_review_sha256": pins["ads_destination_review"], "ads_destinations_sha256": pins["ads_destinations"],
+    }
+    for key in ("campaign_id", "ad_group_id", "ad_id"):
+        del scope[key]
+    return scope | {
+        "url": url, "page_id": INDIA_PAGE_ID, "approved_ads": approved_ads,
+        "configuration_not_before": not_before, "ads_observed_at": release.instant(ads["latest_readback_utc"]),
+    }, binding
+
+
 def verify_configuration(data, scope, now, gtm_export, gtm_observation, gtm_capture, *, forward_sha256):
     fields(data, {"schema", "wordpress", "ads", "gtm"}, "configuration")
     wordpress, ads, gtm = (data[key] for key in ("wordpress", "ads", "gtm"))
@@ -84,9 +138,12 @@ def verify_configuration(data, scope, now, gtm_export, gtm_observation, gtm_capt
                        "AUTHENTICATED_GOOGLE_ADS_CONFIGURATION", now)
     gtm_time = observe(gtm, set(), "AUTHENTICATED_GTM_VERSIONS_READBACK", now)
     distinct_sources(wordpress, ads, gtm)
-    require(wordpress["url"] == scope["url"] and wordpress["page_id"] == PAGE_ID
+    require(wordpress["url"] == scope["url"] and wordpress["page_id"] == scope.get("page_id", PAGE_ID)
             and wordpress["archive_sha256"] == forward_sha256 and wordpress["advertising_enabled"] is True,
             "Exact deployed canonical page, forward package or advertising setting was not established")
+    if "configuration_not_before" in scope:
+        require(type(wordpress["page_id"]) is int and scope["configuration_not_before"] <= min(wp_time, ads_time, gtm_time),
+                "India provider observations must cover the exact page within the reviewed window")
     require(all(ads[key] == scope[key] for key in ads_keys)
             and type(ads["fallback_aed"]) is int and ads["duplicate_ga4_import"] is False
             and ads["destination_sha256"] == DESTINATION_SHA256 and ads["website_source"] is True
@@ -108,10 +165,13 @@ def excluded_transaction(capture):
     return sha256(event_id.encode("utf-8")).hexdigest()
 
 
-def verify_paid(data, configuration_sha256, scope, configured_at, live_version, excluded, now, *, forward_sha256):
-    fields(data, {"schema", "configuration_sha256", "paid_click", "receipt", "provider"}, "paid evidence")
+def verify_paid(data, configuration_sha256, scope, configured_at, live_version, excluded, now, *, forward_sha256,
+                binding=None):
+    extras = {} if binding is None else binding
+    fields(data, {"schema", "configuration_sha256", "paid_click", "receipt", "provider"} | extras.keys(), "paid evidence")
     require(data["schema"] == PAID_SCHEMA and data["configuration_sha256"] == configuration_sha256,
             "Paid evidence does not bind the reviewed configuration")
+    require(all(data[key] == value for key, value in extras.items()), "India paid evidence differs from the reviewed Ads binding")
     click, receipt, provider = (data[key] for key in ("paid_click", "receipt", "provider"))
     require(not isinstance(provider, dict) or provider.get("provenance") != AGGREGATE_PROVENANCE, AGGREGATE_HOLD)
     click_keys = {"account", "campaign_id", "ad_group_id", "ad_id", "url"}
@@ -127,10 +187,17 @@ def verify_paid(data, configuration_sha256, scope, configured_at, live_version, 
                                 "AUTHENTICATED_GOOGLE_ADS_ATTRIBUTION_AND_DEDUPLICATION", now)
     distinct_sources(click, receipt)
     distinct_sources(provider, receipt)
-    require(all(click[key] == scope[key] for key in click_keys), "Paid click is outside the canonical UAE child scope")
+    if binding is None:
+        require(all(click[key] == scope[key] for key in click_keys), "Paid click is outside the canonical UAE child scope")
+    else:
+        identity = tuple(click[key] for key in ("campaign_id", "ad_group_id", "ad_id"))
+        require(click["account"] == scope["account"] and click["url"] == scope["url"]
+                and all(isinstance(value, str) for value in identity) and identity in scope["approved_ads"],
+                "Paid click is outside the independently reviewed India English ad scope")
     require(receipt["record_kind"] == "GENUINE_ENQUIRY" and receipt["measurement_eligible"] is True
-            and receipt["replayed"] is False and receipt["url"] == scope["url"] and receipt["page_id"] == PAGE_ID
-            and receipt["archive_sha256"] == forward_sha256,
+            and receipt["replayed"] is False and receipt["url"] == scope["url"]
+            and receipt["page_id"] == scope.get("page_id", PAGE_ID) and receipt["archive_sha256"] == forward_sha256
+            and (binding is None or type(receipt["page_id"]) is int),
             "Receipt is ineligible, a TEST or replay, or outside the reviewed route")
     require(provider["account"] == scope["account"] and provider["action_id"] == scope["action_id"]
             and provider["destination_sha256"] == DESTINATION_SHA256 and provider["live_gtm_version"] == live_version
@@ -153,24 +220,40 @@ def verify_paid(data, configuration_sha256, scope, configured_at, live_version, 
 
 
 def review(configuration, configuration_sha256, *, gtm_export=None, gtm_observation=None, gtm_capture=None,
-           paid_receipt=None, paid_sha256=None, excluded_test_capture=None, forward_version="0.2.26"):
+           paid_receipt=None, paid_sha256=None, excluded_test_capture=None, forward_version="0.2.26",
+           route=CANONICAL_ROUTE, release_review=None, release_review_sha256=None):
     result = {"status": "HOLD", "configuration_evidence_matched": False, "paid_attribution_evidence_matched": False,
               "provider_independently_checked": False, "launch_ready": False, "activation_authorized": False}
     try:
         require(forward_version in FORWARD_PACKAGES, "Select an exact reviewed forward package version")
+        require(route in (CANONICAL_ROUTE, INDIA_ROUTE), "Select a supported provider evidence route")
+        require(route != INDIA_ROUTE or forward_version == "0.2.29", "India English requires exact forward version 0.2.29")
+        require(route != CANONICAL_ROUTE or (release_review is None and release_review_sha256 is None),
+                "The private India Ads review is only used for the India English route")
+        require(route != INDIA_ROUTE or (paid_receipt is None) == (paid_sha256 is None),
+                "India paid receipt evidence and its SHA-256 must be supplied together")
         forward_sha256 = FORWARD_PACKAGES[forward_version]
         now = datetime.now(timezone.utc)
         config = pinned(configuration, configuration_sha256, "Configuration")
         require(config.get("schema") == CONFIG_SCHEMA, "No authenticated provider configuration bundle")
         require(all(path is not None for path in (gtm_export, gtm_observation, gtm_capture)),
                 "Current GTM export, live observation and original capture are required")
-        scope = reviewed_scope()
+        binding = None
+        if route == INDIA_ROUTE:
+            scope, binding = reviewed_india_scope(release_review, release_review_sha256, now,
+                                                  postlaunch=paid_receipt is not None)
+        else:
+            scope = reviewed_scope()
         configured_at, live_version = verify_configuration(config, scope, now, gtm_export, gtm_observation, gtm_capture,
                                                             forward_sha256=forward_sha256)
+        if binding is not None:
+            result.update(binding)
+            configured_at = max(configured_at, scope["ads_observed_at"])
         result.update(configuration_evidence_matched=True, configuration_sha256=configuration_sha256)
         require(paid_receipt is not None and paid_sha256 is not None, "Genuine paid receipt evidence is unavailable")
         paid = pinned(paid_receipt, paid_sha256, "Paid evidence")
         if paid.get("schema") == AGGREGATE_SCHEMA:
+            require(binding is None, AGGREGATE_HOLD)
             fields(paid, {"schema", "configuration_sha256", "aggregate"}, "aggregate action report")
             aggregate = paid["aggregate"]
             observe(aggregate, {"account", "action_id"}, AGGREGATE_PROVENANCE, now)
@@ -182,7 +265,7 @@ def review(configuration, configuration_sha256, *, gtm_export=None, gtm_observat
         require(excluded_test_capture is not None, "The pinned delivery TEST capture is required for exclusion")
         excluded = excluded_transaction(excluded_test_capture)
         verify_paid(paid, configuration_sha256, scope, configured_at, live_version, excluded, now,
-                    forward_sha256=forward_sha256)
+                    forward_sha256=forward_sha256, binding=binding)
     except (OSError, KeyError, TypeError, ValueError) as error:
         result["reason"] = str(error) if isinstance(error, VerificationError) else "Invalid evidence or timestamp"
         return result
@@ -202,6 +285,9 @@ def main():
     parser.add_argument("--paid-sha256")
     parser.add_argument("--excluded-test-capture", type=Path)
     parser.add_argument("--forward-version", choices=FORWARD_PACKAGES, default="0.2.26")
+    parser.add_argument("--route", choices=(CANONICAL_ROUTE, INDIA_ROUTE), default=CANONICAL_ROUTE)
+    parser.add_argument("--release-review", type=Path)
+    parser.add_argument("--release-review-sha256")
     result = review(**vars(parser.parse_args()))
     print(json.dumps(result))
     return 3 if result["status"] == "HOLD" else 0

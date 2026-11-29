@@ -375,6 +375,12 @@ python -B tools/offplan-lead-first/measurement-release/check_provider_receipt.py
 
 For separately authorized review of a genuine event, add `--paid-receipt PAID --paid-sha256 PAID_SHA256 --excluded-test-capture ORIGINAL_DELIVERY_TEST_RECEIPT`. The [projection fields](check_provider_receipt.py) bind the exact UAE off-plan ad, a signed intake receipt and one attributed conversion on the approved native action. Use exact UTC timestamps and SHA-256 digests of the original case-sensitive click identifier and Ads transaction ID across the reviewed observations. Keep the original evidence private. The checker reads the pinned TEST receipt locally to exclude its transaction even if the paid projection mislabels it. Missing evidence or provenance, replay and a scope mismatch return `HOLD`.
 
+## India English provider evidence review
+
+Add `--route india-en --forward-version 0.2.29 --release-review REVIEW --release-review-sha256 APPROVED_REVIEW_SHA256` to the configuration and GTM input command above. Supply a separately pinned business review manifest with the five paused Ads receipts. The reviewed scope must contain the India English route, either alone or alongside other reviewed markets. India evidence binds native CMS page 26865 at `/off-plan-dubai-en-in/` to the same approved Secondary action and owned live GTM version.
+
+The configuration receipt, raw paid evidence and verified paid receipt must carry the same route path and exact SHA-256 pins for the Ads scope, staged readback, destination review and destination receipt. Use the same paid and TEST capture arguments described above. Review the signed intake, the exact reviewed India English ad and one genuine provider conversion before accepting paid attribution. The checker runs offline and sends no conversion.
+
 The three observations support different parts of the evidence review.
 
 - Google Ads API v26 `click_view.gclid` supports the click observation. It supplies a click identifier in the click reporting resource. [Click view field reference](https://developers.google.com/google-ads/api/fields/v26/click_view)

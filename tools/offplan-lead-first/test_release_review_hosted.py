@@ -11,6 +11,7 @@ NOW = datetime(2026, 11, 29, 20, 0, tzinfo=timezone.utc)
 EARLIEST = datetime(2026, 11, 29, 19, 35, tzinfo=timezone.utc)
 IN = review.INDIA
 UAE = review.UAE
+FR = "/off-plan-dubai-en-fr/"
 
 
 def observed(provenance, minute, digest):
@@ -24,13 +25,21 @@ def fixture(*selected):
     plan, _ = read_plan()
     policy = plan["accepted_conversion_policy"]
     pins = {name: format(index, "x") * 64
-            for index, name in enumerate(review.HOSTED_DOCUMENTS + review.MEASUREMENT_DOCUMENTS, start=1)}
+            for index, name in enumerate(
+                review.HOSTED_DOCUMENTS + review.MEASUREMENT_DOCUMENTS + review.INDIA_MEASUREMENT_DOCUMENTS, start=1,
+            )}
     routes = {path: {"country": "AE" if path == UAE else review.LOCALES[path].rsplit("-", 1)[-1],
                      "locale": "en-AE" if path == UAE else review.LOCALES[path]} for path in selected}
     ads = {"account_id": plan["account_id"], "scope_sha256": "f" * 64, "routes": routes,
            "selected_markets": sorted({route["country"] for route in routes.values()}),
            "selected_average_daily_budget_aed": 1000}
-    public = {UAE: review.CANONICAL_PAGE_ID, **{path: review.INDIA_PAGE_ID for path in selected if path == IN}}
+    if IN in selected:
+        pins.update(ads_scope=ads["scope_sha256"], ads_staged="a" * 64, ads_destination_review="b" * 64,
+                    ads_destinations="c" * 64)
+        ads.update(staged_sha256=pins["ads_staged"], destination_review_sha256=pins["ads_destination_review"],
+                   destination_receipt_sha256=pins["ads_destinations"])
+    public = {UAE: review.CANONICAL_PAGE_ID, **{path: review.INDIA_PAGE_ID if path == IN else 30000 + index
+                                             for index, path in enumerate(selected) if path != UAE}}
     shared = {"site_origin": review.SITE, "scope_sha256": ads["scope_sha256"],
               "hosted_route_receipt_sha256": pins["hosted_route_receipt"]}
     documents = {}
@@ -77,12 +86,17 @@ def fixture(*selected):
         "ads_paused": True, "routes": {path: {"page_id": public[path], **dict.fromkeys(review.NO_EVENT_COUNTERS, 0),
                                             **dict.fromkeys(review.BROWSER_CHECKS, True)} for path in selected},
     }
-    if UAE in selected:
-        documents["provider_configuration"] = {
+    if IN in selected:
+        documents["hosted_measurement_checks"]["india_provider_configuration_sha256"] = pins["india_provider_configuration"]
+    for path in (UAE, IN):
+        if path not in selected:
+            continue
+        name, receipt_name = review.MEASUREMENT_DOCUMENTS[1:] if path == UAE else review.INDIA_MEASUREMENT_DOCUMENTS
+        documents[name] = {
             "schema": review.CONFIG_SCHEMA,
             "wordpress": {
                 **observed("AUTHENTICATED_HOST_AND_WORDPRESS_READBACK", 42, "7"),
-                "url": review.SITE + UAE, "page_id": 26751, "archive_sha256": review.FORWARD_SHA256,
+                "url": review.SITE + path, "page_id": public[path], "archive_sha256": review.FORWARD_SHA256,
                 "advertising_enabled": True,
             },
             "ads": {
@@ -94,11 +108,17 @@ def fixture(*selected):
             },
             "gtm": observed("AUTHENTICATED_GTM_VERSIONS_READBACK", 43, "9"),
         }
-        documents["provider_configuration_receipt"] = {
+        documents[receipt_name] = {
             "status": "HOLD", "configuration_evidence_matched": True, "paid_attribution_evidence_matched": False,
             "provider_independently_checked": False, "launch_ready": False, "activation_authorized": False,
-            "configuration_sha256": pins["provider_configuration"], "reason": "Genuine paid receipt evidence is unavailable",
+            "configuration_sha256": pins[name], "reason": "Genuine paid receipt evidence is unavailable",
         }
+        if path == IN:
+            documents[receipt_name].update(
+                route_path=IN, scope_sha256=pins["ads_scope"], ads_staged_sha256=pins["ads_staged"],
+                ads_destination_review_sha256=pins["ads_destination_review"],
+                ads_destinations_sha256=pins["ads_destinations"],
+            )
     return documents, pins, ads
 
 
@@ -126,15 +146,101 @@ class HostedReviewTests(unittest.TestCase):
         self.assertEqual(result["genuine_paid_attribution_status"], "SEPARATE_POSTLAUNCH")
 
     def test_canonical_prelaunch_match_does_not_promote_other_public_routes(self):
-        documents, pins, ads = fixture(UAE, IN)
+        documents, pins, ads = fixture(UAE, FR)
         result = measurement(documents, pins, ads)
         self.assertEqual(result["status"], "HOSTED_MEASUREMENT_CONFIG_HOLD")
         self.assertEqual(set(result["configured_routes"]), {UAE})
-        self.assertEqual(result["provider_binding_holds"], [IN])
-        documents, pins, ads = fixture(IN)
+        self.assertEqual(result["provider_binding_holds"], [FR])
+        documents, pins, ads = fixture(FR)
         result = measurement(documents, pins, ads)
         self.assertEqual(result["configured_routes"], {})
-        self.assertEqual(result["provider_binding_holds"], [IN])
+        self.assertEqual(result["provider_binding_holds"], [FR])
+
+    def test_india_only_uses_its_own_current_receipt_and_legacy_uae_pin_is_null(self):
+        documents, pins, ads = fixture(IN)
+        self.assertNotIn("provider_configuration", documents)
+        self.assertIsNone(documents["hosted_measurement_checks"]["provider_configuration_sha256"])
+        result = measurement(documents, pins, ads)
+        self.assertEqual(result["status"], "PRELAUNCH_CONFIGURATION_MATCHED")
+        self.assertEqual(result["configured_routes"], {IN: {
+            "configuration_sha256": pins["india_provider_configuration"],
+            "configuration_receipt_sha256": pins["india_provider_configuration_receipt"],
+            "observed_at_utc": "2026-11-29T19:43:00Z",
+        }})
+        self.assertEqual(result["provider_binding_holds"], [])
+        self.assertEqual(result["genuine_paid_attribution_status"], "SEPARATE_POSTLAUNCH")
+
+    def test_mixed_routes_require_and_retain_independent_uae_and_india_pins(self):
+        for selected, holds in (((UAE, IN), []), ((UAE, IN, FR), [FR])):
+            with self.subTest(selected=selected):
+                documents, pins, ads = fixture(*selected)
+                result = measurement(documents, pins, ads)
+                self.assertEqual(set(result["configured_routes"]), {IN, UAE})
+                self.assertEqual(result["configured_routes"][UAE]["configuration_sha256"], pins["provider_configuration"])
+                self.assertEqual(result["configured_routes"][IN]["configuration_sha256"], pins["india_provider_configuration"])
+                self.assertEqual(result["provider_binding_holds"], holds)
+                self.assertEqual(result["status"], "HOSTED_MEASUREMENT_CONFIG_HOLD" if holds else
+                                 "PRELAUNCH_CONFIGURATION_MATCHED")
+
+    def test_missing_or_crossed_india_evidence_never_borrows_uae_configuration(self):
+        for name in review.INDIA_MEASUREMENT_DOCUMENTS:
+            with self.subTest(name=name):
+                documents, pins, ads = fixture(UAE, IN)
+                del documents[name]
+                with self.assertRaisesRegex(ValueError, "Pinned india_provider_configuration"):
+                    measurement(documents, pins, ads)
+        for selected, changed_pin in (((UAE, IN), "provider_configuration"), ((IN,), "published_privacy")):
+            with self.subTest(selected=selected):
+                documents, pins, ads = fixture(*selected)
+                documents["hosted_measurement_checks"]["india_provider_configuration_sha256"] = pins[changed_pin]
+                with self.assertRaisesRegex(ValueError, "selected paused scope"):
+                    measurement(documents, pins, ads)
+        documents, pins, ads = fixture(UAE, IN)
+        documents["india_provider_configuration"] = documents["provider_configuration"]
+        with self.assertRaisesRegex(ValueError, "exact hosted India English"):
+            measurement(documents, pins, ads)
+
+    def test_india_browser_field_is_required_only_for_that_selected_route(self):
+        documents, pins, ads = fixture(IN)
+        del documents["hosted_measurement_checks"]["india_provider_configuration_sha256"]
+        with self.assertRaisesRegex(ValueError, "Unexpected observation fields"):
+            measurement(documents, pins, ads)
+        documents, pins, ads = fixture(UAE)
+        self.assertNotIn("india_provider_configuration_sha256", documents["hosted_measurement_checks"])
+        self.assertEqual(measurement(documents, pins, ads)["status"], "PRELAUNCH_CONFIGURATION_MATCHED")
+        documents["hosted_measurement_checks"]["india_provider_configuration_sha256"] = pins["india_provider_configuration"]
+        with self.assertRaisesRegex(ValueError, "Unexpected observation fields"):
+            measurement(documents, pins, ads)
+
+    def test_india_configuration_requires_exact_route_action_hosts_and_time(self):
+        for part, field, altered in (
+            ("wordpress", "page_id", 26751), ("wordpress", "archive_sha256", review.RECOVERY_SHA256),
+            ("ads", "destination_sha256", "0" * 64), ("gtm", "observed_at_utc", "2026-11-29T19:38:00Z"),
+            ("gtm", "source_evidence_sha256", "8" * 64),
+        ):
+            with self.subTest(part=part, field=field):
+                documents, pins, ads = fixture(IN)
+                documents["india_provider_configuration"][part][field] = altered
+                with self.assertRaisesRegex(ValueError, "India English|outside the current review window"):
+                    measurement(documents, pins, ads)
+        documents, pins, ads = fixture(IN)
+        public = hosted(documents, pins, ads)
+        public["public_routes"][IN] = 26866
+        with self.assertRaisesRegex(ValueError, "hosted India English page"):
+            review.verify_measurement_evidence(documents, pins, ads, public, not_before=EARLIEST, now=NOW)
+
+    def test_india_receipt_binds_every_scope_pin_to_the_exact_ads_summary(self):
+        for field in ("scope_sha256", "ads_staged_sha256", "ads_destination_review_sha256",
+                      "ads_destinations_sha256", "route_path"):
+            with self.subTest(field=field):
+                documents, pins, ads = fixture(IN)
+                documents["india_provider_configuration_receipt"][field] = "0" * 64
+                with self.assertRaisesRegex(ValueError, "differs from the exact Ads scope"):
+                    measurement(documents, pins, ads)
+        documents, pins, ads = fixture(IN)
+        ads["staged_sha256"] = "0" * 64
+        with self.assertRaisesRegex(ValueError, "pinned India English Ads scope"):
+            measurement(documents, pins, ads)
 
     def test_pinned_receipt_is_route_identity_only_and_archives_and_route_sets_are_exact(self):
         for change in [{"scope": "READY_TO_INSTALL"}, {"provider_acceptance_verified": True},
