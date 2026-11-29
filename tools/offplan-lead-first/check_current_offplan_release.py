@@ -1,0 +1,250 @@
+"""Join reviewed release evidence for the current off-plan Search scope."""
+
+from argparse import ArgumentParser
+from datetime import datetime, timezone
+from hashlib import sha256
+import json
+from math import isfinite
+from pathlib import Path
+import re
+
+from check_ads_settings_readback import CAPTURE_TIME_FORMAT
+from check_hosted_native_routes import SITE, UAE
+from check_offplan_activation_scope import MATCHED as ADS_SCOPE_MATCHED
+from release_review_ads import ADS_DOCUMENTS, verify_ads_evidence
+from release_review_authority import AUTHORITY_DOCUMENTS, verify_authority_evidence
+from release_review_common import FORWARD_SHA256, FORWARD_VERSION, RECOVERY_SHA256, RECOVERY_VERSION
+from release_review_hosted import (
+    HOSTED_DOCUMENTS, MEASUREMENT_DOCUMENTS, verify_hosted_evidence, verify_measurement_evidence,
+)
+
+
+REVIEW_SCHEMA = "bsre.offplan.current-release-review.v1"
+REPORT_SCHEMA = "bsre.offplan.current-release-report.v1"
+R7_SHA256 = "26fcfdfd55b2a675a3a569a2ba2a60c02a825ee5f35e7fd374d1934481d90807"
+TECHNICAL_DOCUMENT = "technical_preflight"
+POSTLAUNCH_DOCUMENTS = ("ads_serving", "ads_serving_destinations", "provider_paid_receipt", "provider_paid_evidence")
+DOCUMENTS = (
+    {TECHNICAL_DOCUMENT} | set(ADS_DOCUMENTS) | set(HOSTED_DOCUMENTS) |
+    set(MEASUREMENT_DOCUMENTS) | set(AUTHORITY_DOCUMENTS) | set(POSTLAUNCH_DOCUMENTS)
+)
+MAX_DOCUMENT_BYTES = 2_000_000
+DIGEST = re.compile(r"[a-f0-9]{64}")
+INVALID = (ValueError, TypeError, KeyError, AttributeError, OverflowError, RecursionError)
+
+
+def require(condition):
+    if not condition:
+        raise ValueError("The reviewed evidence is invalid or outside the declared scope")
+
+
+def exact_fields(value, fields):
+    return isinstance(value, dict) and set(value) == fields
+
+
+def digest(value):
+    return isinstance(value, str) and DIGEST.fullmatch(value) is not None
+
+
+def checked_pairs(pairs):
+    document = {}
+    for key, value in pairs:
+        require(key not in document)
+        document[key] = value
+    return document
+
+
+def reject_nonfinite(_):
+    raise ValueError("Non-finite JSON is outside the reviewed evidence format")
+
+
+def finite_float(raw):
+    value = float(raw)
+    require(isfinite(value))
+    return value
+
+
+def read_pinned(path, pin):
+    require(digest(pin) and path.is_file() and not path.is_symlink())
+    with path.open("rb") as stream:
+        raw = stream.read(MAX_DOCUMENT_BYTES + 1)
+    require(len(raw) <= MAX_DOCUMENT_BYTES and sha256(raw).hexdigest() == pin)
+    return json.loads(raw.decode("utf-8"), object_pairs_hook=checked_pairs,
+                      parse_constant=reject_nonfinite, parse_float=finite_float)
+
+
+def instant(value):
+    require(isinstance(value, str))
+    for layout in ("%Y-%m-%dT%H:%M:%SZ", CAPTURE_TIME_FORMAT):
+        try:
+            observed = datetime.strptime(value, layout).replace(tzinfo=timezone.utc)
+        except ValueError:
+            continue
+        if observed.strftime(layout) == value:
+            return observed
+    raise ValueError("An exact UTC timestamp is required")
+
+
+def read_manifest(path, approved_review_sha256, now):
+    review = read_pinned(path, approved_review_sha256)
+    require(exact_fields(review, {"schema", "scope", "not_before_utc", "documents"})
+            and review["schema"] == REVIEW_SCHEMA and review["scope"] in ("business", "fixture"))
+    pins = review["documents"]
+    require(isinstance(pins, dict) and pins.keys() <= DOCUMENTS and all(digest(value) for value in pins.values()))
+    not_before = instant(review["not_before_utc"])
+    require(not_before <= now)
+    return review, not_before
+
+
+def read_documents(directory, pins):
+    documents, failures = {}, {}
+    for name, pin in pins.items():
+        try:
+            documents[name] = read_pinned(directory / (name + ".json"), pin)
+        except (OSError, *INVALID):
+            failures[name] = "MISSING_CHANGED_OR_UNREADABLE"
+    return documents, failures
+
+
+def verify_technical(document, pin, fixture):
+    require(fixture or pin == R7_SHA256)
+    require(document["schema"] == "bsre.private.offplan-current-release-preflight.v7"
+            and document["status"] == "HOLD" and document["launch_ready"] is False
+            and document["production_change_authorized"] is False)
+    forward = document["archives"][FORWARD_VERSION]
+    recovery = document["archives"][RECOVERY_VERSION]
+    require(forward["sha256"] == FORWARD_SHA256 and recovery["sha256"] == RECOVERY_SHA256
+            and recovery["base_archive_sha256"] == FORWARD_SHA256
+            and forward["members"] == recovery["members"] == 59)
+    test = document["delivery_test"]
+    require(all(test[key] is False for key in ("conversion_sent", "eligible_for_measurement", "replayed_here"))
+            and all(type(test[key]) is int and test[key] == 1 for key in ("matched_inbox_messages", "matched_sheet_rows")))
+    return {"forward_version": FORWARD_VERSION, "recovery_version": RECOVERY_VERSION, "delivery_test_excluded": True}
+
+
+def section(documents, needed, evaluate, *, prerequisite=True):
+    missing = sorted(set(needed) - documents.keys())
+    if missing:
+        return {"status": "HOLD", "reason": "REVIEWED_INPUT_REQUIRED", "missing": missing}
+    if not prerequisite:
+        return {"status": "HOLD", "reason": "PREREQUISITE_EVIDENCE_HELD"}
+    try:
+        evidence = evaluate()
+    except INVALID:
+        return {"status": "HOLD", "reason": "INCONSISTENT_OR_OUT_OF_SCOPE_EVIDENCE"}
+    if evidence.get("provider_binding_holds"):
+        return {"status": "HOLD", "reason": "ROUTE_PROVIDER_CONFIGURATION_REQUIRED", "evidence": evidence}
+    return {"status": "MATCHED", "evidence": evidence}
+
+
+def verify_postlaunch(documents, pins, ads, now):
+    serving = documents["ads_serving"]
+    before = documents["ads_staged"]
+    transitions = documents["ads_serving_destinations"]
+    outcome = documents["provider_paid_receipt"]
+    paid = documents["provider_paid_evidence"]
+    configuration_pin = pins["provider_configuration"]
+    require(UAE in ads["routes"] and ads["routes"][UAE]["country"] == "AE")
+    require(serving["status"] == ADS_SCOPE_MATCHED and serving["stage"] == "serving" and serving["scope_match"] is True
+            and serving["account_id"] == ads["account_id"] and serving["scope_sha256"] == ads["scope_sha256"]
+            and serving["reference_sha256"] == before["reference_sha256"]
+            and serving["selected_markets"] == ads["selected_markets"]
+            and type(serving["enabled_daily_budget_aed"]) is int
+            and serving["enabled_daily_budget_aed"] == ads["selected_average_daily_budget_aed"]
+            and serving["uae_resale_ad_group_state"] == "Paused" and serving["launch_authorized"] is False)
+    require(transitions["status"] == "MATCHED_OFFPLAN_AD_STAGE_TRANSITION" and transitions["stage"] == "serving"
+            and transitions["ad_stage_transition_verified"] is True and transitions["account_id"] == ads["account_id"]
+            and transitions["activation_sha256"] == pins["ads_serving"]
+            and transitions["staged_sha256"] == pins["ads_staged"]
+            and transitions["staged_ad_receipt_sha256"] == pins["ads_destinations"]
+            and transitions["staged_ad_capture_sha256"] == documents["ads_destinations"]["capture_sha256"]
+            and transitions["review_sha256"] == pins["ads_destination_review"]
+            and transitions["reference_sha256"] == before["reference_sha256"]
+            and transitions["scope_sha256"] == ads["scope_sha256"] and transitions["launch_authorized"] is False)
+    require(outcome["status"] == "MATCHED_GENUINE_PAID_RECEIPT_EVIDENCE"
+            and outcome["configuration_evidence_matched"] is True and outcome["paid_attribution_evidence_matched"] is True
+            and outcome["configuration_sha256"] == configuration_pin
+            and outcome["paid_sha256"] == pins["provider_paid_evidence"] and outcome["activation_authorized"] is False)
+    click = paid["paid_click"]
+    receipt = paid["receipt"]
+    require(paid["schema"] == "bsre.offplan.genuine-paid-receipt.v1" and paid["configuration_sha256"] == configuration_pin
+            and click["account"] == ads["account_id"] and click["url"] == receipt["url"] == SITE + UAE
+            and receipt["record_kind"] == "GENUINE_ENQUIRY" and receipt["measurement_eligible"] is True
+            and receipt["archive_sha256"] == FORWARD_SHA256 and receipt["replayed"] is False
+            and any(row["country"] == "AE" and all(row[key] == click[key] for key in ("campaign_id", "ad_group_id", "ad_id"))
+                    and row["final_url"] == click["url"] for row in documents["ads_destination_review"]["ads"]))
+    staged_at = instant(before["latest_readback_utc"])
+    paused_ads_at = instant(documents["ads_destinations"]["latest_ad_readback_utc"])
+    serving_window = instant(transitions["not_before_utc"])
+    require(staged_at <= paused_ads_at < serving_window <= instant(serving["latest_readback_utc"])
+            <= instant(transitions["latest_ad_readback_utc"]) <= now
+            and serving_window <= instant(click["clicked_at_utc"]) <= instant(receipt["accepted_at_utc"])
+            <= instant(paid["provider"]["conversion_at_utc"]) <= now)
+    return {"supported_route": UAE, "genuine_paid_receipt_matched": True}
+
+
+def empty_report():
+    return {
+        "schema": REPORT_SCHEMA, "status": "HOLD", "prelaunch_evidence_matched": False,
+        "publication_authorized": False, "tracking_publication_authorized": False, "ads_configuration_authorized": False,
+        "activation_authorized": False, "expenditure_authorized": False, "network_calls": 0, "production_writes": 0,
+        "prelaunch": {}, "postlaunch": {"status": "AWAITING_GENUINE_PAID_EVIDENCE"},
+    }
+
+
+def check_release(manifest_path, approved_review_sha256, *, now=None):
+    report = empty_report()
+    now = datetime.now(timezone.utc) if now is None else now
+    try:
+        manifest, not_before = read_manifest(manifest_path, approved_review_sha256, now)
+        documents, failures = read_documents(manifest_path.resolve().parent, manifest["documents"])
+    except (OSError, *INVALID):
+        report["reason"] = "CURRENT_APPROVED_RELEASE_REVIEW_REQUIRED"
+        return report
+
+    pins = manifest["documents"]
+    fixture = manifest["scope"] == "fixture"
+    time_window = {"not_before": not_before, "now": now}
+    gates = report["prelaunch"]
+    gates["technical_archives"] = section(documents, (TECHNICAL_DOCUMENT,),
+        lambda: verify_technical(documents[TECHNICAL_DOCUMENT], pins[TECHNICAL_DOCUMENT], fixture))
+    gates["paused_ads"] = section(documents, ADS_DOCUMENTS, lambda: verify_ads_evidence(documents, pins, **time_window))
+    ads = gates["paused_ads"].get("evidence")
+    gates["hosted_routes"] = section(documents, HOSTED_DOCUMENTS,
+        lambda: verify_hosted_evidence(documents, pins, ads, **time_window), prerequisite=ads is not None)
+    hosted = gates["hosted_routes"].get("evidence")
+    measure_documents = (MEASUREMENT_DOCUMENTS if ads is None or UAE in ads["routes"] else ("hosted_measurement_checks",))
+    gates["measurement_configuration"] = section(documents, measure_documents,
+        lambda: verify_measurement_evidence(documents, pins, ads, hosted, **time_window),
+        prerequisite=ads is not None and hosted is not None)
+    gates["owner_staff_market_and_review"] = section(documents, AUTHORITY_DOCUMENTS,
+        lambda: verify_authority_evidence(documents, pins, ads, **time_window), prerequisite=ads is not None)
+
+    if set(POSTLAUNCH_DOCUMENTS).intersection(pins):
+        configuration = gates["measurement_configuration"].get("evidence", {})
+        report["postlaunch"] = section(documents, POSTLAUNCH_DOCUMENTS,
+            lambda: verify_postlaunch(documents, pins, ads, now),
+            prerequisite=ads is not None and UAE in configuration.get("configured_routes", ()))
+        if fixture and report["postlaunch"]["status"] == "MATCHED":
+            report["postlaunch"] = {"status": "SYNTHETIC_FIXTURE_ONLY", "genuine_paid_receipt_matched": False}
+
+    matched = all(gate["status"] == "MATCHED" for gate in gates.values())
+    report["status"] = "SYNTHETIC_FIXTURE_ONLY" if fixture else "MATCHED_RELEASE_EVIDENCE_FOR_REVIEW" if matched else "HOLD"
+    report["prelaunch_evidence_matched"] = matched and not fixture
+    report["approved_review_sha256"] = approved_review_sha256
+    report["input_failures"] = failures
+    return report
+
+
+def main():
+    parser = ArgumentParser(description=__doc__)
+    parser.add_argument("review", type=Path)
+    parser.add_argument("approved_review_sha256")
+    args = parser.parse_args()
+    report = check_release(args.review, args.approved_review_sha256)
+    print(json.dumps(report, sort_keys=True))
+    return 0 if report["prelaunch_evidence_matched"] else 3
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
