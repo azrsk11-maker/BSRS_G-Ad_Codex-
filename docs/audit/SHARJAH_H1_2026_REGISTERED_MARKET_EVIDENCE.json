@@ -1,0 +1,109 @@
+{
+  "schema": "bsre.sharjah-registered-market-evidence.v1",
+  "status": "VERIFIED_BOUNDED_MARKET_CONTEXT",
+  "goal": "G096",
+  "property_destination": {"country": "AE", "emirate": "Sharjah"},
+  "reporting_period": {
+    "label": "H1 2026",
+    "start_inclusive": "2026-01-01",
+    "end_exclusive": "2026-07-01"
+  },
+  "data_authority": {
+    "name": "Sharjah Real Estate Registration Department",
+    "website": "https://www.shjrerd.gov.ae/",
+    "government_directory": "https://protocol.shj.ae/Documents/00%20-%20Gov%20List%2014-1-2025%D8%A7%D9%84%D9%82%D8%A7%D8%A6%D9%85%D8%A9%20%D8%A7%D9%84%D8%AD%D9%83%D9%88%D9%85%D9%8A%D8%A9.pdf",
+    "government_directory_location": "Printed page 45",
+    "direct_site_observation": "The department homepage timed out in both the web reader and a local HTTPS fetch. The department figures were recovered through two official publications."
+  },
+  "publications": {
+    "sharjah24": {
+      "name": "Sharjah 24",
+      "role": "Sharjah Government's official digital news platform",
+      "role_evidence_url": "https://sgmb.ae/en/",
+      "article_url": "https://sharjah24.ae/en/Articles/2026/07/15/AL014",
+      "published_at_utc": "2026-07-15T07:14:39Z",
+      "capture": {
+        "observed_at_utc": "2026-11-29T17:11:58Z",
+        "http_status": 200,
+        "html_bytes": 94293,
+        "html_sha256": "3b6ae34f9881869636e92407f51d9f2a30008bf2f86e947b94f5c68c9eb44f00",
+        "stable_representation": "Exact UTF-8 response bytes inside the NewsArticle application/ld+json script tags, including whitespace",
+        "stable_bytes": 7462,
+        "stable_sha256": "14bdbf2bd3d78b0fe8429219f12bd79d7cb394a01d7f425c241bf6182042ecbb"
+      }
+    },
+    "wam": {
+      "name": "Emirates News Agency",
+      "article_url": "https://www.wam.ae/en/article/c18fnby-sharjah-real-estate-transactions-reach-aed295",
+      "published_at": "2026-07-15T12:04:59+04:00",
+      "representation": "Rendered English article. The initial HTTP response is a client shell without the reported figures.",
+      "relationship": "Separate official publication of the same department figures."
+    }
+  },
+  "planning_source": {
+    "canonical_commit": "dd17a599a2bd808d5d4ed3ec0d8bb4bb32e7f2c2",
+    "canonical_tree": "21fb83a7cb543a93ac0fdd77ff1976e8a6816ba3",
+    "integration_commit": "8faabc42d37cac0b474d1e6bd5d8213946e23dd0",
+    "integration_tree": "3c06794a6416743f1ea75cf9b9490fc63336577c",
+    "git_blobs": {
+      "docs/google-ads/BlackSwan_Real_Estate_Algorithmic_Master_Plan_v3.md": "555c947e9251caff370416eac25445b604657119",
+      "docs/google-ads/page_family_allocation.json": "d48fa02940a06b393c5d7e9a990500567c3491a9",
+      "docs/google-ads/planned_campaign_page_registry.json": "27c6a2fb371cb37aa9b3de94a5dd7cdb8e01d30d",
+      "docs/EXECUTION_BACKLOG_100.md": "db305247282ccb5a127a99f404c5f0743d6544de"
+    }
+  },
+  "facts": {
+    "market_trade": {
+      "reported_value_aed_approx": 29500000000,
+      "value_yoy_percent": 9.3,
+      "all_department_transactions": 59460,
+      "all_department_transactions_yoy_percent": 23.7
+    },
+    "sale_transactions": {
+      "population": "Reported sales, usufruct sales and initial sale contracts combined",
+      "total": 16426,
+      "prior_h1_total": 15686,
+      "total_yoy_percent": 4.7,
+      "reported_areas": 202,
+      "reported_area_square_feet": 85000000,
+      "property_classes": {
+        "residential": {"transactions": 13501, "reported_share_percent": 82.2},
+        "industrial": {"transactions": 1969, "reported_share_percent": 12},
+        "commercial": {"transactions": 937, "reported_share_percent": 5.7},
+        "agricultural": {"transactions": 19, "reported_share_percent": 0.1}
+      }
+    },
+    "mortgage_transactions": {"total": 2590, "reported_value_aed": 7600000000}
+  },
+  "family_context": {
+    "OFP": {
+      "family": "Off-plan and payment plan",
+      "fact": "sale_transactions.property_classes.residential",
+      "use": "Shared residential purchase-market context. The release gives no off-plan or payment-plan count."
+    },
+    "RDY": {
+      "family": "Ready and secondary",
+      "fact": "sale_transactions.property_classes.residential",
+      "use": "Shared residential purchase-market context. The release gives no ready or secondary count."
+    },
+    "CML": {
+      "family": "Commercial purchase",
+      "fact": "sale_transactions.property_classes.commercial",
+      "use": "Commercial sales context. The commercial count is its own property class, independent of the industrial count."
+    }
+  },
+  "limits": {
+    "scope": "Emirate-level context for existing purchase families",
+    "excluded_claims": [
+      "Sale-stage, primary and secondary, or purchase-contract-type decomposition",
+      "Residential or commercial lease volumes, rent, occupancy or tenancy demand",
+      "Sale-only or class-specific values derived from aggregate real estate trade value",
+      "Current brokerage inventory, availability, asking prices, property rights or permissions",
+      "Keyword demand, search volume, CPC, campaign or CMS binding, or release approval"
+    ],
+    "completion_dependencies": ["G024", "G051", "G056"],
+    "g096_verified": false,
+    "specific_slots_bound": 0,
+    "signal_or_evaluation_cells_accepted": 0
+  }
+}
