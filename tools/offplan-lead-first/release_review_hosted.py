@@ -15,11 +15,16 @@ from privacy_evidence_markup import verify_form_link, verify_notice
 from release_review_common import FORWARD_SHA256, FORWARD_VERSION, RECOVERY_SHA256, RECOVERY_VERSION
 
 
-HOSTED_DOCUMENTS = ("hosted_route_receipt", "hosted_cutover", "approved_privacy", "published_privacy")
+HOSTED_DOCUMENTS = ("hosted_route_receipt", "hosted_cutover", "candidate_delivery", "approved_privacy", "published_privacy")
 MEASUREMENT_DOCUMENTS = ("hosted_measurement_checks", "provider_configuration", "provider_configuration_receipt")
 INDIA_MEASUREMENT_DOCUMENTS = ("india_provider_configuration", "india_provider_configuration_receipt")
 
-CUTOVER_SCHEMA = "bsre.offplan.hosted-cutover-evidence.v1"
+CUTOVER_SCHEMA = "bsre.offplan.hosted-cutover-evidence.v2"
+DELIVERY_SCHEMA = "bsre.offplan.candidate-delivery-evidence.v1"
+DELIVERY_SOURCES = {
+    "private_lead_sheet": "AUTHENTICATED_PRIVATE_LEAD_SHEET_READBACK",
+    "marketing_inbox": "AUTHENTICATED_MARKETING_INBOX_READBACK",
+}
 APPROVED_PRIVACY_SCHEMA = "bsre.offplan.approved-privacy-review.v1"
 PRIVACY_SCHEMA = "bsre.offplan.published-privacy-evidence.v2"
 MEASUREMENT_SCHEMA = "bsre.offplan.hosted-measurement-checks.v1"
@@ -31,6 +36,9 @@ ADS_CANONICAL_LOCALE = "en-AE"
 CANONICAL_PRIVACY_URL = SITE + "/property-enquiry-privacy-notice/"
 DESTINATION_SHA256 = "41a6bcda74817721ca274095fec574e7a588d0a9e4ba983d2c03f00ecf6a04c0"
 EXCLUDED_TEST_SHA256 = "20666277a989f2632a4f3278319b857becb29b460a40ed86d781c1b056ac9aa5"
+# SHA-256 of the event ID in the exact approved delivery TEST capture above.
+EXCLUDED_TEST_TRANSACTION_SHA256 = "4484f4eebf0aee1563df3bcf1784e03a3a05442cda2ef7d9e0eab3864fa46a32"
+DELIVERY_HOLD = "Candidate delivery reconciliation requires an existing genuine receipt and one match per destination"
 OBSERVATION = {"provenance", "observed_at_utc", "source_evidence_sha256"}
 PROVIDER_RECEIPT_FIELDS = {
     "status", "configuration_evidence_matched", "paid_attribution_evidence_matched",
@@ -148,22 +156,46 @@ def _check_existing_route_receipt(receipt, selected, earliest, latest):
     return public, native_observed, web_observed
 
 
-def _delivery(delivery, public, earliest, latest):
+def _delivery(delivery, selected, public, *, scope_sha256, route_receipt_sha256, cutover_at, cutover_observed, latest):
     checked_at = _observation(delivery, {
-        "archive_sha256", "public_routes", "mode", "destination_before_sha256", "destination_after_sha256",
-        "private_sheet_verified", "marketing_inbox_verified", "reconciled", "additional_submissions",
-        "additional_conversions", "existing_test_reused",
-    }, "AUTHENTICATED_CANDIDATE_DELIVERY_READBACK", earliest, latest)
-    require(delivery["archive_sha256"] == FORWARD_SHA256 and _same_ids(delivery["public_routes"], public)
+        "schema", "scope_sha256", "hosted_route_receipt_sha256", "mode", "destination_before_sha256",
+        "destination_after_sha256", "additional_submissions", "additional_conversions", "receipt", "destinations",
+    }, "AUTHENTICATED_CANDIDATE_DELIVERY_READBACK", cutover_observed, latest)
+    require(delivery["schema"] == DELIVERY_SCHEMA and delivery["scope_sha256"] == scope_sha256
+            and delivery["hosted_route_receipt_sha256"] == route_receipt_sha256
             and delivery["mode"] == "EXISTING_GENUINE_RECEIPT"
-            and delivery["source_evidence_sha256"] != EXCLUDED_TEST_SHA256 and delivery["existing_test_reused"] is False
+            and delivery["source_evidence_sha256"] != EXCLUDED_TEST_SHA256
             and digest(delivery["destination_before_sha256"])
             and delivery["destination_before_sha256"] == delivery["destination_after_sha256"]
-            and all(delivery[key] is True for key in ("private_sheet_verified", "marketing_inbox_verified", "reconciled"))
             and all(type(delivery[key]) is int and delivery[key] == 0
-                    for key in ("additional_submissions", "additional_conversions")),
-            "Candidate delivery reconciliation requires an existing genuine receipt, unchanged destinations, "
-            "and zero additional submissions or conversions")
+                    for key in ("additional_submissions", "additional_conversions")), DELIVERY_HOLD)
+
+    receipt = delivery["receipt"]
+    receipt_observed = _observation(receipt, {
+        "route_path", "page_id", "archive_sha256", "accepted_at_utc", "record_kind", "replayed",
+        "lead_id_sha256", "transaction_id_sha256",
+    }, "VERIFIED_SIGNED_INTAKE_RECEIPT", cutover_at, checked_at)
+    accepted_at = _utc(receipt["accepted_at_utc"])
+    path = receipt["route_path"]
+    require(cutover_at < accepted_at <= receipt_observed and accepted_at < checked_at
+            and isinstance(path, str) and path in selected and type(receipt["page_id"]) is int
+            and receipt["page_id"] == public[path] and receipt["archive_sha256"] == FORWARD_SHA256
+            and receipt["record_kind"] == "GENUINE_ENQUIRY" and receipt["replayed"] is False
+            and digest(receipt["lead_id_sha256"]) and digest(receipt["transaction_id_sha256"])
+            and receipt["source_evidence_sha256"] != EXCLUDED_TEST_SHA256
+            and receipt["transaction_id_sha256"] != EXCLUDED_TEST_TRANSACTION_SHA256, DELIVERY_HOLD)
+
+    destinations = _fields(delivery["destinations"], DELIVERY_SOURCES.keys(), "candidate delivery destinations")
+    sources = {receipt["source_evidence_sha256"]}
+    for name, provenance in DELIVERY_SOURCES.items():
+        observation = destinations[name]
+        _observation(observation, {"matches"}, provenance, accepted_at, checked_at)
+        matches = observation["matches"]
+        require(type(matches) is list and len(matches) == 1, DELIVERY_HOLD)
+        match = _fields(matches[0], {"lead_id_sha256", "target_record_sha256"}, "delivery record")
+        require(match["lead_id_sha256"] == receipt["lead_id_sha256"] and digest(match["target_record_sha256"])
+                and observation["source_evidence_sha256"] not in sources, DELIVERY_HOLD)
+        sources.add(observation["source_evidence_sha256"])
     return checked_at
 
 
@@ -219,22 +251,30 @@ def verify_hosted_evidence(documents, pins, ads, *, not_before, now):
     selected = _selected_routes(ads)
     receipt = _document(documents, pins, "hosted_route_receipt")
     cutover = _document(documents, pins, "hosted_cutover")
+    delivery = _document(documents, pins, "candidate_delivery")
     receipt_sha256 = pins["hosted_route_receipt"]
     public, native_observed, web_observed = _check_existing_route_receipt(receipt, selected, earliest, latest)
     cutover_observed = _observation(cutover, {
         "schema", "site_origin", "scope_sha256", "hosted_route_receipt_sha256", "installed_version",
-        "installed_archive_sha256", "cache_opcache_verified", "receipt_lock_verified", "rollback", "delivery",
+        "installed_archive_sha256", "cutover_at_utc", "cache_opcache_verified", "receipt_lock_verified", "rollback",
+        "candidate_delivery_sha256",
     }, "AUTHENTICATED_HOST_AND_WORDPRESS_CUTOVER", earliest, native_observed)
+    cutover_at = _utc(cutover["cutover_at_utc"])
     require(cutover["schema"] == CUTOVER_SCHEMA and cutover["site_origin"] == SITE
             and cutover["scope_sha256"] == ads["scope_sha256"]
             and cutover["hosted_route_receipt_sha256"] == receipt_sha256
+            and cutover["candidate_delivery_sha256"] == pins["candidate_delivery"]
+            and earliest <= cutover_at <= cutover_observed
             and cutover["installed_version"] == FORWARD_VERSION and cutover["installed_archive_sha256"] == FORWARD_SHA256
             and cutover["cache_opcache_verified"] is True and cutover["receipt_lock_verified"] is True,
             "Authenticated cutover, current cache and receipt lock must match the exact installed forward archive")
     rollback = _fields(cutover["rollback"], {"version", "archive_sha256", "public_routes"}, "rollback scope")
     require(rollback["version"] == RECOVERY_VERSION and rollback["archive_sha256"] == RECOVERY_SHA256
             and _same_ids(rollback["public_routes"], public), "Direct recovery archive or native rollback scope differs")
-    delivery_observed = _delivery(cutover["delivery"], public, cutover_observed, latest)
+    delivery_observed = _delivery(
+        delivery, selected, public, scope_sha256=ads["scope_sha256"], route_receipt_sha256=receipt_sha256,
+        cutover_at=cutover_at, cutover_observed=cutover_observed, latest=latest,
+    )
     privacy_observed = _published_privacy(documents, pins, public, ads["scope_sha256"], web_observed, latest)
     return {
         "status": "HOSTED_EVIDENCE_MATCHED",
@@ -245,7 +285,7 @@ def verify_hosted_evidence(documents, pins, ads, *, not_before, now):
         "cutover_observed_at_utc": cutover["observed_at_utc"],
         "privacy_observed_at_utc": privacy_observed.strftime("%Y-%m-%dT%H:%M:%SZ"),
         "delivery_observed_at_utc": delivery_observed.strftime("%Y-%m-%dT%H:%M:%SZ"),
-        "delivery_mode": cutover["delivery"]["mode"],
+        "delivery_mode": delivery["mode"],
     }
 
 

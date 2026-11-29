@@ -81,8 +81,9 @@ class CurrentOffplanReleaseTests(TestCase):
 
     def bind_hosted(self, hosted, scope_pin):
         hosted_pin = self.write("hosted_route_receipt", hosted["hosted_route_receipt"])
-        for name in ("hosted_cutover", "published_privacy", "hosted_measurement_checks"):
+        for name in ("hosted_cutover", "candidate_delivery", "published_privacy", "hosted_measurement_checks"):
             hosted[name].update(scope_sha256=scope_pin, hosted_route_receipt_sha256=hosted_pin)
+        hosted["hosted_cutover"]["candidate_delivery_sha256"] = self.write("candidate_delivery", hosted["candidate_delivery"])
         hosted["approved_privacy"]["scope_sha256"] = scope_pin
         hosted["published_privacy"]["approved_privacy_sha256"] = self.write("approved_privacy", hosted["approved_privacy"])
         return hosted_pin
@@ -223,6 +224,17 @@ class CurrentOffplanReleaseTests(TestCase):
         self.assertEqual(result["status"], "SYNTHETIC_FIXTURE_ONLY")
         self.assertFalse(result["prelaunch_evidence_matched"])
         self.assert_no_authority(result)
+
+        delivery = inputs["candidate_delivery"]
+        accepted_at = delivery["receipt"]["accepted_at_utc"]
+        delivery["receipt"]["accepted_at_utc"] = "2026-11-27T19:37:59Z"
+        self.bind_hosted(inputs, ads["scope_sha256"])
+        pin, _ = self.make_review(inputs)
+        held = self.report(pin)["prelaunch"]
+        self.assertEqual(held["hosted_routes"]["status"], "HOLD")
+        self.assertEqual(held["measurement_configuration"]["reason"], "PREREQUISITE_EVIDENCE_HELD")
+        delivery["receipt"]["accepted_at_utc"] = accepted_at
+        self.bind_hosted(inputs, ads["scope_sha256"])
 
         surfaces = inputs[checker.DISCOVERY_DOCUMENT]["routes"][checker.UAE]["surfaces"]
         rss = surfaces["rss"]
