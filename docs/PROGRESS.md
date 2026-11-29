@@ -1,3 +1,9 @@
+## Positive keyword and destination evidence · 30 November 2026
+
+The current off-plan release review requires a v2 URL-options capture bound to the exact reviewed positive keywords in each selected group. Empty views, changed IDs or wording, match and state drift, and captures outside the release window hold the packet. The saved UAE baseline contains 16 paused criteria across eight phrases and awaits current readback and review. All 184 off-plan and 86 measurement tests passed locally. [Review contract](../tools/offplan-lead-first/README.md#current-off-plan-release-review)
+
+The current public UAE destination returned HTTP 200 with matching projected text, canonical URL, native form and approved contact targets under all three tested user-agent headers. The robots file had no explicit AdsBot group. The route still declared 0.2.12 assets. Actual Google crawl and hosted cutover remain open. [Public landing page](https://blackswanrealestate.ae/enquire/off-plan/) · [Google crawler reference](https://developers.google.com/crawling/docs/crawlers-fetchers/google-special-case-crawlers)
+
 ## Off-plan recovery controls · 30 November 2026
 
 The exact 0.2.30 package preserves canonical UAE measurement when configured. The recovery instructions now identify the native Ads and master measurement controls and the action-time PHP worker and CDN readbacks. The exact 0.2.29 and 0.2.30 settings and runtime modules passed 24 synthetic-boundary lease checks. Two resident FastCGI workers passed 16 loopback checks on exact 0.2.12, 0.2.29 and 0.2.30 artifacts. Under the test profile, each worker retained its old executable copy until its cache reset. Hosted settings and the live release remain open. [Off-plan recovery instructions](../tools/offplan-lead-first/README.md#stop-faulty-measurement-and-verify-recovery)
