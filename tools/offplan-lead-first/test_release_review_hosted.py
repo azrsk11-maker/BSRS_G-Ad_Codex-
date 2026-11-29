@@ -59,7 +59,7 @@ def fixture(*selected):
         },
         "delivery": {
             **observed("AUTHENTICATED_CANDIDATE_DELIVERY_READBACK", 42, "b"),
-            "mode": "SAFE_CHALLENGE_DIAGNOSTICS", "archive_sha256": review.FORWARD_SHA256,
+            "mode": "EXISTING_GENUINE_RECEIPT", "archive_sha256": review.FORWARD_SHA256,
             "public_routes": dict(public), "destination_before_sha256": "c" * 64, "destination_after_sha256": "c" * 64,
             "private_sheet_verified": True, "marketing_inbox_verified": True, "reconciled": True,
             "additional_submissions": 0, "additional_conversions": 0, "existing_test_reused": False,
@@ -138,7 +138,7 @@ class HostedReviewTests(unittest.TestCase):
         self.assertEqual(public["public_routes"], {UAE: 26751})
         self.assertEqual(public["forward_archive_sha256"], review.FORWARD_SHA256)
         self.assertEqual(public["recovery_archive_sha256"], review.RECOVERY_SHA256)
-        self.assertEqual(public["delivery_mode"], "SAFE_CHALLENGE_DIAGNOSTICS")
+        self.assertEqual(public["delivery_mode"], "EXISTING_GENUINE_RECEIPT")
         result = measurement(documents, pins, ads)
         self.assertEqual(result["status"], "PRELAUNCH_CONFIGURATION_MATCHED")
         self.assertEqual(result["configured_routes"][UAE]["configuration_sha256"], pins["provider_configuration"])
@@ -291,9 +291,12 @@ class HostedReviewTests(unittest.TestCase):
                 documents["hosted_cutover"]["delivery"][field] = value
                 with self.assertRaisesRegex(ValueError, "Candidate delivery reconciliation"):
                     hosted(documents, pins, ads)
+
+    def test_candidate_delivery_rejects_diagnostics_with_otherwise_valid_evidence(self):
         documents, pins, ads = fixture(UAE)
-        documents["hosted_cutover"]["delivery"]["mode"] = "EXISTING_GENUINE_RECEIPT"
-        self.assertEqual(hosted(documents, pins, ads)["delivery_mode"], "EXISTING_GENUINE_RECEIPT")
+        documents["hosted_cutover"]["delivery"]["mode"] = "SAFE_CHALLENGE_DIAGNOSTICS"
+        with self.assertRaisesRegex(ValueError, "requires an existing genuine receipt"):
+            hosted(documents, pins, ads)
 
     def test_exact_published_notice_checks_real_link_wording_and_optional_choices(self):
         for field, value in [("published_disclosure_sha256", "0" * 64), ("http_status", 404),
