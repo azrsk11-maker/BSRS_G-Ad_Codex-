@@ -15,12 +15,7 @@ const descriptor=JSON.parse(readFileSync(join(here,'CURRENT_INPUT_CONTEXT.json')
 const frozen=JSON.parse(readFileSync(join(here,'SOURCE_PINS.json'),'utf8'));
 const mapRaw=readFileSync(join(here,'MATERIALIZER_INPUT_MAP.json'));
 const pin=bytes=>({bytes:bytes.length,sha256:sha(bytes)});
-const fix=`            # Fresh reviewed evidence can shorten an existing deadline into the
-            # past. Erase that reservation now, before it could be rewritten as
-            # a HELD row retaining an already-expired person/GCLID payload.
-            expired.update(person for person, item in evaluated["candidates"].items()
-                           if person in existing and when(item["retire_at"]) <= now)
-`;
+const auditScope=JSON.parse(readFileSync(join(here,'../current-native-audit/CURRENT_SCOPE.json'),'utf8'));
 function temporary(run){
  const root=mkdtempSync(join(tmpdir(),'bsre-current-input-context-'));
  try{return run(root);}finally{rmSync(root,{recursive:true,force:true});}
@@ -57,9 +52,19 @@ test('current builder and exact frozen profile produce identical25-file runtime 
   const target=join(root,path);mkdirSync(dirname(target),{recursive:true});copyFileSync(join(source,path),target);
  }
  const currentBytes=readFileSync(join(root,queue));assert.deepEqual(pin(currentBytes),descriptor.change.after);
- const oldText=currentBytes.toString('utf8').replace(fix,'');
- assert.notEqual(oldText,currentBytes.toString('utf8'));assert.deepEqual(pin(Buffer.from(oldText)),descriptor.change.before);
- writeFileSync(join(root,queue),oldText);
+ const queueInverse=auditScope.source_deltas.find(delta=>delta.path===queue);
+ assert.deepEqual(queueInverse.after,descriptor.change.after);
+ assert.deepEqual(queueInverse.before,descriptor.change.before);
+ let oldText=currentBytes.toString('utf8');
+ for(const {before,after} of queueInverse.inverse_edits){
+  const start=oldText.indexOf(before);
+  assert.ok(before.length>0&&start>=0);
+  assert.equal(oldText.lastIndexOf(before),start);
+  oldText=oldText.slice(0,start)+after+oldText.slice(start+before.length);
+ }
+ const oldBytes=Buffer.from(oldText);
+ assert.deepEqual(pin(oldBytes),descriptor.change.before);
+ writeFileSync(join(root,queue),oldBytes);
  const historical=build(root),current=buildCurrent(source);
  assert.equal(historical.files.size,25);assert.equal(current.files.size,25);
  assert.equal(current.manifest.expected_checks.length,43);

@@ -397,21 +397,21 @@
       "path": "tools/website-tracking/g5-local-history-runtime/CURRENT_INPUT_CONTEXT.json",
       "pin": {
         "bytes": 1234,
-        "sha256": "64c019a17840c74e038c8377793e34014cede87880486fa4934a83b0b6c0e340"
+        "sha256": "c038f81a60829418660d14f303331f766b712972aa3836e2b3e5ecd50e72abfa"
       }
     },
     {
       "path": "tools/website-tracking/g5-local-history-runtime/current-input-context.mjs",
       "pin": {
         "bytes": 3454,
-        "sha256": "2c216dee17f88d741d374f113c06992f1cfaa77f6626be1672d549b0d89c72da"
+        "sha256": "f2b689bdf1f798658cae6caeb85089110b82e5914892dc00ef3a843d5dbcde81"
       }
     },
     {
       "path": "tools/website-tracking/g5-local-history-runtime/tests/current-input-context.test.mjs",
       "pin": {
-        "bytes": 7466,
-        "sha256": "750b4f90edb2ae0fd9688a8f66ad27f4a60f629f25010062643b0b7fafac0960"
+        "bytes": 7578,
+        "sha256": "896ff211f67405c537368786685bad03ddfbd21af0000592a7e60ec35a9f92e6"
       }
     },
     {
@@ -474,7 +474,7 @@
     "retention_context": {
       "descriptor": {
         "bytes": 1234,
-        "sha256": "64c019a17840c74e038c8377793e34014cede87880486fa4934a83b0b6c0e340"
+        "sha256": "c038f81a60829418660d14f303331f766b712972aa3836e2b3e5ecd50e72abfa"
       },
       "source_queue_alias": {
         "bytes": 30772,
