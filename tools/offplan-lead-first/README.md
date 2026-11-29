@@ -29,6 +29,15 @@ After launch, `ads_serving` and `ads_serving_destinations` link the serving read
 
 The report may return `MATCHED_RELEASE_EVIDENCE_FOR_REVIEW`, `HOLD` or `SYNTHETIC_FIXTURE_ONLY`. All prelaunch sections must match for a business evidence result. The report is read-only, and publication, tracking, Ads changes, activation and expenditure each use their separate approval and execution record.
 
+### Stop faulty measurement and verify recovery
+
+1. Pause the affected approved off-plan campaigns in account `573-038-4686` first. Read back the campaign and child scope. Preserve the other paused or removed campaigns and the approved budget pools.
+2. In the native WordPress **Tools → BSRE Enquiries → Enquiry measurement release controls**, turn off the advertising destination for an Ads-only fault, or the master control for an incident affecting both destinations. Read back the saved controls and the new configuration version. Ads-only shutdown keeps Analytics available on fresh eligible requests when Analytics remains selected. A settings change retires old leases for both purposes, and active frames stop when their next lease check is denied. Verify the deployed behavior without submitting a test conversion.
+3. Use the pinned `0.2.30` archive for the route-preserving recovery of the Germany, France and Taiwan English aliases. The recovery package retains canonical UAE measurement when its controls stay enabled. Use step 2 for a canonical measurement stop. Preserve accepted records, outbox evidence and the existing intake destinations.
+4. After an approved package replacement, read back effective runtime and asset versions across the serving workers and public routes. Compare the exact installed members and CDN responses. In a two-worker local FastCGI test with timestamp validation deliberately disabled, both workers kept executing the previous entrypoint after replacement. Resetting one worker left the other stale until its own reset. The result identifies a cache verification step. The hosted PHP settings and cache propagation require action-time readbacks.
+
+The exact `0.2.29` and `0.2.30` runtime and settings modules passed 24 local checks with synthetic WordPress boundaries. Advertising-off denied new Ads frames and old Ads leases. Master-off denied optional measurement for both purposes. Re-enabling created a new configuration version with the previous leases still denied. The frame runtime checks exercised the actual PHP handlers. The installed admin workflow, hosted worker and browser behavior still need their deployed readbacks.
+
 ## Expanded market localization — 25 November 2026
 
 The [shared service review](service-localization/README.md) adds resale, rental, seller, landlord and hub drafts on the same enquiry design. It includes mandatory English keyword coverage and selected regional languages for every market and service. Only off-plan is in launch scope.
