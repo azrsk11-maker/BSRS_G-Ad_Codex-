@@ -13,7 +13,7 @@ pin = activation_fixture.pin
 utc = activation_fixture.utc
 
 
-def evidence(*countries):
+def evidence(*countries, protected_child_at=None):
     fixture = activation_fixture.OffplanActivationScopeTest()
     fixture.setUp()
     settings, children, scope = fixture.fixture("staged", *countries)
@@ -23,8 +23,12 @@ def evidence(*countries):
         row["language_display"] = "-"
         row["serving_status_display"] = "Paused"
         row["schedule_display"] = "All days, 10:00 AM - 7:00 PM" if row["campaign_id"] in selected_campaigns else "All day"
-    staged = fixture.verify("staged", (settings, children, scope))
     start = utc("19:00:00")
+    staged_start = start
+    if protected_child_at is not None:
+        children["AE"]["captured_at_utc"] = protected_child_at
+        staged_start = min(start, protected_child_at)
+    staged = fixture.verify("staged", (settings, children, scope), not_before=staged_start)
     now = destinations.timestamp(utc("19:04:00"))
     review = {"schema": destinations.REVIEW_SCHEMA, "account_id": fixture.account, "scope_sha256": pin(scope), "ads": []}
     ads = {"schema": destinations.CAPTURE_SCHEMA, "account_id": fixture.account, "changes_made": False,
@@ -44,7 +48,7 @@ def evidence(*countries):
                 "view_total": 1, "ads": [{**identity, "explicit_status": "Paused", "final_urls": [url], "final_mobile_urls": []}],
             })
             ad_id += 1
-    ad_receipt = destinations.verify(ads, review, scope, staged, start, capture_sha256=pin(ads),
+    ad_receipt = destinations.verify(ads, review, scope, staged, staged_start, capture_sha256=pin(ads),
                                      review_sha256=pin(review), scope_sha256=pin(scope), staged_sha256=pin(staged), now=now)
     weekly = [{"day": day, "start": "10:00", "end": "19:00", "bid_adjustment_percent": 0} for day in schedules.DAYS]
     detail = {"format": schedules.DETAIL_FORMAT, "account_id": fixture.account, "account_time_zone": schedules.ZONE,
@@ -159,6 +163,23 @@ class ReleaseAdsTests(TestCase):
         self.assertEqual(valid["selected_average_daily_budget_aed"], 500)
         self.assertEqual(valid["selected_markets"], ["IN"])
         documents["ads_staged"]["child_readback_markets"] = ["IN"]
+        with self.assertRaisesRegex(ValueError, "^ADS_STAGED_RECEIPT_INVALID$"):
+            self.verify(documents, pins)
+
+    def test_selected_subset_rejects_staging_with_an_older_protected_child_capture(self):
+        stale_time = utc("18:59:59")
+        documents = evidence("IN", protected_child_at=stale_time)
+        staged = documents["ads_staged"]
+        self.assertEqual(staged["earliest_readback_utc"], stale_time)
+        self.assertEqual(staged["latest_readback_utc"], utc("19:01:00"))
+        # Keep the other join inputs aligned with the requested window.
+        documents["ads_destinations"]["not_before_utc"] = utc("19:00:00")
+        pins = {key: pin(value) for key, value in documents.items()}
+        with self.assertRaisesRegex(ValueError, "^ADS_READBACK_WINDOW_INVALID$"):
+            self.verify(documents, pins)
+
+        del staged["earliest_readback_utc"]
+        pins["ads_staged"] = pin(staged)
         with self.assertRaisesRegex(ValueError, "^ADS_STAGED_RECEIPT_INVALID$"):
             self.verify(documents, pins)
 

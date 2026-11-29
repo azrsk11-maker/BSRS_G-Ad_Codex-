@@ -15,7 +15,7 @@ BUDGET_SCHEMA = "bsre.offplan.campaign-budget-assignments.v1"
 BUDGET_SOURCE = "AUTHENTICATED_GOOGLE_ADS_CAMPAIGN_BUDGET_READBACK"
 STAGED_FIELDS = {
     "status", "scope_match", "launch_authorized", "stage", "account_id", "campaigns_compared",
-    "scope_sha256", "reference_sha256", "settings_capture_sha256", "latest_readback_utc",
+    "scope_sha256", "reference_sha256", "settings_capture_sha256", "earliest_readback_utc", "latest_readback_utc",
     "selected_markets", "child_readback_markets", "configured_daily_budget_aed", "enabled_daily_budget_aed",
     "uae_resale_ad_group_state", "actual_serving_verified", "staffed_weekly_schedule_verified",
 }
@@ -91,7 +91,7 @@ def check_staged(staged, scope_pin, account, selected, configured):
             and staged["actual_serving_verified"] is False and staged["staffed_weekly_schedule_verified"] is False
             and pin(staged["settings_capture_sha256"]) and pin(staged["reference_sha256"])
             and staged["settings_capture_sha256"] != staged["reference_sha256"], "ADS_STAGED_RECEIPT_INVALID")
-    return read_time(staged["latest_readback_utc"])
+    return read_time(staged["earliest_readback_utc"]), read_time(staged["latest_readback_utc"])
 
 
 def check_destinations(receipt, review, pins, account, groups, not_before):
@@ -195,13 +195,14 @@ def verify_ads_evidence(documents, pins, *, not_before, now):
     account, pools, selected, configured = planned_scope(documents["ads_scope"])
     groups = {group: (country, pools[country]["id"]) for country, ids in selected.items() for group in ids}
     staged = documents["ads_staged"]
-    staged_at = check_staged(staged, pins["ads_scope"], account, selected, configured)
+    first_staged_at, staged_at = check_staged(staged, pins["ads_scope"], account, selected, configured)
     destinations = documents["ads_destinations"]
     routes, latest_ad = check_destinations(destinations, documents["ads_destination_review"],
                                           pins, account, groups, not_before)
     schedule = documents["ads_schedule"]
     settings_at, schedule_at = check_schedule(schedule, staged, account, pools, selected, configured, not_before)
-    require(not_before <= settings_at <= staged_at < latest_ad <= now and settings_at <= schedule_at <= now,
+    require(not_before <= first_staged_at <= settings_at <= staged_at < latest_ad <= now
+            and settings_at <= schedule_at <= now,
             "ADS_READBACK_WINDOW_INVALID")
     budget_at = check_budget_assignments(documents["ads_budget_assignments"], staged, account, pools, settings_at, now)
     return {

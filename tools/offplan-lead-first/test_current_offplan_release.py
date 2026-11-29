@@ -279,7 +279,8 @@ class CurrentOffplanReleaseTests(TestCase):
             "ads_destination_review_sha256": pins["ads_destination_review"],
             "ads_destinations_sha256": pins["ads_destinations"],
         } if india else {}
-        serving = {**docs["ads_staged"], "stage": "serving", "latest_readback_utc": utc("19:48:00"),
+        serving = {**docs["ads_staged"], "stage": "serving", "earliest_readback_utc": utc("19:47:30"),
+                   "latest_readback_utc": utc("19:48:00"),
                    "enabled_daily_budget_aed": budget}
         paid_data = {
             **bindings, "schema": "bsre.offplan.genuine-paid-receipt.v1", "configuration_sha256": pins[config],
@@ -323,6 +324,7 @@ class CurrentOffplanReleaseTests(TestCase):
         self.assertEqual(checker.verify_postlaunch(docs, pins, ads, self.now),
                          {"supported_route": checker.UAE, "genuine_paid_receipt_matched": True})
         for name, key, value in (("ads_serving", "enabled_daily_budget_aed", 2500),
+                                 ("ads_serving", "earliest_readback_utc", utc("19:46:59")),
                                  ("ads_serving_destinations", "stage", "rollback"),
                                  ("provider_paid_receipt", "configuration_sha256", "f" * 64)):
             altered = deepcopy(docs)

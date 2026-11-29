@@ -53,7 +53,7 @@ class AdDestinationReadbackTest(TestCase):
                             capture_sha256=pin(capture), review_sha256=pin(review), scope_sha256=pin(scope),
                             staged_sha256=pin(staged), now=self.now if now is None else now, **transition)
 
-    def transition(self, stage):
+    def transition(self, stage, *, oldest_child_at=None):
         baseline = deepcopy(self.capture)
         view = baseline["views"][0]
         for index, status in enumerate(("Paused", "Removed")):
@@ -61,7 +61,10 @@ class AdDestinationReadbackTest(TestCase):
                                     final_urls=None, final_mobile_urls=None))
         view["view_total"] = len(view["ads"])
         baseline_receipt = self.verify(capture=baseline)
-        activation = self.activation_fixture.verify(stage, self.activation_fixture.fixture(stage, "AE", "DE"))
+        activation_inputs = self.activation_fixture.fixture(stage, "AE", "DE")
+        if oldest_child_at is not None:
+            activation_inputs[1]["AE"]["captured_at_utc"] = oldest_child_at
+        activation = self.activation_fixture.verify(stage, activation_inputs, not_before=oldest_child_at)
         start, _, end = map(staged_fixture.utc, staged_fixture.WINDOWS[stage])
         pin = staged_fixture.pin
         capture = dict(deepcopy(baseline), stage=stage, activation_sha256=pin(activation),
@@ -193,6 +196,15 @@ class AdDestinationReadbackTest(TestCase):
         self.capture["views"][0]["captured_at_utc"] = self.staged["latest_readback_utc"]
         with self.assertRaisesRegex(ValueError, "must follow the staged readbacks"):
             self.verify()
+
+    def test_staged_receipt_rejects_a_child_capture_before_the_action_window(self):
+        oldest_child_at = staged_fixture.utc("18:59:59")
+        inputs = self.activation_fixture.fixture("staged", "AE", "DE")
+        inputs[1]["AE"]["captured_at_utc"] = oldest_child_at
+        staged = self.activation_fixture.verify("staged", inputs, not_before=oldest_child_at)
+        capture = dict(self.capture, staged_sha256=staged_fixture.pin(staged))
+        with self.assertRaisesRegex(ValueError, "Staged receipt must be current"):
+            self.verify(capture=capture, staged=staged)
 
     def test_cli_verifies_file_pins_and_keeps_hold_gates_false(self):
         with TemporaryDirectory() as directory:
@@ -341,6 +353,11 @@ class AdDestinationReadbackTest(TestCase):
         transition["start"] = staged_fixture.utc("19:04:01")
         with self.assertRaisesRegex(ValueError, "activation receipt is outside the action-time window"):
             self.verify(**transition)
+        for stage, oldest_child in (("serving", "19:02:59"), ("rollback", "19:05:59")):
+            with self.subTest(stage=stage):
+                transition = self.transition(stage, oldest_child_at=staged_fixture.utc(oldest_child))
+                with self.assertRaisesRegex(ValueError, "activation receipt is outside the action-time window"):
+                    self.verify(**transition)
         for stage in ("serving", "rollback"):
             for captured_at in ("19:00:00", staged_fixture.WINDOWS[stage][1], "19:09:00"):
                 with self.subTest(stage=stage, captured_at=captured_at):

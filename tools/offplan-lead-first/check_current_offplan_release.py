@@ -197,7 +197,8 @@ def verify_postlaunch(documents, pins, ads, now, *, route=UAE):
     staged_at = instant(before["latest_readback_utc"])
     paused_ads_at = instant(documents["ads_destinations"]["latest_ad_readback_utc"])
     serving_window = instant(transitions["not_before_utc"])
-    require(staged_at <= paused_ads_at < serving_window <= instant(serving["latest_readback_utc"])
+    require(staged_at <= paused_ads_at < serving_window <= instant(serving["earliest_readback_utc"])
+            <= instant(serving["latest_readback_utc"])
             <= instant(transitions["latest_ad_readback_utc"]) <= now
             and serving_window <= instant(click["clicked_at_utc"]) <= instant(receipt["accepted_at_utc"])
             <= instant(paid["provider"]["conversion_at_utc"]) <= now)
