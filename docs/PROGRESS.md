@@ -1,3 +1,7 @@
+## Off-plan search and sitemap exclusion · 29 November 2026
+
+The current UAE off-plan route is self-canonical and noindex. The 29 November public search, native page XML sitemap and declared RSS sitemap all exposed the URL. The opt-in discovery companion targets exact published off-plan page IDs and keeps direct access and unrelated WordPress queries available. Scoped PHP checks passed, including an unchanged legacy search harness. Hosted activation, cached response checks and complete navigation acceptance remain open. [Discovery correction](../tools/native-wordpress/README.md#off-plan-discovery-exclusion)
+
 ## Hosted off-plan route verification · 29 November 2026
 
 The read-only hosted route verifier joins the prior native draft batch, a later complete authenticated WordPress inventory, the exact forward plugin archive and a direct anonymous response capture. It checks selected page IDs, held route status, canonical and locale, enabled shared form, expected intake endpoints and served asset hashes. The release still requires actual hosted evidence, independent review, country and staffing approval, deployed measurement checks and a fresh Ads roster. The reconciled TEST remains excluded. [Verification instructions](../tools/offplan-lead-first/README.md#hosted-native-route-readback)
