@@ -1,3 +1,7 @@
+## Conversion action health · 30 November 2026
+
+The latest retained Google Ads readback showed the approved native action as Misconfigured. The release review now requires a current status and detail capture for that exact action, Ads scope and each selected route configuration. It holds missing or blocked diagnostics before activation and rechecks the archived health evidence before reconciling a later paid receipt. Current provider diagnostics and the live launch gates remain open. [Health review](../tools/offplan-lead-first/README.md#current-off-plan-release-review)
+
 ## India English provider evidence · 30 November 2026
 
 The offline release checks now bind India English page 26865, the approved native action and live GTM version to the exact reviewed India ad and paused scope. The report can recheck frozen prelaunch evidence for a later paid receipt without treating it as current readiness. All 170 off-plan and 86 measurement tests passed locally with synthetic fixtures. Hosted publication, current provider readbacks and launch gates remain open. The approved delivery TEST stays excluded. [Provider review](../tools/offplan-lead-first/measurement-release/README.md#india-english-provider-evidence-review)

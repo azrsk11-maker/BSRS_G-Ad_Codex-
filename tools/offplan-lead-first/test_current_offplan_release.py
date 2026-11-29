@@ -10,6 +10,7 @@ from unittest.mock import patch
 
 import check_current_offplan_release as checker
 from release_review_ads import verify_ads_evidence
+from release_review_hosted import DESTINATION_SHA256
 from test_release_review_ads import evidence as staged_evidence, utc
 from test_release_review_authority import fixture as authority_fixture
 from test_release_review_hosted import fixture as hosted_fixture
@@ -27,6 +28,26 @@ def technical_receipt():
         },
         "delivery_test": {"conversion_sent": False, "eligible_for_measurement": False, "replayed_here": False,
                           "matched_inbox_messages": 1, "matched_sheet_rows": 1},
+    }
+
+
+def healthy_provider(ads, configuration_by_route):
+    return {
+        "schema": "bsre.offplan.provider-action-health.v1",
+        "provenance": "AUTHENTICATED_GOOGLE_ADS_ACTION_HEALTH_READBACK",
+        "observed_at_utc": "2026-11-27T19:46:00Z",
+        "source_evidence_sha256": "c" * 64,
+        "account_id": ads["account_id"],
+        "scope_sha256": ads["scope_sha256"],
+        "action_id": "7873290954",
+        "destination_sha256": DESTINATION_SHA256,
+        "configuration_sha256_by_route": configuration_by_route,
+        "summary_tracking_status": "Awaiting conversions",
+        "blocking_setup_issues": [],
+        "readback_sources": {
+            "summary": "Google Ads Conversions Summary",
+            "action_detail": "Google Ads conversion action details",
+        },
     }
 
 
@@ -98,11 +119,13 @@ class CurrentOffplanReleaseTests(TestCase):
         inputs = {**staged_evidence("AE"), "technical_preflight": technical_receipt()}
         for name in (*checker.HOSTED_DOCUMENTS, *checker.MEASUREMENT_DOCUMENTS, *checker.AUTHORITY_DOCUMENTS):
             inputs[name] = {}
+        inputs[checker.PROVIDER_HEALTH_DOCUMENT] = {}
         for scope in ("fixture", "business"):
             pin, pins = self.make_review(inputs, scope=scope)
             with (patch.object(checker, "R7_SHA256", pins["technical_preflight"]),
                   patch.object(checker, "verify_hosted_evidence", return_value={"public_routes": {checker.UAE: 26751}}),
                   patch.object(checker, "verify_measurement_evidence", return_value={"configured_routes": {checker.UAE: {}}}),
+                  patch.object(checker, "verify_provider_health", return_value={"status": "PROVIDER_ACTION_HEALTH_MATCHED"}),
                   patch.object(checker, "verify_authority_evidence", return_value={"reviewed_markets": ["AE"]})):
                 result = self.report(pin)
             self.assertTrue(all(gate["status"] == "MATCHED" for gate in result["prelaunch"].values()))
@@ -138,6 +161,7 @@ class CurrentOffplanReleaseTests(TestCase):
                                        settings_capture_sha256=inputs["ads_staged"]["settings_capture_sha256"],
                                        destination_receipt_sha256=pins["ads_destinations"])
         inputs.update(hosted, authority=authority, technical_preflight=technical_receipt())
+        inputs[checker.PROVIDER_HEALTH_DOCUMENT] = healthy_provider(ads, {checker.UAE: config_pin})
 
         pin, _ = self.make_review(inputs)
         result = self.report(pin)
@@ -146,6 +170,17 @@ class CurrentOffplanReleaseTests(TestCase):
         self.assertEqual(result["status"], "SYNTHETIC_FIXTURE_ONLY")
         self.assertFalse(result["prelaunch_evidence_matched"])
         self.assert_no_authority(result)
+
+        health = inputs.pop(checker.PROVIDER_HEALTH_DOCUMENT)
+        pin, _ = self.make_review(inputs)
+        self.assertEqual(self.report(pin)["prelaunch"]["provider_action_health"]["missing"],
+                         [checker.PROVIDER_HEALTH_DOCUMENT])
+        inputs[checker.PROVIDER_HEALTH_DOCUMENT] = {**health, "summary_tracking_status": "Misconfigured"}
+        pin, _ = self.make_review(inputs)
+        held = self.report(pin)["prelaunch"]
+        self.assertEqual(held["measurement_configuration"]["status"], "MATCHED")
+        self.assertEqual(held["provider_action_health"]["status"], "HOLD")
+        inputs[checker.PROVIDER_HEALTH_DOCUMENT] = health
 
         inputs["hosted_cutover"]["scope_sha256"] = "f" * 64
         pin, _ = self.make_review(inputs)
@@ -244,6 +279,11 @@ class CurrentOffplanReleaseTests(TestCase):
                     india_provider_configuration_sha256=pins["india_provider_configuration"],
                 )
                 docs.update(hosted)
+                docs[checker.PROVIDER_HEALTH_DOCUMENT] = healthy_provider(
+                    {"account_id": docs["ads_scope"]["account_id"], "scope_sha256": pins["ads_scope"]},
+                    {path: pins["provider_configuration" if path == checker.UAE else "india_provider_configuration"]
+                     for path in routes},
+                )
                 self.add_paid(docs, pins, checker.INDIA, 1500 if "AE" in countries else 500)
                 pin, _ = self.make_review(docs)
                 self.now = checker.instant("2026-11-28T01:00:00Z")
@@ -259,6 +299,12 @@ class CurrentOffplanReleaseTests(TestCase):
                 waiting = self.report(pin)
                 self.assertEqual(waiting["postlaunch"]["status"], "AWAITING_GENUINE_PAID_EVIDENCE")
                 self.assertEqual(waiting["india_english_postlaunch"]["status"], "AWAITING_GENUINE_PAID_EVIDENCE")
+
+                health = docs.pop(checker.PROVIDER_HEALTH_DOCUMENT)
+                pin, _ = self.make_review(docs)
+                self.assertEqual(self.report(pin)["india_english_postlaunch"]["missing"],
+                                 [checker.PROVIDER_HEALTH_DOCUMENT])
+                docs[checker.PROVIDER_HEALTH_DOCUMENT] = health
 
                 if "AE" in countries:
                     incomplete = {name: data for name, data in docs.items() if name != "provider_configuration_receipt"}
