@@ -1,5 +1,6 @@
 // Addendum 24.7: per-page evidence consistency, never authenticated acceptance.
 import {pathToFileURL} from 'node:url';
+import {parseStrictJSON} from './evidence-json.mjs';
 
 export const PAGE_TEST_IDS = Object.freeze(Array.from({length:30}, (_, i) => `WT-${String(i+1).padStart(3,'0')}`)
   .filter(id => !['WT-001','WT-003','WT-004','WT-009','WT-027'].includes(id)));
@@ -34,36 +35,6 @@ function destination(value) {
       (url.protocol === 'mailto:' && /^mailto:[A-Za-z0-9._+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/.test(value));
   } catch { return false; }
 }
-function parseStrictJSON(text) {
-  let at=0;
-  const whitespace=()=>{while (at<text.length && /[\x20\t\r\n]/.test(text[at])) at++;};
-  const string=()=>{
-    const start=at++; if (text[start]!=='"') throw Error();
-    while (at<text.length) {
-      if (text[at]==='"') {at++;return JSON.parse(text.slice(start,at));}
-      if (text[at]==='\\') at++;
-      at++;
-    }
-    throw Error();
-  };
-  const scalar=/(?:true|false|null|-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?)/y;
-  const value=depth=>{
-    if (depth>64) throw Error(); whitespace();
-    if (text[at]==='"') {string();return;}
-    if (text[at]==='{' || text[at]==='[') {
-      const isObject=text[at++]==='{',end=isObject?'}':']',keys=new Set(); whitespace();
-      if (text[at]===end) {at++;return;}
-      while (true) {
-        if (isObject) {whitespace();const key=string();if(keys.has(key))throw Error();keys.add(key);whitespace();if(text[at++]!==':')throw Error();}
-        value(depth+1);whitespace();if(text[at]===end){at++;return;}if(text[at++]!==',')throw Error();
-      }
-    }
-    scalar.lastIndex=at;const match=scalar.exec(text);if(!match)throw Error();at=scalar.lastIndex;
-  };
-  value(0);whitespace();if(at!==text.length)throw Error();
-  return JSON.parse(text,(_key,item)=>{if(typeof item==='number' && !Number.isFinite(item))throw Error();return item;});
-}
-
 export function validateTrackingMatrix(matrix, context) {
   const errors=[]; let pending=0, completed=0;
   const need=(condition,code) => { if (!condition) errors.push(code); };

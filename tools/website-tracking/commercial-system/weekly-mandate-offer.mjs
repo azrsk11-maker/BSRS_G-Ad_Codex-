@@ -1,5 +1,6 @@
 /** Offline weekly counts over a separately reviewed mandate and offer ledger extract. */
 import {createHash} from 'node:crypto';
+import {parseStrictJSON} from '../evidence-json.mjs';
 
 const REVIEW_FIELDS = [
   'schema', 'scope', 'source_ref', 'approval_ref', 'ledger_sha256', 'complete',
@@ -77,7 +78,7 @@ function countOutcomes(rows, from, to, evidenceAsOf) {
 }
 
 function readJson(bytes) {
-  return JSON.parse(new TextDecoder('utf-8', {fatal: true, ignoreBOM: true}).decode(bytes));
+  return parseStrictJSON(new TextDecoder('utf-8', {fatal: true, ignoreBOM: true}).decode(bytes));
 }
 
 function calculate(window, {ledgerBytes, reviewBytes, approvedReviewSha256, now_utc}) {

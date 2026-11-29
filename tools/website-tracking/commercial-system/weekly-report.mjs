@@ -1,5 +1,6 @@
 /** Offline composition for one complete Dubai trading week. */
 import {createHash} from 'node:crypto';
+import {parseStrictJSON} from '../evidence-json.mjs';
 import {reconcileCollectionPostings} from './collection-postings.mjs';
 import {
   commercialReport,
@@ -31,7 +32,7 @@ function approvedViewingReview({reviewBytes, approvedReviewSha256}) {
   const snapshot = copyBytes(reviewBytes, MAX_REVIEW_BYTES);
   if (snapshot === null) return null;
   try {
-    const review = JSON.parse(new TextDecoder('utf-8', {fatal: true, ignoreBOM: true}).decode(snapshot));
+    const review = parseStrictJSON(new TextDecoder('utf-8', {fatal: true, ignoreBOM: true}).decode(snapshot));
     if (review?.scope === 'fixture' || createHash('sha256').update(snapshot).digest('hex') === approvedReviewSha256) {
       return review;
     }

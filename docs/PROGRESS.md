@@ -1,3 +1,9 @@
+## Lead evidence integrity and localization performance · 30 November 2026
+
+The qualified outcome queue now honors a recorded withdrawal when an outcome ownership change conflicts with existing reservations. It removes stored click details and owner approval without transferring ownership. A regression verified that the older approved snapshot could no longer project the withdrawn outcome. Weekly commercial reports now reject ambiguous JSON object keys in the reviewed outcome inputs, leaving the affected counts unknown and preserving independently validated sections. Real Data Manager access, live operating and Finance evidence, and exact-head native acceptance remain open. [Private queue](../tools/qualified-export-source/README.md) · [Weekly commercial report](../tools/website-tracking/commercial-system/README.md)
+
+The localization compiler reuses the service form rendered for each language and still applies the exact market locale. In six alternating local builds, the median fell from 1.548 to 1.066 seconds. All 423 artifacts reproduced byte for byte. The verifier rejected a rehashed form with the wrong market locale. [Localization compiler](../tools/offplan-lead-first/service-localization/README.md)
+
 ## Installed predecessor and India English review · 30 November 2026
 
 The hosted review now requires a fresh authenticated export of the installed Enquiries 0.2.12 plugin before the 0.2.29 cutover. The existing comparator checks all 30 retained predecessor files. The dated authenticated export still matches those bytes and is correctly held outside its review window. The 0.2.30 incident recovery remains separately scoped. Local verification passed 211 off-plan and 86 measurement tests. [Hosted review evidence](../tools/offplan-lead-first/README.md#current-off-plan-release-review)

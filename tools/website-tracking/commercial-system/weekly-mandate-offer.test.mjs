@@ -75,6 +75,16 @@ function held(result, reason) {
   assert.equal(result.evidence, null);
 }
 
+test('a pinned mandate extract with duplicate stage keys leaves both counts unknown', () => {
+  const options = input([row(1)]);
+  options.ledgerBytes = Buffer.from(options.ledgerBytes.toString('utf8')
+    .replace('"stage":"mandate_signed"', '"stage":"offer_submitted","stage":"mandate_signed"'));
+  const review = JSON.parse(options.reviewBytes.toString('utf8'));
+  options.reviewBytes = json({...review, ledger_sha256: sha(options.ledgerBytes)});
+  options.approvedReviewSha256 = sha(options.reviewBytes);
+  held(calculate(options), 'MANDATE_OFFER_EXTRACT_INVALID');
+});
+
 test('counts each genuine-shaped event once by occurrence in the Dubai week while preserving Finance', () => {
   const mandate = row(1, 'mandate_signed', {occurred_at_utc: from});
   const repeated = Object.fromEntries(Object.entries(mandate).reverse());

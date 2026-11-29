@@ -196,7 +196,7 @@ class FormText(HTMLParser):
             self.spans.append((self.source_offset(), len(data), replacement))
 
 
-def render_form(fixture, role, locale, english, localized, compiler):
+def render_form(fixture, role, english, localized, compiler):
     original = compiler.form_fragment(fixture)
     captions, hints = service_text_map(role, english, localized, source_words(compiler), compiler)
     parser = FormText(original, captions, hints, localized["base"]["html.noscript"])
@@ -208,7 +208,7 @@ def render_form(fixture, role, locale, english, localized, compiler):
                            f"<legend>{legend}</legend>", output)
     base.check(count == 1 and output.count("</form>") == 1, f"Unexpected fixture markup: {role}")
     output = output.replace("</form>", "</fieldset></div>")
-    return output.replace('id="enquiry"', f'id="enquiry" lang="{locale}"', 1)
+    return output
 
 
 def href_for(role, locale, from_role):
@@ -238,7 +238,7 @@ def review_search_terms(country, locale, role, terms, language_ref):
                    "release_scope": "PREPARED_HOLD"}
 
 
-def render_service(role, locale, market, pack, english, fixture, compiler, offplan_title):
+def render_service(role, locale, market, pack, form, offplan_title):
     titles, intros, extra = (pack["service"][key] for key in ("page_titles", "page_intros", "extra_form"))
     strings = pack["base"].copy()
     e = base.esc
@@ -258,7 +258,8 @@ def render_service(role, locale, market, pack, english, fixture, compiler, offpl
         f'<li>{e((extra[key[6:]] if key.startswith("extra.") else strings[key]).rstrip(" *"))}</li>'
         for key in FIELDS[role]
     )
-    copy = {"cta_url": "#enquiry", "bullets": bullets, "form": render_form(fixture, role, locale, english, pack, compiler)}
+    form = form.replace('id="enquiry"', f'id="enquiry" lang="{locale}"', 1)
+    copy = {"cta_url": "#enquiry", "bullets": bullets, "form": form}
     nav = f'<a href="{href_for("hub",locale,role)}">{e(titles["hub"])}</a>'
     return base.render_enquiry_shell(market, locale, pack["direction"], strings, copy, nav_extra=nav)
 
@@ -279,6 +280,11 @@ def build():
     fixtures = {
         role: (base.FORM_FIXTURE.parent / f"{role}.html").read_text(encoding="utf-8")
         for role in ROLES if role not in {"hub", "off-plan"}
+    }
+    localized_forms = {
+        (language, role): render_form(fixture, role, english, pack, compiler)
+        for language, pack in locale_packs.items()
+        for role, fixture in fixtures.items()
     }
     outputs = {}
     index_rows, page_map, all_keywords, campaign_language_map = [], [], [], []
@@ -315,8 +321,8 @@ def build():
                     )
                 else:
                     preview = f"{folder}/{role}/{locale}.html"
-                    outputs[preview] = render_service(role, locale, market, pack, english, fixtures.get(role),
-                                                      compiler, offplan_title)
+                    outputs[preview] = render_service(role, locale, market, pack,
+                                                      localized_forms.get((language, role)), offplan_title)
                     all_keywords.extend(
                         review_search_terms(code, locale, role, pack["service"]["keyword_intents"][role],
                                             references["language_catalog"]["criteria"][language])

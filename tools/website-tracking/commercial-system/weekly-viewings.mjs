@@ -1,5 +1,6 @@
 /** Offline composition over a trusted, reviewed private viewing extract. */
 import {createHash} from 'node:crypto';
+import {parseStrictJSON} from '../evidence-json.mjs';
 
 const MAX_BYTES = 8 * 1024 * 1024;
 const MAX_ROWS = 10000;
@@ -69,7 +70,7 @@ function readExtract(window, options) {
   require(Buffer.isBuffer(ledgerBytes) && ledgerBytes.length <= MAX_BYTES, 'VIEWING_EXTRACT_BYTES_REQUIRED');
   const bytes = Buffer.from(ledgerBytes);
   require(createHash('sha256').update(bytes).digest('hex') === review.ledger_sha256, 'VIEWING_EXTRACT_HASH_MISMATCH');
-  const rows = JSON.parse(new TextDecoder('utf-8', {fatal: true, ignoreBOM: true}).decode(bytes));
+  const rows = parseStrictJSON(new TextDecoder('utf-8', {fatal: true, ignoreBOM: true}).decode(bytes));
   require(Array.isArray(rows) && rows.length <= MAX_ROWS, 'VIEWING_EXTRACT_ROWS_INVALID');
   return {rows, from, to, evidenceAsOf, review};
 }

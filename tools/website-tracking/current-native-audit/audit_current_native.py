@@ -12,7 +12,7 @@ import subprocess
 import tempfile
 
 OWN = Path(__file__).resolve().parent
-SCOPE_SHA256 = 'a47cafd7e8808432f2908fa1d38d2f89a21bf70f0253acdfb374f22d3382d7fe'
+SCOPE_SHA256 = 'f2708f3f0308265cd77df96de24168ae2afde778663f2a8035efd10a35277e45'
 PHASE = 'current_g36_physical_identity'
 BUDGET_DIR = 'g39-native-log-audit-budget30-20261117'
 
