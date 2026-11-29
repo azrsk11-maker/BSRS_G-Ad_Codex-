@@ -1,5 +1,16 @@
 # Off-plan lead-first country package
 
+## WordPress review kit
+
+Assemble the already reviewed WordPress components and the English notice into one private archive. The [operator note](wordpress-review-kit.md) describes the independent roles of the forward archive, scoped recovery, dated preimage and discovery companion. The notice remains a review fragment pending exact editable placement and approval.
+
+```text
+python3 -B tools/offplan-lead-first/assemble_wordpress_review_kit.py build WORDPRESS_REVIEW.zip --forward FORWARD.zip --recovery SCOPED_RECOVERY.zip --preimage DATED_PREIMAGE.zip --discovery DISCOVERY.zip
+python3 -B tools/offplan-lead-first/assemble_wordpress_review_kit.py verify WORDPRESS_REVIEW.zip
+```
+
+Keep the kit private and extract its components for independently authorized actions. The kit verifier confirms the exact member inventory, component roles and bytes. Hosted acceptance and provider publication retain their existing reviews.
+
 ## Current off-plan release review
 
 [`check_current_offplan_release.py`](check_current_offplan_release.py) joins separately reviewed receipts for the current 0.2.29 forward package, 0.2.30 direct recovery package and selected off-plan Search scope. Keep the JSON files in a private directory. The authenticated reviewer supplies the independent SHA-256 for the manifest and verifies the actual source evidence. Each manifest entry binds one named JSON file to its exact bytes.

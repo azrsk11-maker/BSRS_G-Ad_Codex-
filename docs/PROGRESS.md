@@ -1,3 +1,7 @@
+## Verified WordPress review kit · 30 November 2026
+
+The private review kit assembles the exact 0.2.29 forward, 0.2.30 scoped recovery, dated 0.2.12 preimage and Discovery 0.1.0 ZIPs with the English notice draft. Its manifest separates component roles from approval. The exact inventory and hashes matched on readback, including 151 files across the four inner archives. Seven focused tests cover crossed archives, extra or missing members, manifest edits and overwrite protection. All 198 off-plan and 86 measurement tests passed locally. The kit preserves existing hosted, privacy, tracking and Ads acceptance gates. [WordPress review kit](../tools/offplan-lead-first/README.md#wordpress-review-kit)
+
 ## Hosted discovery acceptance · 30 November 2026
 
 The current release review now binds anonymous discovery evidence to each published route and its exact hosted readback. Direct responses must preserve the canonical URL and noindex. The required public search, navigation, XML and RSS surfaces must exclude the paid URL while ordinary controls remain visible. The reviewed inventory also accounts for optional discovery surfaces. All 191 off-plan and 86 measurement tests passed locally. Actual hosted discovery and launch acceptance remain open. [Discovery evidence](../tools/offplan-lead-first/README.md#current-off-plan-release-review)
