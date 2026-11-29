@@ -1,3 +1,9 @@
+## Sharjah registered market evidence · 29 November 2026
+
+The verified Sharjah H1 2026 record distinguishes all registry activity from 16,426 sale transactions and reconciles that sales total to four property classes. The release combines sales, usufruct sales and initial sale contracts. Residential purchases provide shared context for the off-plan and ready families. Commercial purchases have a distinct count. [Evidence](audit/SHARJAH_H1_2026_REGISTERED_MARKET_EVIDENCE.json) · [Sharjah 24](https://sharjah24.ae/en/Articles/2026/07/15/AL014) · [Emirates News Agency](https://www.wam.ae/en/article/c18fnby-sharjah-real-estate-transactions-reach-aed295)
+
+The publications supply no sale-stage or leasing counts. G096 remains open and individual slots, keywords and signals still require their own evidence and review.
+
 ## Abu Dhabi registered market evidence · 29 November 2026
 
 Nine dated H1 2026 measures add Abu Dhabi market context for the existing off-plan, ready and secondary, residential rental, and commercial leasing families. The record retains the reporting population, units, official source date and exact response hash. It distinguishes off-plan shares by deal count and sale value, and separates active leases from office and retail supply. [Evidence](audit/ADREC_H1_2026_REGISTERED_MARKET_EVIDENCE.json) · [ADREC release](https://adrec.gov.ae/en/news/press-29---adrec-releases-the-abu-dhabi-real-estate-market-report-for-h1-2026)
