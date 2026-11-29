@@ -1,3 +1,37 @@
+## Integrated off-plan 0.2.26 and 0.2.27 review · 29 November 2026
+
+The integrated branch brings forward exact `0.2.26` and recovery `0.2.27`, the English notice placement, staffed ad schedule checks and provider receipt matching. Both current provider observations require the exact `0.2.26` archive. Historic GTM acquisition and R5 evidence retain their original scope. The staged activation and exact weekly schedule review can be compared against the same pinned Settings capture. The package and check results remain under review. Hosted acceptance, editorial approval, staffing, genuine attribution and action-time Ads gates remain open.
+
+## Exact regional receipt recovery · 29 November 2026
+
+The held `0.2.27` recovery profile reproduces the exact 59-member archive from `0.2.26`. Four native cutovers passed 187 checks across 53 local requests. They cover linked and pending French and Traditional Chinese, Arabic and Hindi, and French-English with an earlier refusal or grant. The granted case reused one Chrome document and exercised the actual named-pipe MariaDB lock. The cutovers kept the original receipt IDs, resolved pending links through the existing signed receiver and returned confirmed repeats locally. All five edited PHP members linted and all 59 scoped release-tool tests passed. [Recovery profile](../tools/offplan-lead-first/measurement-release/README.md#regional-receipt-recovery-0227)
+
+The exact local engineering evidence covers the proposed pair. Hosted preimage, lock domain, approval, live tracking and campaign activation remain open.
+
+## French and Traditional Chinese intake repeat · 28 November 2026
+
+Exact forward `0.2.24` r2 returned stable receipts on both localized paths but relayed exact repeats to the receiver. The retained receiver implementation deduplicated the synthetic attempts. The held `0.2.26` profile returns fully linked acceptance locally for these two intake-only routes, with the existing signed relay available for pending delivery. A stock WordPress upgrade from the exact prior archive kept both accepted rows and responses unchanged and returned each repeat with zero new relay calls. All 37 isolated upgrade checks passed. [Reproducible review profile](../tools/offplan-lead-first/measurement-release/README.md#french-and-traditional-chinese-intake-repeat-0226)
+
+The exact `0.2.27` recovery has separate local validation above. Hosted release remains open and the previously approved production TEST remains excluded from measurement.
+
+## English enquiry notice placement · 28 November 2026
+
+The public WordPress Pages readback confirmed published page `26761` and its existing “Your choices” heading. The offline composer places the exact English measurement addendum before that heading and preserves every byte of the surrounding rendered notice. Eight focused tests cover placement, capture and identity drift, wrong input scope, missing or repeated headings, duplicate disclosures, active markup and declarations omitted by the XML parser. All six privacy drafts continue to verify. [Placement tool](../tools/offplan-lead-first/privacy-addendum/README.md#review-english-placement)
+
+The preview stays in review. The current editable WordPress page and rollback revision, exact placement approval, localized notice bindings, operational privacy acceptance and hosted release remain open.
+
+## Staffed off-plan schedule reconciliation · 28 November 2026
+
+The staffed schedule checker compared the pinned all-status grid against the five prepared Search parents at AED2,500 aggregate average per day. UAE's dated grid showed 10:00–19:00, while Germany, France, India and Taiwan showed all-day. The exact-detail checker binds the original readback, observed Dubai account zone and fresh verification window before accepting seven daily rows with zero bid adjustments. All 63 scoped off-plan tests passed. [Review command](../tools/offplan-lead-first/README.md#staffed-schedule-reconciliation)
+
+Fresh authenticated details and separate authorization for any required Ads changes are still open. No Ads setting or status changed.
+
+## Canonical UAE provider receipt reconciliation · 28 November 2026
+
+The offline checker separates exact WordPress, GTM and Google Ads configuration from the later reconciliation of a genuine paid click, signed enquiry receipt and single attributed Ads action. It rejects the recorded delivery TEST, replays, duplicate and alternate actions, and mismatched identifiers or timestamps. The existing private R5 records return HOLD. All 31 focused tests passed. [Provider evidence review](../tools/offplan-lead-first/measurement-release/README.md#canonical-uae-provider-evidence-review)
+
+The report review distinguishes a paid click, a browser transaction request and Ads action aggregates. A pinned aggregate report can be recorded on HOLD. It leaves transaction-level attribution and deduplication unverified. An aggregate projected as an exact paid transaction is rejected. All 11 focused receipt tests passed. Actual correlated provider evidence and independent acceptance remain open.
+
 ## Integrated off-plan review branch - 28 November 2026
 
 This branch joins the canonical query validation, regional privacy drafts, Arabic and Hindi native intake, and route-preserving recovery work against the same base. The individual experiments and their evidence remain independently scoped. The branch prepares an exact review package. Production publication and Ads activation require the current hosted, privacy, market, operational and provider evidence and the separate release decision.

@@ -315,6 +315,8 @@ Existing package versions ignore the new map. Before any removal or downgrade of
 
 ## Route-preserving intake recovery 0.2.25
 
+The `0.2.25` version remains scoped to recovery from its reviewed forward package. The French and Traditional Chinese accepted-repeat improvement has a separate forward profile below.
+
 The held `regional-recovery-0225` profile preserves the two new Arabic and Hindi forms, exact assets, CMS assumptions and separate page map from `0.2.24` revision 2. It keeps both forms intake-only. Their original pending requests use the existing signed, idempotent receiver. A linked receipt returns locally on an exact repeat.
 
 The recovery package disables optional advertising on the three English aliases using the existing scope, and carries the r3 lock and linked-receipt code for granted pending captures. It also accepts an acknowledged refusal from the earlier browser when the retained intake capture matches the original body and the alias-derived receipt key. Recovery creates no new capture from a stale decision and restores no optional consent. Germany's local-language choice still uses the dedicated token. The release retains the strict canonical query validator.
@@ -334,3 +336,43 @@ python -B tools/offplan-lead-first/measurement-release/check_gtm_publication.py 
 ```
 
 The checker matches the version ID, exact reviewed bootstrap and its one page-view trigger. The current empty version, the draft export and a version with changed content all hold. A match checks the saved content against the recorded live version. Verify the observation's source separately and collect delivery and attribution evidence independently.
+
+## French and Traditional Chinese intake repeat 0.2.26
+
+The `regional-replay-0226` profile changes the exact `0.2.24` r2 entrypoint version and country transport. After the existing route, request-body and capture checks, French and Traditional Chinese intake can return the original accepted IDs locally when the receipt is fully linked and `delivery_pending` is explicitly clear. The private receiver still handles unlinked or uncertain delivery. Both paths keep optional measurement denied.
+
+```text
+python -B tools/offplan-lead-first/measurement-release/compose_country_review.py BASE_0224_R2_ZIP OUTPUT_ZIP --profile regional-replay-0226
+```
+
+The review archive has 59 members and SHA-256 `d48af0e98eaed162500cdf90ed498daa7751c6b75af4470b63facb2ab192c384`. It preserves the existing locale and CMS bindings. The `0.2.25` recovery profile would use the receiver again for these two repeats. Qualify an exact recovery path for `0.2.26` before hosted deployment.
+
+## Regional receipt recovery 0.2.27
+
+The `regional-recovery-0227` profile is an upward version replacement for exact `0.2.26`. It preserves the reviewed `0.2.25` Arabic, Hindi and scoped English recovery behavior and keeps the `0.2.26` local repeat for confirmed French and Traditional Chinese receipts. Pending delivery still uses the signed receiver. The profile preserves locale bindings and the intake record schema.
+
+```text
+python -B tools/offplan-lead-first/measurement-release/compose_country_review.py BASE_0226_ZIP OUTPUT_ZIP --profile regional-recovery-0227
+```
+
+This composes 59 members with SHA-256 `6ecf1ad37d3002bf6bb59835e700707bb82d00bdeb40e58271e507eb79683623` from forward SHA-256 `d48af0e98eaed162500cdf90ed498daa7751c6b75af4470b63facb2ab192c384`. The native proof uses disposable WordPress, exact pending and linked records and outbound guards. Before any authorized hosted recovery, verify the actual installed bytes, database lock domain, safe restoration and receipt reconciliation.
+
+## Canonical UAE provider evidence review
+
+Use `check_provider_receipt.py` with privately held projections and SHA-256 pins supplied by the reviewer. This integrated review binds the exact `0.2.26` forward package and canonical WordPress page, the owned GTM live export and pinned original capture, and the approved Secondary Ads action. Configuration alone returns `HOLD`. The dated `0.2.24` R5 report also returns `HOLD` and retains its original scope.
+
+```text
+python -B tools/offplan-lead-first/measurement-release/check_provider_receipt.py CONFIG CONFIG_SHA256 --gtm-export LIVE_EXPORT --gtm-observation LIVE_OBSERVATION --gtm-capture ORIGINAL_CAPTURE
+```
+
+For separately authorized review of a genuine event, add `--paid-receipt PAID --paid-sha256 PAID_SHA256 --excluded-test-capture ORIGINAL_DELIVERY_TEST_RECEIPT`. The [projection fields](check_provider_receipt.py) bind the exact UAE off-plan ad, a signed intake receipt and one attributed conversion on the approved native action. Use exact UTC timestamps and SHA-256 digests of the original case-sensitive click identifier and Ads transaction ID across the reviewed observations. Keep the original evidence private. The checker reads the pinned TEST receipt locally to exclude its transaction even if the paid projection mislabels it. Missing evidence or provenance, replay and a scope mismatch return `HOLD`.
+
+The three observations support different parts of the evidence review.
+
+- Google Ads API v26 `click_view.gclid` supports the click observation. It supplies a click identifier in the click reporting resource. [Click view field reference](https://developers.google.com/google-ads/api/fields/v26/click_view)
+- The browser transaction ID and its network `oid` parameter are send-side evidence that can be compared with the signed receipt. Google says transaction IDs are used to suppress duplicate conversions and are unavailable in Google Ads reports. [Google Ads transaction ID guidance](https://support.google.com/google-ads/answer/6386790)
+- Google Ads conversion reporting exposes aggregate metrics segmented by conversion action. Those metrics support action-level observation. One conversion in the aggregate and a matching browser transaction ID leave receipt-level attribution and deduplication unverified. [Google Ads API conversion reporting](https://developers.google.com/google-ads/api/docs/conversions/reporting)
+
+An ordinary aggregate report presented as the per-event provider observation returns `HOLD`. To record a separately pinned aggregate-only projection, use the same `--paid-receipt` and `--paid-sha256` options with schema `bsre.offplan.ads-action-aggregate.v1`. Supply `configuration_sha256` and an `aggregate` object with `account`, `action_id`, `observed_at_utc`, `source_evidence_sha256` and provenance `AUTHENTICATED_GOOGLE_ADS_AGGREGATE_ACTION_REPORT`. The result records the projection digest, leaves paid attribution unmatched and exits with `HOLD`.
+
+An exact paid evidence match requires independently verified originals that correlate the click, receipt and attributed provider event. Availability of a suitable transaction-level provider record remains open. Every result carries `launch_ready: false` and `activation_authorized: false`.
