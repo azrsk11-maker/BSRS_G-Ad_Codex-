@@ -19,6 +19,7 @@ class Preview(HTMLParser):
         self.references = []
         self.links = []
         self.attributes = {}
+        self.enquiry_locale = None
         self.disabled_fieldsets = 0
         self.feed(text)
         self.close()
@@ -38,6 +39,8 @@ class Preview(HTMLParser):
         if "id" in attrs:
             assert attrs["id"] not in self.ids
             self.ids.add(attrs["id"])
+            if attrs["id"] == "enquiry":
+                self.enquiry_locale = attrs.get("lang")
         for attr in ("aria-labelledby", "aria-describedby", "for"):
             if attr in attrs:
                 self.references.extend(attrs[attr].split())
@@ -94,6 +97,7 @@ def verify_pages(root, pages, expected_langs, mapping):
             assert page_parser.tags["fieldset"] == 0
         else:
             assert page_parser.tags["fieldset"] == 1
+            assert page_parser.enquiry_locale == locale, (country, locale, role)
             assert FormContract(text, "fieldset").controls == mapping[role]["control_order"], (country, locale, role)
             assert {base.CALL, base.WHATSAPP, base.LIVE_PRIVACY} <= set(page_parser.links)
     assert set(keys.values()) == {1} and len(keys) == 210
