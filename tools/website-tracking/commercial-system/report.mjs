@@ -22,7 +22,7 @@ const qualificationInstant=value=>{
 };
 const compareQualificationInstants=(left,right)=>left.milliseconds-right.milliseconds||
   (left.remainder===right.remainder?0:left.remainder<right.remainder?-1:1);
-function reportWindow(input){
+export function reportWindow(input){
   const from=stamp(input.from),to=stamp(input.to);
   require(from<to,'VALID_REPORT_WINDOW_REQUIRED');
   require([input.from,input.to].every(value=>qualificationInstant(value).remainder===''&&

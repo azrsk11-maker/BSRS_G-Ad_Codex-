@@ -1,3 +1,7 @@
+## Joined weekly commercial report · 30 November 2026
+
+The weekly report now reconciles reviewed finance posting identities and composes bookings, attendance, signed mandates and submitted offers for the same Dubai week. Authorization for each outcome ledger binds its exact review bytes. The reviewed inputs are snapshotted before the isolated history audit. Missing or changed viewing approval leaves the viewing figures unknown while the independently reviewed commercial outcomes remain available. All 88 scoped Node checks and 15 qualification-history integration checks passed with synthetic evidence. The first actual weekly cycle still requires the corresponding source records and approvals. [Weekly entry point](../tools/website-tracking/commercial-system/README.md#weekly-commercial-entry-point)
+
 ## Weekly commercial counts and media planning · 30 November 2026
 
 The weekly commercial composer now reports signed mandates and submitted offers using separate reviewed ledger occurrences. It preserves existing finance figures and keeps synthetic counts separate. All 47 focused commercial tests passed with zero skips. The first actual weekly review still requires its reviewed source records. [Report contract](../tools/website-tracking/commercial-system/README.md#weekly-signed-mandates-and-submitted-offers)
