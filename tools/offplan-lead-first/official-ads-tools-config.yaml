@@ -1,0 +1,12 @@
+namespaces:
+  customers: false
+  search:
+    enabled: true
+    enabled_tools:
+      - search
+  metadata:
+    enabled: true
+    enabled_tools:
+      - get_resource_metadata
+  labels: false
+  assets: false
