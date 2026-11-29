@@ -1,3 +1,9 @@
+## Ras Al Khaimah registered market evidence · 29 November 2026
+
+The verified Q3 2026 municipal reports separate sales, mortgage registrations and waivers. The separate CY2025 yearbook adds sale values for freehold villas, freehold apartments, commercial units and commercial land. The reporting periods and transaction populations remain distinct. These measures support dated purchase-market context for the existing off-plan, ready and secondary, and commercial purchase planning families. [Evidence](audit/RAK_REGISTERED_MARKET_EVIDENCE_2025_Q3_2026.json) · [Source verification](audit/RAK_REGISTERED_MARKET_VERIFICATION_2025_Q3_2026.json) · [Municipality reports](https://mun.rak.ae/home/rak-municipality/organizational-structure/lands-properties-sector/) · [Statistics Center yearbook](https://css.rak.ae/en/syvb2026/)
+
+The verification reconciled the three monthly charts, six quarter totals and the annual property tables within their published precision. G096 remains open, with no individual keywords, signals or slots accepted.
+
 ## Dubai registered market evidence · 29 November 2026
 
 Dubai Land Department’s annual review and separate Q1 2026 releases supply dated Dubai context for five existing planning families. The annual evidence preserves registered sales, all real estate transactions and the narrower investment table as distinct populations. The investment table’s off-plan share uses only that table’s denominator. Q1 registrations, procedures and rentals retain their separately published scopes. [Evidence](audit/DLD_DUBAI_REGISTERED_MARKET_EVIDENCE_2025_Q1_2026.json) · [Source verification](audit/DLD_DUBAI_REGISTERED_MARKET_VERIFICATION_2025_Q1_2026.json) · [Dubai Land Department annual review](https://dubailand.gov.ae/en/open-data/research/dubai-real-estate-market-annual-data-review-2025/)
