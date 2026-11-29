@@ -80,7 +80,8 @@ class ProviderReceiptTests(unittest.TestCase):
                          "producer": "NATIVE_WEBSITE_ACTION", "attributed_count": 1, "duplicate_count": 0},
         }
 
-    def review(self, *, config=None, paid=None, with_paid=True, bad_paid_pin=False, with_exclusion=True):
+    def review(self, *, config=None, paid=None, with_paid=True, bad_paid_pin=False, with_exclusion=True,
+               forward_version="0.2.26"):
         config = deepcopy(self.config if config is None else config)
         self.observation["live_export_sha256"] = put_json(self.export_path, self.export)
         config["gtm"]["source_evidence_sha256"] = put_json(self.observation_path, self.observation)
@@ -93,7 +94,8 @@ class ProviderReceiptTests(unittest.TestCase):
             paid_args = {"paid_receipt": self.paid_path, "paid_sha256": "f" * 64 if bad_paid_pin else paid_hash}
         return checker.review(self.config_path, config_hash, gtm_export=self.export_path,
                               gtm_observation=self.observation_path, gtm_capture=self.original_path,
-                              excluded_test_capture=self.excluded_path if with_exclusion else None, **paid_args)
+                              excluded_test_capture=self.excluded_path if with_exclusion else None,
+                              forward_version=forward_version, **paid_args)
 
     def assert_held(self, result, *, configured=False):
         self.assertEqual(result["status"], "HOLD")
@@ -107,6 +109,42 @@ class ProviderReceiptTests(unittest.TestCase):
         self.assert_held(result, configured=True)
         self.assertEqual(result["configuration_sha256"], sha256(self.config_path.read_bytes()).hexdigest())
         self.assertNotIn("paid_sha256", result)
+
+    def test_localized_forward_accepts_only_the_selected_exact_pair(self):
+        self.config["wordpress"]["archive_sha256"] = checker.LOCALIZED_FORWARD_SHA256
+        self.paid["receipt"]["archive_sha256"] = checker.LOCALIZED_FORWARD_SHA256
+        self.assert_held(self.review())
+        result = self.review(forward_version="0.2.29")
+        self.assertEqual(result["status"], "MATCHED_GENUINE_PAID_RECEIPT_EVIDENCE")
+        for key in ("provider_independently_checked", "launch_ready", "activation_authorized"):
+            self.assertFalse(result[key])
+        self.assert_held(self.review(forward_version="0.2.29", with_paid=False), configured=True)
+
+    def test_localized_forward_rejects_an_older_configuration_or_paid_receipt(self):
+        self.paid["receipt"]["archive_sha256"] = checker.LOCALIZED_FORWARD_SHA256
+        self.assert_held(self.review(forward_version="0.2.29"))
+        self.paid["receipt"]["archive_sha256"] = checker.FORWARD_SHA256
+        self.config["wordpress"]["archive_sha256"] = checker.LOCALIZED_FORWARD_SHA256
+        self.assert_held(self.review(forward_version="0.2.29"), configured=True)
+
+    def test_recovery_archive_version_is_not_a_forward_option(self):
+        result = self.review(forward_version="0.2.30")
+        self.assert_held(result)
+        self.assertEqual(result["reason"], "Select an exact reviewed forward package version")
+
+    def test_localized_forward_keeps_the_test_excluded_and_aggregate_held(self):
+        self.config["wordpress"]["archive_sha256"] = checker.LOCALIZED_FORWARD_SHA256
+        self.paid["receipt"]["archive_sha256"] = checker.LOCALIZED_FORWARD_SHA256
+        excluded = sha256(self.test_event_id.encode("utf-8")).hexdigest()
+        self.paid["receipt"]["transaction_id_sha256"] = excluded
+        self.paid["provider"]["transaction_id_sha256"] = excluded
+        result = self.review(forward_version="0.2.29")
+        self.assert_held(result, configured=True)
+        self.assertEqual(result["reason"], "The approved delivery TEST is excluded")
+        self.paid["provider"]["provenance"] = checker.AGGREGATE_PROVENANCE
+        result = self.review(forward_version="0.2.29")
+        self.assert_held(result, configured=True)
+        self.assertEqual(result["reason"], checker.AGGREGATE_HOLD)
 
     def test_full_evidence_joins_without_allowing_activation(self):
         result = self.review()

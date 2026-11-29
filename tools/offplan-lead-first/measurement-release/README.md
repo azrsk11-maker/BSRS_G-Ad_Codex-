@@ -367,10 +367,10 @@ This composes 59 members with SHA-256 `6ecf1ad37d3002bf6bb59835e700707bb82d00bde
 
 ## Canonical UAE provider evidence review
 
-Use `check_provider_receipt.py` with privately held projections and SHA-256 pins supplied by the reviewer. This integrated review binds the exact `0.2.26` forward package and canonical WordPress page, the owned GTM live export and pinned original capture, and the approved Secondary Ads action. Configuration alone returns `HOLD`. The dated `0.2.24` R5 report also returns `HOLD` and retains its original scope.
+Use `check_provider_receipt.py` with privately held projections and SHA-256 pins supplied by the reviewer. The canonical UAE evidence must bind the same exact forward archive in the authenticated WordPress configuration and the genuine lead receipt. Select `--forward-version 0.2.29` for the localized release candidate. The default `0.2.26` selection preserves the previous evidence scope. The joined evidence also requires the owned GTM live export and original capture and the approved Secondary Ads action. Configuration alone and the dated `0.2.24` R5 report return `HOLD`.
 
 ```text
-python -B tools/offplan-lead-first/measurement-release/check_provider_receipt.py CONFIG CONFIG_SHA256 --gtm-export LIVE_EXPORT --gtm-observation LIVE_OBSERVATION --gtm-capture ORIGINAL_CAPTURE
+python -B tools/offplan-lead-first/measurement-release/check_provider_receipt.py CONFIG CONFIG_SHA256 --forward-version 0.2.29 --gtm-export LIVE_EXPORT --gtm-observation LIVE_OBSERVATION --gtm-capture ORIGINAL_CAPTURE
 ```
 
 For separately authorized review of a genuine event, add `--paid-receipt PAID --paid-sha256 PAID_SHA256 --excluded-test-capture ORIGINAL_DELIVERY_TEST_RECEIPT`. The [projection fields](check_provider_receipt.py) bind the exact UAE off-plan ad, a signed intake receipt and one attributed conversion on the approved native action. Use exact UTC timestamps and SHA-256 digests of the original case-sensitive click identifier and Ads transaction ID across the reviewed observations. Keep the original evidence private. The checker reads the pinned TEST receipt locally to exclude its transaction even if the paid projection mislabels it. Missing evidence or provenance, replay and a scope mismatch return `HOLD`.

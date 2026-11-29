@@ -9,6 +9,7 @@ import re
 
 from check_gtm_exports import VerificationError, read_json, require
 from check_gtm_publication import verify_publication
+from compose_country_review import LOCALIZED_FORWARD_SHA256
 
 
 CONFIG_SCHEMA = "bsre.offplan.provider-configuration.v1"
@@ -18,6 +19,7 @@ AGGREGATE_PROVENANCE = "AUTHENTICATED_GOOGLE_ADS_AGGREGATE_ACTION_REPORT"
 AGGREGATE_HOLD = "Ads aggregate action reporting cannot establish transaction-level attribution or deduplication"
 LAUNCH = Path(__file__).resolve().parents[1] / "launch.json"
 FORWARD_SHA256 = "d48af0e98eaed162500cdf90ed498daa7751c6b75af4470b63facb2ab192c384"
+FORWARD_PACKAGES = {"0.2.26": FORWARD_SHA256, "0.2.29": LOCALIZED_FORWARD_SHA256}
 DESTINATION_SHA256 = "41a6bcda74817721ca274095fec574e7a588d0a9e4ba983d2c03f00ecf6a04c0"
 GTM_CAPTURE_SHA256 = "be44e31eaf01516ffb6277a1f3d721cf38e96115f163b051d68315807a232877"
 TEST_CAPTURE_SHA256 = "20666277a989f2632a4f3278319b857becb29b460a40ed86d781c1b056ac9aa5"
@@ -72,7 +74,7 @@ def reviewed_scope():
     }
 
 
-def verify_configuration(data, scope, now, gtm_export, gtm_observation, gtm_capture):
+def verify_configuration(data, scope, now, gtm_export, gtm_observation, gtm_capture, *, forward_sha256):
     fields(data, {"schema", "wordpress", "ads", "gtm"}, "configuration")
     wordpress, ads, gtm = (data[key] for key in ("wordpress", "ads", "gtm"))
     wp_time = observe(wordpress, {"url", "page_id", "archive_sha256", "advertising_enabled"},
@@ -83,7 +85,7 @@ def verify_configuration(data, scope, now, gtm_export, gtm_observation, gtm_capt
     gtm_time = observe(gtm, set(), "AUTHENTICATED_GTM_VERSIONS_READBACK", now)
     distinct_sources(wordpress, ads, gtm)
     require(wordpress["url"] == scope["url"] and wordpress["page_id"] == PAGE_ID
-            and wordpress["archive_sha256"] == FORWARD_SHA256 and wordpress["advertising_enabled"] is True,
+            and wordpress["archive_sha256"] == forward_sha256 and wordpress["advertising_enabled"] is True,
             "Exact deployed canonical page, forward package or advertising setting was not established")
     require(all(ads[key] == scope[key] for key in ads_keys)
             and type(ads["fallback_aed"]) is int and ads["duplicate_ga4_import"] is False
@@ -106,7 +108,7 @@ def excluded_transaction(capture):
     return sha256(event_id.encode("utf-8")).hexdigest()
 
 
-def verify_paid(data, configuration_sha256, scope, configured_at, live_version, excluded, now):
+def verify_paid(data, configuration_sha256, scope, configured_at, live_version, excluded, now, *, forward_sha256):
     fields(data, {"schema", "configuration_sha256", "paid_click", "receipt", "provider"}, "paid evidence")
     require(data["schema"] == PAID_SCHEMA and data["configuration_sha256"] == configuration_sha256,
             "Paid evidence does not bind the reviewed configuration")
@@ -128,7 +130,7 @@ def verify_paid(data, configuration_sha256, scope, configured_at, live_version, 
     require(all(click[key] == scope[key] for key in click_keys), "Paid click is outside the canonical UAE child scope")
     require(receipt["record_kind"] == "GENUINE_ENQUIRY" and receipt["measurement_eligible"] is True
             and receipt["replayed"] is False and receipt["url"] == scope["url"] and receipt["page_id"] == PAGE_ID
-            and receipt["archive_sha256"] == FORWARD_SHA256,
+            and receipt["archive_sha256"] == forward_sha256,
             "Receipt is ineligible, a TEST or replay, or outside the reviewed route")
     require(provider["account"] == scope["account"] and provider["action_id"] == scope["action_id"]
             and provider["destination_sha256"] == DESTINATION_SHA256 and provider["live_gtm_version"] == live_version
@@ -151,17 +153,20 @@ def verify_paid(data, configuration_sha256, scope, configured_at, live_version, 
 
 
 def review(configuration, configuration_sha256, *, gtm_export=None, gtm_observation=None, gtm_capture=None,
-           paid_receipt=None, paid_sha256=None, excluded_test_capture=None):
+           paid_receipt=None, paid_sha256=None, excluded_test_capture=None, forward_version="0.2.26"):
     result = {"status": "HOLD", "configuration_evidence_matched": False, "paid_attribution_evidence_matched": False,
               "provider_independently_checked": False, "launch_ready": False, "activation_authorized": False}
     try:
+        require(forward_version in FORWARD_PACKAGES, "Select an exact reviewed forward package version")
+        forward_sha256 = FORWARD_PACKAGES[forward_version]
         now = datetime.now(timezone.utc)
         config = pinned(configuration, configuration_sha256, "Configuration")
         require(config.get("schema") == CONFIG_SCHEMA, "No authenticated provider configuration bundle")
         require(all(path is not None for path in (gtm_export, gtm_observation, gtm_capture)),
                 "Current GTM export, live observation and original capture are required")
         scope = reviewed_scope()
-        configured_at, live_version = verify_configuration(config, scope, now, gtm_export, gtm_observation, gtm_capture)
+        configured_at, live_version = verify_configuration(config, scope, now, gtm_export, gtm_observation, gtm_capture,
+                                                            forward_sha256=forward_sha256)
         result.update(configuration_evidence_matched=True, configuration_sha256=configuration_sha256)
         require(paid_receipt is not None and paid_sha256 is not None, "Genuine paid receipt evidence is unavailable")
         paid = pinned(paid_receipt, paid_sha256, "Paid evidence")
@@ -176,7 +181,8 @@ def review(configuration, configuration_sha256, *, gtm_export=None, gtm_observat
             return result
         require(excluded_test_capture is not None, "The pinned delivery TEST capture is required for exclusion")
         excluded = excluded_transaction(excluded_test_capture)
-        verify_paid(paid, configuration_sha256, scope, configured_at, live_version, excluded, now)
+        verify_paid(paid, configuration_sha256, scope, configured_at, live_version, excluded, now,
+                    forward_sha256=forward_sha256)
     except (OSError, KeyError, TypeError, ValueError) as error:
         result["reason"] = str(error) if isinstance(error, VerificationError) else "Invalid evidence or timestamp"
         return result
@@ -195,6 +201,7 @@ def main():
     parser.add_argument("--paid-receipt", type=Path)
     parser.add_argument("--paid-sha256")
     parser.add_argument("--excluded-test-capture", type=Path)
+    parser.add_argument("--forward-version", choices=FORWARD_PACKAGES, default="0.2.26")
     result = review(**vars(parser.parse_args()))
     print(json.dumps(result))
     return 3 if result["status"] == "HOLD" else 0
