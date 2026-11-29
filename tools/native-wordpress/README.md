@@ -40,6 +40,8 @@ The PHP acceptance harness is supplied under `tests/` with isolated WordPress re
 
 Version 0.1.1 covers the automatic classic page menu, core Page List block, assigned classic menus and links in native Navigation blocks. The rendered menus omit exact bound page IDs and same-origin custom links to their canonical paths. The change preserves ordinary descendants, stored menus and direct page access. The Page List filter runs only inside the native block renderer. The hosted inventory must still check explicit page-list includes, custom theme or builder menus, cached output and other public representations.
 
+Version 0.1.2 also excludes those bound pages from the public REST Pages collection, including explicit include lists. Editor queries, individual page reads and direct landing URLs retain their usual behavior. Check anonymous REST Search and the Pages collection independently during hosted readback. [WordPress REST collection hook](https://developer.wordpress.org/reference/hooks/rest_this-post_type_query/)
+
 `bsre-offplan-discovery.php` is the installable companion for the current off-plan cohort. Build and verify its separate review ZIP from the repository root.
 
 ```text

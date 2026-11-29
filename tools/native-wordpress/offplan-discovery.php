@@ -186,9 +186,11 @@ add_action('pre_get_posts', static function (\WP_Query $query): void {
     foreach ($args as $key => $value) $query->set($key, $value);
 });
 
-add_filter('rest_post_search_query', static function (array $args): array {
+$exclude_rest_collections = static function (array $args): array {
     return current_user_can('edit_pages') ? $args : Query\exclude_paid_page_ids($args, offplan_discovery_ids());
-});
+};
+add_filter('rest_post_search_query', $exclude_rest_collections);
+add_filter('rest_page_query', $exclude_rest_collections);
 
 add_filter('wp_sitemaps_posts_query_args', static function (array $args, string $post_type): array {
     return $post_type === 'page' ? Query\exclude_paid_page_ids($args, offplan_discovery_ids()) : $args;

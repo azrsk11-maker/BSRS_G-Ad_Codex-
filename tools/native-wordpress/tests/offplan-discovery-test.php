@@ -88,11 +88,16 @@ $query = new WP_Query($initial, search: true);
 $hooks['pre_get_posts']($query);
 same($initial, $query->vars, 'Admin main search is preserved');
 $admin = false;
-same($filtered, $hooks['rest_post_search_query']($initial), 'Public REST search respects the exact exclusions');
-same([0], $hooks['rest_post_search_query'](['post__in' => [26751]])['post__in'],
-    'A fully excluded explicit include list remains empty');
-$editor = true;
-same($initial, $hooks['rest_post_search_query']($initial), 'Editor REST search is preserved');
+foreach (['rest_post_search_query', 'rest_page_query'] as $hook) {
+    same(true, isset($hooks[$hook]), "$hook must filter its public collection");
+    same($filtered, $hooks[$hook]($initial), "$hook respects exact exclusions and existing query constraints");
+    same(['post__not_in' => $excluded], $hooks[$hook]([]), "$hook filters the default public collection");
+    same([0], $hooks[$hook](['post__in' => [26751]])['post__in'],
+        "$hook keeps a fully excluded explicit include list empty");
+    $editor = true;
+    same($initial, $hooks[$hook]($initial), "$hook preserves the editor collection");
+    $editor = false;
+}
 same($filtered, $hooks['wp_sitemaps_posts_query_args']($initial, 'page'), 'Core page sitemap only');
 same($initial, $hooks['wp_sitemaps_posts_query_args']($initial, 'post'), 'Core post sitemap is preserved');
 same([77, 32000, 26751, 32003], $hooks['aioseo_sitemap_exclude_posts']([77, 32000], 'general'),

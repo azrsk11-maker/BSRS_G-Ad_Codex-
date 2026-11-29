@@ -21,8 +21,8 @@ COMPONENTS = {
     "recovery": ("recovery/bsre-enquiries-0.2.30.zip", "SCOPED_RECOVERY_FROM_FORWARD", RECOVERY_SHA256),
     "preimage": ("recovery/dated-preimage-0.2.12.zip", "DATED_PREIMAGE_REFERENCE",
                  "fe7c6d2fd8d6e23d78f77f6a3b08dd12b648fe7731931d42c323019e20b1ab79"),
-    "discovery": ("discovery/bsre-offplan-discovery-0.1.1.zip", "OPT_IN_DISCOVERY",
-                  "48b0f3f02c0a1c3e21c540c9c466dab6d1a9165b5c54e760f77099fcdd317909"),
+    "discovery": ("discovery/bsre-offplan-discovery-0.1.2.zip", "OPT_IN_DISCOVERY",
+                  "20eb3848ae1b79093226de0aa888550ff2b0425c5f8b52a8c92de80c9de2dc92"),
 }
 
 
