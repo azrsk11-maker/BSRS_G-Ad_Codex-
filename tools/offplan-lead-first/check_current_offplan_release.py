@@ -9,13 +9,15 @@ from pathlib import Path
 import re
 
 from check_ads_settings_readback import CAPTURE_TIME_FORMAT
-from check_hosted_native_routes import SITE, UAE
+from check_hosted_native_routes import INDIA, SITE, UAE
 from check_offplan_activation_scope import MATCHED as ADS_SCOPE_MATCHED
+from check_offplan_ad_destinations import DUBAI
 from release_review_ads import ADS_DOCUMENTS, verify_ads_evidence
 from release_review_authority import AUTHORITY_DOCUMENTS, verify_authority_evidence
 from release_review_common import FORWARD_SHA256, FORWARD_VERSION, RECOVERY_SHA256, RECOVERY_VERSION
 from release_review_hosted import (
-    HOSTED_DOCUMENTS, MEASUREMENT_DOCUMENTS, verify_hosted_evidence, verify_measurement_evidence,
+    HOSTED_DOCUMENTS, INDIA_MEASUREMENT_DOCUMENTS, INDIA_PAGE_ID, MEASUREMENT_DOCUMENTS,
+    verify_hosted_evidence, verify_measurement_evidence,
 )
 
 
@@ -24,9 +26,11 @@ REPORT_SCHEMA = "bsre.offplan.current-release-report.v1"
 R7_SHA256 = "26fcfdfd55b2a675a3a569a2ba2a60c02a825ee5f35e7fd374d1934481d90807"
 TECHNICAL_DOCUMENT = "technical_preflight"
 POSTLAUNCH_DOCUMENTS = ("ads_serving", "ads_serving_destinations", "provider_paid_receipt", "provider_paid_evidence")
+INDIA_POSTLAUNCH_DOCUMENTS = POSTLAUNCH_DOCUMENTS[:2] + ("india_provider_paid_receipt", "india_provider_paid_evidence")
 DOCUMENTS = (
     {TECHNICAL_DOCUMENT} | set(ADS_DOCUMENTS) | set(HOSTED_DOCUMENTS) |
-    set(MEASUREMENT_DOCUMENTS) | set(AUTHORITY_DOCUMENTS) | set(POSTLAUNCH_DOCUMENTS)
+    set(MEASUREMENT_DOCUMENTS) | set(INDIA_MEASUREMENT_DOCUMENTS) | set(AUTHORITY_DOCUMENTS) |
+    set(POSTLAUNCH_DOCUMENTS) | set(INDIA_POSTLAUNCH_DOCUMENTS)
 )
 MAX_DOCUMENT_BYTES = 2_000_000
 DIGEST = re.compile(r"[a-f0-9]{64}")
@@ -137,14 +141,19 @@ def section(documents, needed, evaluate, *, prerequisite=True):
     return {"status": "MATCHED", "evidence": evidence}
 
 
-def verify_postlaunch(documents, pins, ads, now):
+def verify_postlaunch(documents, pins, ads, now, *, route=UAE):
+    require(route in (UAE, INDIA))
+    india = route == INDIA
+    country = "IN" if india else "AE"
+    _, _, outcome_name, paid_name = INDIA_POSTLAUNCH_DOCUMENTS if india else POSTLAUNCH_DOCUMENTS
+    configuration_name = "india_provider_configuration" if india else "provider_configuration"
     serving = documents["ads_serving"]
     before = documents["ads_staged"]
     transitions = documents["ads_serving_destinations"]
-    outcome = documents["provider_paid_receipt"]
-    paid = documents["provider_paid_evidence"]
-    configuration_pin = pins["provider_configuration"]
-    require(UAE in ads["routes"] and ads["routes"][UAE]["country"] == "AE")
+    outcome = documents[outcome_name]
+    paid = documents[paid_name]
+    configuration_pin = pins[configuration_name]
+    require(route in ads["routes"] and ads["routes"][route]["country"] == country)
     require(serving["status"] == ADS_SCOPE_MATCHED and serving["stage"] == "serving" and serving["scope_match"] is True
             and serving["account_id"] == ads["account_id"] and serving["scope_sha256"] == ads["scope_sha256"]
             and serving["reference_sha256"] == before["reference_sha256"]
@@ -164,14 +173,22 @@ def verify_postlaunch(documents, pins, ads, now):
     require(outcome["status"] == "MATCHED_GENUINE_PAID_RECEIPT_EVIDENCE"
             and outcome["configuration_evidence_matched"] is True and outcome["paid_attribution_evidence_matched"] is True
             and outcome["configuration_sha256"] == configuration_pin
-            and outcome["paid_sha256"] == pins["provider_paid_evidence"] and outcome["activation_authorized"] is False)
+            and outcome["paid_sha256"] == pins[paid_name] and outcome["activation_authorized"] is False)
     click = paid["paid_click"]
     receipt = paid["receipt"]
+    if india:
+        bindings = {
+            "route_path": INDIA, "scope_sha256": pins["ads_scope"], "ads_staged_sha256": pins["ads_staged"],
+            "ads_destination_review_sha256": pins["ads_destination_review"],
+            "ads_destinations_sha256": pins["ads_destinations"],
+        }
+        require(all(paid[key] == outcome[key] == value for key, value in bindings.items())
+                and type(receipt["page_id"]) is int and receipt["page_id"] == INDIA_PAGE_ID)
     require(paid["schema"] == "bsre.offplan.genuine-paid-receipt.v1" and paid["configuration_sha256"] == configuration_pin
-            and click["account"] == ads["account_id"] and click["url"] == receipt["url"] == SITE + UAE
+            and click["account"] == ads["account_id"] and click["url"] == receipt["url"] == SITE + route
             and receipt["record_kind"] == "GENUINE_ENQUIRY" and receipt["measurement_eligible"] is True
             and receipt["archive_sha256"] == FORWARD_SHA256 and receipt["replayed"] is False
-            and any(row["country"] == "AE" and all(row[key] == click[key] for key in ("campaign_id", "ad_group_id", "ad_id"))
+            and any(row["country"] == country and all(row[key] == click[key] for key in ("campaign_id", "ad_group_id", "ad_id"))
                     and row["final_url"] == click["url"] for row in documents["ads_destination_review"]["ads"]))
     staged_at = instant(before["latest_readback_utc"])
     paused_ads_at = instant(documents["ads_destinations"]["latest_ad_readback_utc"])
@@ -180,7 +197,51 @@ def verify_postlaunch(documents, pins, ads, now):
             <= instant(transitions["latest_ad_readback_utc"]) <= now
             and serving_window <= instant(click["clicked_at_utc"]) <= instant(receipt["accepted_at_utc"])
             <= instant(paid["provider"]["conversion_at_utc"]) <= now)
-    return {"supported_route": UAE, "genuine_paid_receipt_matched": True}
+    return {"supported_route": route, "genuine_paid_receipt_matched": True}
+
+
+def measurement_documents(ads):
+    if ads is None:
+        return MEASUREMENT_DOCUMENTS
+    routes = ads["routes"]
+    documents = MEASUREMENT_DOCUMENTS if UAE in routes else ("hosted_measurement_checks",)
+    return documents + INDIA_MEASUREMENT_DOCUMENTS if INDIA in routes else documents
+
+
+def verify_archived_stage(documents, pins, *, not_before, now):
+    """Recheck the frozen staging proof without treating it as today's readiness."""
+    staged_at = max(
+        instant(documents["ads_staged"]["latest_readback_utc"]),
+        instant(documents["ads_destinations"]["latest_ad_readback_utc"]),
+        instant(documents["ads_schedule"]["weekly_detail_evidence"]["captured_at_utc"]),
+    )
+    require(not_before <= staged_at <= now)
+    return verify_ads_evidence(documents, pins, not_before=not_before, now=staged_at)
+
+
+def verify_archived_postlaunch(documents, pins, ads, *, not_before, now, route):
+    staged_at = instant(ads["latest_readback_utc"])
+    serving_window = instant(documents["ads_serving_destinations"]["not_before_utc"])
+    require(staged_at < serving_window <= now
+            and staged_at.astimezone(DUBAI).date() == serving_window.astimezone(DUBAI).date())
+    hosted = verify_hosted_evidence(documents, pins, ads, not_before=not_before, now=serving_window)
+    configuration = verify_measurement_evidence(
+        documents, pins, ads, hosted, not_before=not_before, now=serving_window,
+    )
+    require(route in configuration["configured_routes"] and not configuration["provider_binding_holds"])
+    return verify_postlaunch(documents, pins, ads, now, route=route)
+
+
+def postlaunch_section(documents, pins, names, ads, *, not_before, now, fixture, route):
+    needed = (*names, *ADS_DOCUMENTS, *HOSTED_DOCUMENTS, *measurement_documents(ads))
+    result = section(
+        documents, needed,
+        lambda: verify_archived_postlaunch(documents, pins, ads, not_before=not_before, now=now, route=route),
+        prerequisite=ads is not None,
+    )
+    if fixture and result["status"] == "MATCHED":
+        return {"status": "SYNTHETIC_FIXTURE_ONLY", "genuine_paid_receipt_matched": False}
+    return result
 
 
 def empty_report():
@@ -213,20 +274,26 @@ def check_release(manifest_path, approved_review_sha256, *, now=None):
     gates["hosted_routes"] = section(documents, HOSTED_DOCUMENTS,
         lambda: verify_hosted_evidence(documents, pins, ads, **time_window), prerequisite=ads is not None)
     hosted = gates["hosted_routes"].get("evidence")
-    measure_documents = (MEASUREMENT_DOCUMENTS if ads is None or UAE in ads["routes"] else ("hosted_measurement_checks",))
-    gates["measurement_configuration"] = section(documents, measure_documents,
+    gates["measurement_configuration"] = section(documents, measurement_documents(ads),
         lambda: verify_measurement_evidence(documents, pins, ads, hosted, **time_window),
         prerequisite=ads is not None and hosted is not None)
     gates["owner_staff_market_and_review"] = section(documents, AUTHORITY_DOCUMENTS,
         lambda: verify_authority_evidence(documents, pins, ads, **time_window), prerequisite=ads is not None)
 
-    if set(POSTLAUNCH_DOCUMENTS).intersection(pins):
-        configuration = gates["measurement_configuration"].get("evidence", {})
-        report["postlaunch"] = section(documents, POSTLAUNCH_DOCUMENTS,
-            lambda: verify_postlaunch(documents, pins, ads, now),
-            prerequisite=ads is not None and UAE in configuration.get("configured_routes", ()))
-        if fixture and report["postlaunch"]["status"] == "MATCHED":
-            report["postlaunch"] = {"status": "SYNTHETIC_FIXTURE_ONLY", "genuine_paid_receipt_matched": False}
+    uae_paid_present = bool(set(POSTLAUNCH_DOCUMENTS[2:]).intersection(pins))
+    india_paid_present = bool(set(INDIA_POSTLAUNCH_DOCUMENTS[2:]).intersection(pins))
+    archived_ads = None
+    if uae_paid_present or india_paid_present or set(POSTLAUNCH_DOCUMENTS[:2]).intersection(pins):
+        archived_ads = section(documents, ADS_DOCUMENTS,
+            lambda: verify_archived_stage(documents, pins, **time_window)).get("evidence")
+    if uae_paid_present:
+        report["postlaunch"] = postlaunch_section(
+            documents, pins, POSTLAUNCH_DOCUMENTS, archived_ads, **time_window, fixture=fixture, route=UAE)
+    if india_paid_present:
+        report["india_english_postlaunch"] = postlaunch_section(
+            documents, pins, INDIA_POSTLAUNCH_DOCUMENTS, archived_ads, **time_window, fixture=fixture, route=INDIA)
+    elif INDIA in (archived_ads or ads or {}).get("routes", {}):
+        report["india_english_postlaunch"] = {"status": "AWAITING_GENUINE_PAID_EVIDENCE"}
 
     matched = all(gate["status"] == "MATCHED" for gate in gates.values())
     report["status"] = "SYNTHETIC_FIXTURE_ONLY" if fixture else "MATCHED_RELEASE_EVIDENCE_FOR_REVIEW" if matched else "HOLD"

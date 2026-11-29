@@ -1,3 +1,7 @@
+## India English provider evidence · 30 November 2026
+
+The offline release checks now bind India English page 26865, the approved native action and live GTM version to the exact reviewed India ad and paused scope. The report can recheck frozen prelaunch evidence for a later paid receipt without treating it as current readiness. All 170 off-plan and 86 measurement tests passed locally with synthetic fixtures. Hosted publication, current provider readbacks and launch gates remain open. The approved delivery TEST stays excluded. [Provider review](../tools/offplan-lead-first/measurement-release/README.md#india-english-provider-evidence-review)
+
 ## Current off-plan release review · 30 November 2026
 
 The current release report joins the exact 0.2.29 forward and 0.2.30 recovery identities with reviewed paused Ads scope, hosted routes, consent, provider configuration and owner and staff evidence. Paid attribution is reported separately after launch. The retained R7 file matched its exact approved bytes. All 163 scoped off-plan tests passed locally, including an end-to-end synthetic join of all five prelaunch evidence sections. International routes still need supported provider verification. Actual launch evidence and the applicable approvals remain open. [Review command](../tools/offplan-lead-first/README.md#current-off-plan-release-review)

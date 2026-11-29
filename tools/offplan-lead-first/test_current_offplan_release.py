@@ -154,42 +154,58 @@ class CurrentOffplanReleaseTests(TestCase):
         self.assertEqual(held["prelaunch"]["hosted_routes"]["status"], "HOLD")
         self.assertEqual(held["prelaunch"]["measurement_configuration"]["reason"], "PREREQUISITE_EVIDENCE_HELD")
 
-    def test_paid_receipt_and_serving_scope_are_joined_separately(self):
-        docs = staged_evidence("AE")
-        pins = {name: str(index) * 64 for index, name in enumerate(
-            (*checker.ADS_DOCUMENTS, *checker.POSTLAUNCH_DOCUMENTS, "provider_configuration"), start=0)}
-        pins["provider_configuration"] = "a" * 64
+    def add_paid(self, docs, pins, route, budget):
+        india = route == checker.INDIA
+        config = "india_provider_configuration" if india else "provider_configuration"
+        outcome, paid = (checker.INDIA_POSTLAUNCH_DOCUMENTS if india else checker.POSTLAUNCH_DOCUMENTS)[2:]
         account = docs["ads_staged"]["account_id"]
-        ad = docs["ads_destination_review"]["ads"][0]
-        ads = {"account_id": account, "scope_sha256": docs["ads_staged"]["scope_sha256"], "selected_markets": ["AE"],
-               "routes": {checker.UAE: {"country": "AE"}}, "selected_average_daily_budget_aed": 1000}
+        ad = next(row for row in docs["ads_destination_review"]["ads"] if row["final_url"] == checker.SITE + route)
+        bindings = {
+            "route_path": route, "scope_sha256": pins["ads_scope"], "ads_staged_sha256": pins["ads_staged"],
+            "ads_destination_review_sha256": pins["ads_destination_review"],
+            "ads_destinations_sha256": pins["ads_destinations"],
+        } if india else {}
+        serving = {**docs["ads_staged"], "stage": "serving", "latest_readback_utc": utc("19:48:00"),
+                   "enabled_daily_budget_aed": budget}
+        paid_data = {
+            **bindings, "schema": "bsre.offplan.genuine-paid-receipt.v1", "configuration_sha256": pins[config],
+            "paid_click": {**{key: ad[key] for key in ("campaign_id", "ad_group_id", "ad_id")},
+                           "url": ad["final_url"], "account": account, "clicked_at_utc": utc("19:48:05")},
+            "receipt": {"url": ad["final_url"], "record_kind": "GENUINE_ENQUIRY", "measurement_eligible": True,
+                        "archive_sha256": checker.FORWARD_SHA256, "replayed": False,
+                        "accepted_at_utc": utc("19:48:15")},
+            "provider": {"conversion_at_utc": utc("19:49:22")},
+        }
+        if india:
+            paid_data["receipt"]["page_id"] = checker.INDIA_PAGE_ID
+        pins["ads_serving"] = self.write("ads_serving", serving)
+        pins[paid] = self.write(paid, paid_data)
         docs.update(
-            ads_serving={**docs["ads_staged"], "stage": "serving", "latest_readback_utc": utc("19:03:00"),
-                         "enabled_daily_budget_aed": 1000},
+            ads_serving=serving,
             ads_serving_destinations={
                 "status": "MATCHED_OFFPLAN_AD_STAGE_TRANSITION", "stage": "serving", "ad_stage_transition_verified": True,
                 "activation_sha256": pins["ads_serving"], "staged_sha256": pins["ads_staged"],
                 "staged_ad_receipt_sha256": pins["ads_destinations"], "review_sha256": pins["ads_destination_review"],
                 "staged_ad_capture_sha256": docs["ads_destinations"]["capture_sha256"],
-                "scope_sha256": ads["scope_sha256"], "reference_sha256": docs["ads_staged"]["reference_sha256"],
-                "account_id": account, "launch_authorized": False, "not_before_utc": utc("19:02:30"),
-                "latest_ad_readback_utc": utc("19:03:20"),
-            },
-            provider_paid_receipt={
-                "status": "MATCHED_GENUINE_PAID_RECEIPT_EVIDENCE", "configuration_evidence_matched": True,
-                "paid_attribution_evidence_matched": True, "configuration_sha256": pins["provider_configuration"],
-                "paid_sha256": pins["provider_paid_evidence"], "activation_authorized": False,
-            },
-            provider_paid_evidence={
-                "schema": "bsre.offplan.genuine-paid-receipt.v1", "configuration_sha256": pins["provider_configuration"],
-                "paid_click": {**{key: ad[key] for key in ("campaign_id", "ad_group_id", "ad_id")},
-                               "url": ad["final_url"], "account": account, "clicked_at_utc": utc("19:03:05")},
-                "receipt": {"url": ad["final_url"], "record_kind": "GENUINE_ENQUIRY", "measurement_eligible": True,
-                            "archive_sha256": checker.FORWARD_SHA256, "replayed": False,
-                            "accepted_at_utc": utc("19:03:15")},
-                "provider": {"conversion_at_utc": utc("19:03:22")},
+                "scope_sha256": pins["ads_scope"], "reference_sha256": docs["ads_staged"]["reference_sha256"],
+                "account_id": account, "launch_authorized": False, "not_before_utc": utc("19:47:00"),
+                "latest_ad_readback_utc": utc("19:49:00"),
             },
         )
+        docs[paid] = paid_data
+        docs[outcome] = {
+            **bindings, "status": "MATCHED_GENUINE_PAID_RECEIPT_EVIDENCE", "configuration_evidence_matched": True,
+            "paid_attribution_evidence_matched": True, "configuration_sha256": pins[config],
+            "paid_sha256": pins[paid], "activation_authorized": False,
+        }
+
+    def test_paid_receipt_and_serving_scope_are_joined_separately(self):
+        docs = staged_evidence("AE")
+        _, pins = self.make_review(docs)
+        self.now = checker.instant(utc("19:50:00"))
+        ads = verify_ads_evidence(docs, pins, not_before=checker.instant(utc("19:00:00")), now=self.now)
+        pins["provider_configuration"] = "a" * 64
+        self.add_paid(docs, pins, checker.UAE, 1000)
         self.assertEqual(checker.verify_postlaunch(docs, pins, ads, self.now),
                          {"supported_route": checker.UAE, "genuine_paid_receipt_matched": True})
         for name, key, value in (("ads_serving", "enabled_daily_budget_aed", 2500),
@@ -199,6 +215,58 @@ class CurrentOffplanReleaseTests(TestCase):
             altered[name][key] = value
             with self.assertRaises(ValueError):
                 checker.verify_postlaunch(altered, pins, ads, self.now)
-        docs["provider_paid_evidence"]["paid_click"]["clicked_at_utc"] = utc("19:02:10")
+        docs["provider_paid_evidence"]["paid_click"]["clicked_at_utc"] = utc("19:46:00")
         with self.assertRaises(ValueError):
             checker.verify_postlaunch(docs, pins, ads, self.now)
+
+    def test_india_postlaunch_uses_frozen_scope_even_after_dubai_midnight(self):
+        for countries, routes in ((("IN",), (checker.INDIA,)), (("AE", "IN"), (checker.UAE, checker.INDIA))):
+            with self.subTest(countries=countries):
+                docs = staged_evidence(*countries)
+                _, pins = self.make_review(docs)
+                hosted, _, _ = hosted_fixture(*routes)
+                hosted = json.loads(json.dumps(hosted).replace("2026-11-29", "2026-11-27"))
+                hosted_pin = self.write("hosted_route_receipt", hosted["hosted_route_receipt"])
+                for name in ("hosted_cutover", "published_privacy", "hosted_measurement_checks"):
+                    hosted[name].update(scope_sha256=pins["ads_scope"], hosted_route_receipt_sha256=hosted_pin)
+                for name, receipt in (checker.MEASUREMENT_DOCUMENTS[1:], checker.INDIA_MEASUREMENT_DOCUMENTS):
+                    if name in hosted:
+                        pins[name] = self.write(name, hosted[name])
+                        hosted[receipt]["configuration_sha256"] = pins[name]
+                hosted["india_provider_configuration_receipt"].update(
+                    route_path=checker.INDIA, scope_sha256=pins["ads_scope"], ads_staged_sha256=pins["ads_staged"],
+                    ads_destination_review_sha256=pins["ads_destination_review"],
+                    ads_destinations_sha256=pins["ads_destinations"],
+                )
+                hosted["hosted_measurement_checks"].update(
+                    published_privacy_sha256=self.write("published_privacy", hosted["published_privacy"]),
+                    provider_configuration_sha256=pins.get("provider_configuration"),
+                    india_provider_configuration_sha256=pins["india_provider_configuration"],
+                )
+                docs.update(hosted)
+                self.add_paid(docs, pins, checker.INDIA, 1500 if "AE" in countries else 500)
+                pin, _ = self.make_review(docs)
+                self.now = checker.instant("2026-11-28T01:00:00Z")
+                result = self.report(pin)
+                self.assertEqual(result["prelaunch"]["paused_ads"]["status"], "HOLD")
+                self.assertEqual(result["postlaunch"]["status"], "AWAITING_GENUINE_PAID_EVIDENCE")
+                self.assertEqual(result["india_english_postlaunch"],
+                                 {"status": "SYNTHETIC_FIXTURE_ONLY", "genuine_paid_receipt_matched": False})
+                self.assert_no_authority(result)
+
+                no_paid = {name: data for name, data in docs.items() if name not in checker.INDIA_POSTLAUNCH_DOCUMENTS[2:]}
+                pin, _ = self.make_review(no_paid)
+                waiting = self.report(pin)
+                self.assertEqual(waiting["postlaunch"]["status"], "AWAITING_GENUINE_PAID_EVIDENCE")
+                self.assertEqual(waiting["india_english_postlaunch"]["status"], "AWAITING_GENUINE_PAID_EVIDENCE")
+
+                if "AE" in countries:
+                    incomplete = {name: data for name, data in docs.items() if name != "provider_configuration_receipt"}
+                    pin, _ = self.make_review(incomplete)
+                    self.assertEqual(self.report(pin)["india_english_postlaunch"]["missing"],
+                                     ["provider_configuration_receipt"])
+
+                receipt = docs["india_provider_paid_receipt"]
+                receipt["ads_destination_review_sha256"] = "f" * 64
+                pin, _ = self.make_review(docs)
+                self.assertEqual(self.report(pin)["india_english_postlaunch"]["status"], "HOLD")
