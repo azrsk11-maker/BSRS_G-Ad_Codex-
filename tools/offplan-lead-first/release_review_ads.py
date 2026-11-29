@@ -1,6 +1,7 @@
 """Bind reviewed paused Ads receipts without performing account operations."""
 
 from datetime import datetime, timedelta
+import re
 
 from check_ads_settings_readback import CAPTURE_TIME_FORMAT, SCHEDULES, read_plan
 from check_offplan_activation_scope import MATCHED, selected_groups
@@ -8,7 +9,10 @@ from check_offplan_ad_destinations import DUBAI, HELD_GATES, LOCALES, SITE, capt
 from check_staffed_schedules import ZONE, exact_week
 
 
-ADS_DOCUMENTS = ("ads_scope", "ads_staged", "ads_destination_review", "ads_destinations", "ads_schedule")
+ADS_DOCUMENTS = ("ads_scope", "ads_staged", "ads_destination_review", "ads_destinations", "ads_schedule",
+                 "ads_budget_assignments")
+BUDGET_SCHEMA = "bsre.offplan.campaign-budget-assignments.v1"
+BUDGET_SOURCE = "AUTHENTICATED_GOOGLE_ADS_CAMPAIGN_BUDGET_READBACK"
 STAGED_FIELDS = {
     "status", "scope_match", "launch_authorized", "stage", "account_id", "campaigns_compared",
     "scope_sha256", "reference_sha256", "settings_capture_sha256", "latest_readback_utc",
@@ -150,6 +154,36 @@ def check_schedule(schedule, staged, account, pools, selected, configured, not_b
     return read_time(schedule["captured_at_utc"]), read_time(detail["captured_at_utc"])
 
 
+def check_budget_assignments(evidence, staged, account, pools, settings_at, now):
+    """Require distinct exact daily budget resources for the five existing pools."""
+    code = "ADS_BUDGET_ASSIGNMENTS_INVALID"
+    require(evidence.keys() == {"schema", "provenance", "account_id", "currency_code", "observed_at_utc",
+                                "scope_sha256", "settings_capture_sha256", "source_evidence_sha256", "assignments"}
+            and evidence["schema"] == BUDGET_SCHEMA and evidence["provenance"] == BUDGET_SOURCE
+            and evidence["account_id"] == account and evidence["currency_code"] == "AED"
+            and evidence["scope_sha256"] == staged["scope_sha256"]
+            and evidence["settings_capture_sha256"] == staged["settings_capture_sha256"]
+            and pin(evidence["source_evidence_sha256"]), code)
+    observed_at = read_time(evidence["observed_at_utc"])
+    require(settings_at <= observed_at <= now, "ADS_READBACK_WINDOW_INVALID")
+    assignments = evidence["assignments"]
+    require(isinstance(assignments, dict) and assignments.keys() == pools.keys(), code)
+    customer = account.replace("-", "")
+    resource_pattern = re.compile(rf"customers/{re.escape(customer)}/campaignBudgets/[1-9][0-9]{{0,18}}")
+    resources = set()
+    for country, pool in pools.items():
+        row = assignments[country]
+        require(isinstance(row, dict) and row.keys() == {"budget_resource_name", "amount_micros", "period",
+                                                        "nonremoved_attached_campaign_ids"}, code)
+        resource = row["budget_resource_name"]
+        require(isinstance(resource, str) and resource_pattern.fullmatch(resource) is not None
+                and resource not in resources and row["period"] == "DAILY"
+                and row["nonremoved_attached_campaign_ids"] == [pool["id"]]
+                and equal_count(row["amount_micros"], pool["average_daily_budget_AED"] * 1_000_000), code)
+        resources.add(resource)
+    return observed_at
+
+
 def verify_ads_evidence(documents, pins, *, not_before, now):
     """Join normalized readback receipts. The caller pins their original JSON bytes."""
     require(isinstance(documents, dict) and isinstance(pins, dict)
@@ -169,6 +203,7 @@ def verify_ads_evidence(documents, pins, *, not_before, now):
     settings_at, schedule_at = check_schedule(schedule, staged, account, pools, selected, configured, not_before)
     require(not_before <= settings_at <= staged_at < latest_ad <= now and settings_at <= schedule_at <= now,
             "ADS_READBACK_WINDOW_INVALID")
+    budget_at = check_budget_assignments(documents["ads_budget_assignments"], staged, account, pools, settings_at, now)
     return {
         "account_id": account,
         "scope_sha256": pins["ads_scope"],
@@ -186,5 +221,6 @@ def verify_ads_evidence(documents, pins, *, not_before, now):
         "schedule_receipt_sha256": pins["ads_schedule"],
         "schedule_detail_sha256": schedule["weekly_detail_evidence"]["detail_sha256"],
         "schedule_original_source_sha256": schedule["weekly_detail_evidence"]["original_source_sha256"],
-        "latest_readback_utc": max(latest_ad, schedule_at).strftime(CAPTURE_TIME_FORMAT),
+        "budget_assignments_sha256": pins["ads_budget_assignments"],
+        "latest_readback_utc": max(latest_ad, schedule_at, budget_at).strftime(CAPTURE_TIME_FORMAT),
     }

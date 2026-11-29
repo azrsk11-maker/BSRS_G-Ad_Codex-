@@ -6,7 +6,7 @@ from unittest import TestCase
 import check_offplan_ad_destinations as destinations
 import check_staffed_schedules as schedules
 import test_offplan_activation_scope as activation_fixture
-from release_review_ads import ADS_DOCUMENTS, verify_ads_evidence
+from release_review_ads import ADS_DOCUMENTS, BUDGET_SCHEMA, BUDGET_SOURCE, verify_ads_evidence
 
 
 pin = activation_fixture.pin
@@ -55,7 +55,19 @@ def evidence(*countries):
     schedule = schedules.build(settings, fixture.reference, pin(settings), pin(fixture.reference), detail=detail,
                                evidence={"detail_sha256": pin(detail), "original_source_sha256": "b" * 64,
                                          "not_before_utc": start}, now=now)
-    return dict(zip(ADS_DOCUMENTS, (scope, staged, review, ad_receipt, schedule), strict=True))
+    customer = fixture.account.replace("-", "")
+    budgets = {
+        "schema": BUDGET_SCHEMA, "provenance": BUDGET_SOURCE, "account_id": fixture.account,
+        "currency_code": "AED", "observed_at_utc": utc("19:03:00"),
+        "scope_sha256": pin(scope), "settings_capture_sha256": pin(settings), "source_evidence_sha256": "a" * 64,
+        "assignments": {
+            country: {"budget_resource_name": f"customers/{customer}/campaignBudgets/{9000000 + index}",
+                      "amount_micros": pool["average_daily_budget_AED"] * 1_000_000,
+                      "period": "DAILY", "nonremoved_attached_campaign_ids": [pool["id"]]}
+            for index, (country, pool) in enumerate(fixture.pools.items())
+        },
+    }
+    return dict(zip(ADS_DOCUMENTS, (scope, staged, review, ad_receipt, schedule, budgets), strict=True))
 
 
 class ReleaseAdsTests(TestCase):
@@ -84,8 +96,52 @@ class ReleaseAdsTests(TestCase):
         self.assertEqual(result["scope_sha256"], self.pins["ads_scope"])
         self.assertEqual(result["staged_sha256"], self.pins["ads_staged"])
         self.assertEqual(result["schedule_receipt_sha256"], self.pins["ads_schedule"])
+        self.assertEqual(result["budget_assignments_sha256"], self.pins["ads_budget_assignments"])
         self.assertEqual(result["settings_capture_sha256"], self.documents["ads_schedule"]["capture_sha256"])
         self.assertEqual(result["latest_readback_utc"], utc("19:03:00"))
+
+    def test_equal_visible_amounts_do_not_prove_independent_budget_resources(self):
+        docs = deepcopy(self.documents)
+        assignments = docs["ads_budget_assignments"]["assignments"]
+        self.assertEqual(assignments["DE"]["amount_micros"], assignments["TW"]["amount_micros"])
+        assignments["TW"]["budget_resource_name"] = assignments["DE"]["budget_resource_name"]
+        pins = {**self.pins, "ads_budget_assignments": pin(docs["ads_budget_assignments"])}
+        with self.assertRaisesRegex(ValueError, "ADS_BUDGET_ASSIGNMENTS_INVALID"):
+            self.verify(docs, pins)
+
+    def test_budget_must_cover_every_fixed_pool_and_only_its_own_campaign(self):
+        for changes in (
+            {"nonremoved_attached_campaign_ids": ["1234567890"]},
+            {"nonremoved_attached_campaign_ids": [
+                self.documents["ads_scope"]["markets"]["AE"]["campaign_id"], "1234567890",
+            ]},
+            {"period": "CUSTOM_PERIOD"}, {"amount_micros": 1000},
+            {"budget_resource_name": "customers/1234567890/campaignBudgets/99999"},
+        ):
+            with self.subTest(changes=changes):
+                docs = deepcopy(self.documents)
+                docs["ads_budget_assignments"]["assignments"]["AE"].update(changes)
+                pins = {**self.pins, "ads_budget_assignments": pin(docs["ads_budget_assignments"])}
+                with self.assertRaisesRegex(ValueError, "ADS_BUDGET_ASSIGNMENTS_INVALID"):
+                    self.verify(docs, pins)
+        docs = deepcopy(self.documents)
+        del docs["ads_budget_assignments"]["assignments"]["TW"]
+        pins = {**self.pins, "ads_budget_assignments": pin(docs["ads_budget_assignments"])}
+        with self.assertRaisesRegex(ValueError, "ADS_BUDGET_ASSIGNMENTS_INVALID"):
+            self.verify(docs, pins)
+
+    def test_budget_document_cannot_be_reused_with_another_grid_or_window(self):
+        for fields, error in (
+            ({"settings_capture_sha256": "f" * 64}, "ADS_BUDGET_ASSIGNMENTS_INVALID"),
+            ({"observed_at_utc": utc("18:59:59")}, "ADS_READBACK_WINDOW_INVALID"),
+            ({"observed_at_utc": utc("19:05:00")}, "ADS_READBACK_WINDOW_INVALID"),
+        ):
+            with self.subTest(fields=fields):
+                docs = deepcopy(self.documents)
+                docs["ads_budget_assignments"].update(fields)
+                pins = {**self.pins, "ads_budget_assignments": pin(docs["ads_budget_assignments"])}
+                with self.assertRaisesRegex(ValueError, error):
+                    self.verify(docs, pins)
 
     def test_all_markets_keep_the_exact_budget_and_url_families(self):
         documents = evidence("TW", "IN", "FR", "DE", "AE")
