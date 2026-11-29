@@ -1,3 +1,7 @@
+## Foundation PHP isolation coverage · 29 November 2026
+
+The consolidated off-plan run exposed two stale PHP call-count assertions after adding the discovery companion and its test. Foundation's recursive lint walk already included both files. The exact expected roster now verifies all 36 lints and 14 behavior checks, with the existing isolated PHP flags and path-order assertions preserved. The scoped off-plan workflow still exercises both discovery modes.
+
 ## Direct recovery for localized off-plan pages · 29 November 2026
 
 The direct composition profile builds the exact `0.2.30` recovery archive from the localized `0.2.29` forward. It reuses the original recovery edits and verifies the complete target roster. The localized templates remain byte-identical across that boundary. Hosted authorization, execution and post-change verification remain open. [Reproduction](../tools/offplan-lead-first/measurement-release/README.md#localized-off-plan-whatsapp-greetings)
