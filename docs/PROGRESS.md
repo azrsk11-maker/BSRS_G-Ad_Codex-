@@ -1,3 +1,7 @@
+## Off-plan Ads destination and transition checks · 29 November 2026
+
+The scoped [Google Ads readback](../tools/offplan-lead-first/README.md#configured-ad-destination-readback) follows reviewed ad IDs from staging through serving and rollback. A match requires the stage-appropriate explicit statuses, a complete original roster and unchanged configured desktop and mobile evidence. The [URL-option readback](../tools/offplan-lead-first/README.md#static-search-url-options) checks blank templates, suffixes, custom parameters and keyword URL overrides across the selected standard Search scope. Live captures, inherited sitelinks and actual hosted conversion delivery remain open.
+
 ## Scoped Ads receipt retry review · 29 November 2026
 
 The `0.2.28` review starts from exact `0.2.26`. A scoped Ads route can return a fully linked WordPress receipt once the normal route, request and stored fingerprint checks pass and the caller supplies the original decision ID. It returns the original IDs with measurement denied. Uncertain deliveries, incomplete IDs and unbound decisions retain the existing signed relay. [Exact private package instructions](../tools/offplan-lead-first/measurement-release/README.md#scoped-ads-local-receipt-review-0228)

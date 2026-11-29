@@ -139,4 +139,32 @@ The review has `schema` set to `bsre.offplan.ad-destination-review.v1`, `account
 
 The capture has `schema` set to `bsre.offplan.all-ad-destination-readback.v1`, `account_id`, `staged_sha256`, `changes_made` set to false and one item per selected group in `views`. Each view has `source` set to `AUTHENTICATED_GOOGLE_ADS_ADS_VIEW`, its observed `campaign_id` and `ad_group_id`, `ad_statuses` set to `["Enabled", "Paused", "Removed"]`, empty `other_filters`, `captured_at_utc`, independently observed `view_total` and all rows from all result pages in `ads`. Each row has `ad_id`, `campaign_id`, `ad_group_id`, `explicit_status`, `final_urls` and `final_mobile_urls`. Record the saved ad status separately from the inherited parent status. For a reviewed paused ad, record the literal desktop URL as a one-item array. Record the explicitly observed empty mobile field as `[]`, or its identical URL as a one-item array. Use null for uncollected URL fields of other paused or removed ads.
 
-A match exits `0` and binds the four input hashes and counts to the configured ad destinations. Incomplete views, changed URL literals, missing reviewed ads or any enabled ad in the selected groups emit `HOLD` and exit `1`. Hosted redirects and delivery, inherited assets and URL overrides, hosted measurement, and launch authority retain their own open gates.
+A staged match exits `0` and binds the four input hashes, account, verification-window start, latest view time and counts to the configured ad destinations. Incomplete views, changed URL literals, missing reviewed ads or any enabled ad in the selected groups emit `HOLD` and exit `1`. Hosted redirects and delivery, inherited assets and URL overrides, hosted measurement, and launch authority retain their own open gates.
+
+For a separately authorized transition, the destination review must list the exact ad IDs approved for the transition. Leave unselected ad variants out of the review and keep them paused. Keep the complete staged capture and its receipt. Once the corresponding fresh parent and group activation-scope receipt matches, capture all ad statuses for every selected group again. Use the same independent action-window start as the parent and group check. Add `stage`, `activation_sha256` and `staged_ad_receipt_sha256` to the current ad capture and retain the original `staged_sha256`.
+
+Pass the current ad capture in the positional arguments and add the following options to the same command. Use `rollback` after the pause in place of `serving`.
+
+```sh
+--stage serving --activation CURRENT_SCOPE_RECEIPT.json --activation-sha256 CURRENT_SCOPE_SHA256 \
+--staged-ad-capture STAGED_ADS.json --staged-ad-capture-sha256 STAGED_ADS_SHA256 \
+--staged-ad-receipt STAGED_ADS_RECEIPT.json --staged-ad-receipt-sha256 STAGED_ADS_RECEIPT_SHA256
+```
+
+The current ad views must follow the matching activation-scope observation. Keep the exact same roster and normalized URL fields, including explicitly uncollected nulls on untouched rows. Serving requires the reviewed ads alone to be explicitly enabled. Rollback requires the original ad statuses restored. The checker records configured states and leaves actual serving, landing-page delivery and approval open.
+
+### Static Search URL options
+
+Google can use a positive keyword's final URL ahead of the ad URL and resolve a tracking template or suffix from a different level. Capture the exact account, selected campaigns and groups, reviewed RSAs and every positive keyword in those groups before release. Keep the original authenticated readback private. For API captures, retain the selected fields, returned field mask, IDs and independently reconciled totals across every result page. Normalize a field to empty only when the source confirms that its value was read. [Serving URL rules](https://developers.google.com/google-ads/api/docs/ads/upgraded-urls/serving-url-rules) · [Supported fields](https://developers.google.com/google-ads/api/docs/ads/upgraded-urls/supported-entities)
+
+```sh
+python3 -B check_offplan_url_options.py CAPTURE.json CAPTURE_SHA256 \
+  --configured DESTINATION_RECEIPT.json --configured-sha256 RECEIPT_SHA256 \
+  --review DESTINATION_REVIEW.json --review-sha256 REVIEW_SHA256 \
+  --scope ACTIVATION_SCOPE.json --scope-sha256 SCOPE_SHA256 \
+  --not-before "YYYY-MM-DD HH:MM:SS UTC"
+```
+
+Use [the v1 capture fields](check_offplan_url_options.py) and the same action-time window as the paused destination check. Start the URL-option readback after the staged destinations have been observed. Use the staged destination receipt with the current window and timestamps. In the customer options record the separately observed account auto-tagging boolean, blank tracking template and blank suffix. Use exact ID-keyed maps for campaigns, groups and reviewed ads, with the source relationship and type fields, blank template and suffix and empty custom parameters. Record AI Max off and group and ad types `SEARCH_STANDARD` and `RESPONSIVE_SEARCH_AD`.
+
+Each group needs a complete all-status positive-keyword view, including the observed group and campaign IDs, total and criterion IDs. Its filter selects only `KEYWORD` and `negative=false` within the group. Record literal empty desktop and mobile URL arrays, blank template and suffix and empty custom parameters for each non-removed row. Missing or configured fields hold this no-override configuration for review. The command performs no account write. Separately review inherited sitelinks at account, campaign and group levels, the account's dynamic sitelink setting, actual hosted redirects, and telemetry acceptance. [Sitelink inheritance](https://support.google.com/google-ads/answer/2375416) · [Dynamic sitelinks](https://support.google.com/google-ads/answer/6058574)
