@@ -32,7 +32,7 @@ DELIVERY_SOURCES = {
 }
 APPROVED_PRIVACY_SCHEMA = "bsre.offplan.approved-privacy-review.v1"
 PRIVACY_SCHEMA = "bsre.offplan.published-privacy-evidence.v2"
-MEASUREMENT_SCHEMA = "bsre.offplan.hosted-measurement-checks.v1"
+MEASUREMENT_SCHEMA = "bsre.offplan.hosted-measurement-checks.v2"
 CONFIG_SCHEMA = "bsre.offplan.provider-configuration.v1"
 CANONICAL_PAGE_ID = 26751
 INDIA_PAGE_ID = 26865
@@ -67,6 +67,18 @@ BROWSER_CHECKS = {
     "default_denial_observed", "withdrawal_retired_runtime", "published_disclosure_link_verified",
     "personalization_denied", "private_payload_excluded", "checked_without_click_id",
 }
+GRANTED_ADS_PROVENANCE = "INDEPENDENT_HOSTED_BROWSER_ADS_TRANSPORT_READBACK"
+ADS_ONLY_CONSENT = {
+    "ad_storage": "granted", "ad_user_data": "granted",
+    "analytics_storage": "denied", "ad_personalization": "denied",
+}
+ADS_SCRIPT_ORIGIN = "https://www.googletagmanager.com"
+ADS_SCRIPT_PATHS = {"gtm_bootstrap": "/gtm.js", "ads_tag": "/gtag/js"}
+GRANTED_ADS_COUNTERS = {"csp_violations", "failed_provider_requests", "conversion_commands", "conversion_requests"}
+GRANTED_ADS_FIELDS = {
+    "landing_url", "page_id", "configuration_sha256", "consent", "sandbox", "runtime_active",
+    "network_overrides_disabled", "browser_cache_bypassed", "reviewed_tag_ids_matched", "runtime_csp_sha256", "scripts",
+} | GRANTED_ADS_COUNTERS
 
 
 def _fields(row, fields, label):
@@ -375,6 +387,26 @@ def _provider_configuration(documents, pins, ads, path, earliest, latest):
     }
 
 
+def _verify_granted_ads_transport(row, path, page_id, configuration, earliest, latest):
+    _observation(row, GRANTED_ADS_FIELDS, GRANTED_ADS_PROVENANCE, earliest, latest)
+    require(row["landing_url"] == SITE + path and type(row["page_id"]) is int and row["page_id"] == page_id
+            and row["configuration_sha256"] == configuration.get("configuration_sha256"),
+            "Granted Google Ads transport must match the reviewed page and its provider configuration")
+    require(row["consent"] == ADS_ONLY_CONSENT and row["sandbox"] == "allow-scripts"
+            and row["network_overrides_disabled"] is True and row["browser_cache_bypassed"] is True
+            and row["reviewed_tag_ids_matched"] is True and row["runtime_active"] is True
+            and digest(row["runtime_csp_sha256"])
+            and all(type(row[key]) is int and row[key] == 0 for key in GRANTED_ADS_COUNTERS),
+            "Expected a clean consented Ads transport observation without overrides or conversions")
+    scripts = _fields(row["scripts"], ADS_SCRIPT_PATHS.keys(), "granted Google scripts")
+    for label, path in ADS_SCRIPT_PATHS.items():
+        script = scripts[label]
+        require(script == {"origin": ADS_SCRIPT_ORIGIN, "path": path, "http_status": 200,
+                           "response_source": "NETWORK"} and type(script["http_status"]) is int,
+                "The exact GTM bootstrap and Ads tag must both load over the network")
+    return row["source_evidence_sha256"]
+
+
 def verify_measurement_evidence(documents, pins, ads, hosted, *, not_before, now):
     """Check deployed privacy without sending conversions and match supported prelaunch configuration."""
     earliest, latest = _bounds(not_before, now)
@@ -399,8 +431,8 @@ def verify_measurement_evidence(documents, pins, ads, hosted, *, not_before, now
         page_id = hosted["public_routes"][INDIA]
         require(type(page_id) is int and page_id == INDIA_PAGE_ID,
                 "Expected the exact hosted India English page binding")
-    observed = _observation(checks, fields, "INDEPENDENT_HOSTED_BROWSER_MEASUREMENT_READBACK",
-                            max(earliest, _utc(hosted.get("privacy_observed_at_utc"))), latest)
+    privacy_at = max(earliest, _utc(hosted.get("privacy_observed_at_utc")))
+    observed = _observation(checks, fields, "INDEPENDENT_HOSTED_BROWSER_MEASUREMENT_READBACK", privacy_at, latest)
     require(checks["schema"] == MEASUREMENT_SCHEMA and checks["site_origin"] == SITE
             and checks["account_id"] == ads.get("account_id") and checks["scope_sha256"] == ads["scope_sha256"]
             and checks["forward_archive_sha256"] == FORWARD_SHA256
@@ -411,7 +443,8 @@ def verify_measurement_evidence(documents, pins, ads, hosted, *, not_before, now
             "Hosted consent and privacy observations must match the selected paused scope")
     _fields(checks["routes"], selected.keys(), "measurement route scope")
     for path, row in checks["routes"].items():
-        _fields(row, {"page_id"} | NO_EVENT_COUNTERS | BROWSER_CHECKS, "hosted measurement observation")
+        _fields(row, {"page_id", "granted_ads_transport"} | NO_EVENT_COUNTERS | BROWSER_CHECKS,
+                "hosted measurement observation")
         require(type(row["page_id"]) is int and row["page_id"] == hosted["public_routes"][path]
                 and all(type(row[key]) is int and row[key] == 0 for key in NO_EVENT_COUNTERS)
                 and all(row[key] is True for key in BROWSER_CHECKS),
@@ -422,6 +455,16 @@ def verify_measurement_evidence(documents, pins, ads, hosted, *, not_before, now
             configured[path] = _provider_configuration(
                 documents, pins, ads, path, max(earliest, _utc(hosted.get("cutover_observed_at_utc"))), latest,
             )
+    evidence_digests = {checks["source_evidence_sha256"]}
+    for path, row in checks["routes"].items():
+        configuration = configured.get(path, {})
+        configured_at = _utc(configuration["observed_at_utc"]) if configuration else privacy_at
+        capture_digest = _verify_granted_ads_transport(
+            row["granted_ads_transport"], path, row["page_id"], configuration, max(privacy_at, configured_at), observed,
+        )
+        require(capture_digest not in evidence_digests,
+                "Each route needs its own granted Google Ads network evidence")
+        evidence_digests.add(capture_digest)
     holds = sorted(selected.keys() - configured.keys())
     return {
         "status": "HOSTED_MEASUREMENT_CONFIG_HOLD" if holds else "PRELAUNCH_CONFIGURATION_MATCHED",

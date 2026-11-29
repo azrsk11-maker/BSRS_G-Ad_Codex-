@@ -62,6 +62,20 @@ def privacy_documents(public, shared, approval_pin):
     }
 
 
+def granted_ads_transport(path, page_id, configuration_pin):
+    return {
+        **observed(review.GRANTED_ADS_PROVENANCE, 45, "c"),
+        "source_evidence_sha256": sha256(("synthetic-ads-transport-" + path).encode()).hexdigest(),
+        "landing_url": review.SITE + path, "page_id": page_id, "configuration_sha256": configuration_pin,
+        "consent": review.ADS_ONLY_CONSENT.copy(), "sandbox": "allow-scripts", "runtime_active": True,
+        "network_overrides_disabled": True, "browser_cache_bypassed": True,
+        "reviewed_tag_ids_matched": True, "runtime_csp_sha256": "a" * 64,
+        "scripts": {name: {"origin": review.ADS_SCRIPT_ORIGIN, "path": endpoint, "http_status": 200,
+                           "response_source": "NETWORK"} for name, endpoint in review.ADS_SCRIPT_PATHS.items()},
+        **dict.fromkeys(review.GRANTED_ADS_COUNTERS, 0),
+    }
+
+
 def fixture(*selected):
     plan, _ = read_plan()
     policy = plan["accepted_conversion_policy"]
@@ -134,13 +148,18 @@ def fixture(*selected):
         },
     }
     documents.update(privacy_documents(public, shared, pins["approved_privacy"]))
+    configuration_names = {UAE: "provider_configuration", IN: "india_provider_configuration"}
     documents["hosted_measurement_checks"] = {
         **observed("INDEPENDENT_HOSTED_BROWSER_MEASUREMENT_READBACK", 45, "f"),
         **shared, "schema": review.MEASUREMENT_SCHEMA, "account_id": ads["account_id"],
         "forward_archive_sha256": review.FORWARD_SHA256, "published_privacy_sha256": pins["published_privacy"],
         "provider_configuration_sha256": pins["provider_configuration"] if UAE in selected else None,
-        "ads_paused": True, "routes": {path: {"page_id": public[path], **dict.fromkeys(review.NO_EVENT_COUNTERS, 0),
-                                            **dict.fromkeys(review.BROWSER_CHECKS, True)} for path in selected},
+        "ads_paused": True, "routes": {
+            path: {"page_id": public[path],
+                   "granted_ads_transport": granted_ads_transport(path, public[path], pins.get(configuration_names.get(path))),
+                   **dict.fromkeys(review.NO_EVENT_COUNTERS, 0), **dict.fromkeys(review.BROWSER_CHECKS, True)}
+            for path in selected
+        },
     }
     if IN in selected:
         documents["hosted_measurement_checks"]["india_provider_configuration_sha256"] = pins["india_provider_configuration"]
@@ -188,6 +207,57 @@ def measurement(documents, pins, ads):
 
 
 class HostedReviewTests(unittest.TestCase):
+    def test_default_denial_cannot_replace_granted_google_transport(self):
+        documents, pins, ads = fixture(UAE)
+        documents["hosted_measurement_checks"]["routes"][UAE].pop("granted_ads_transport", None)
+        with self.assertRaisesRegex(ValueError, "Unexpected hosted measurement observation"):
+            measurement(documents, pins, ads)
+
+    def test_granted_ads_transport_rejects_interception_consent_csp_and_conversion_drift(self):
+        for field, value in (
+            ("network_overrides_disabled", False), ("browser_cache_bypassed", False),
+            ("reviewed_tag_ids_matched", False), ("sandbox", "allow-scripts allow-same-origin"), ("runtime_active", False),
+            ("consent", {**review.ADS_ONLY_CONSENT, "analytics_storage": "granted"}),
+            ("csp_violations", 1), ("failed_provider_requests", 1), ("conversion_commands", 1),
+            ("conversion_requests", 1), ("runtime_csp_sha256", ""),
+        ):
+            with self.subTest(field=field):
+                documents, pins, ads = fixture(UAE)
+                transport = documents["hosted_measurement_checks"]["routes"][UAE]["granted_ads_transport"]
+                transport[field] = value
+                with self.assertRaisesRegex(ValueError, "clean consented Ads transport"):
+                    measurement(documents, pins, ads)
+
+    def test_granted_google_scripts_require_direct_network_evidence(self):
+        for field, value in (("response_source", "LOCAL_STUB"), ("http_status", 403), ("http_status", 200.0),
+                             ("path", "/gtag/js?id=unexpected"), ("origin", "https://different.invalid")):
+            with self.subTest(field=field):
+                documents, pins, ads = fixture(UAE)
+                transport = documents["hosted_measurement_checks"]["routes"][UAE]["granted_ads_transport"]
+                transport["scripts"]["ads_tag"][field] = value
+                with self.assertRaisesRegex(ValueError, "both load over the network"):
+                    measurement(documents, pins, ads)
+
+    def test_granted_network_evidence_must_be_fresh_and_separate_for_each_route(self):
+        documents, pins, ads = fixture(UAE, IN)
+        routes = documents["hosted_measurement_checks"]["routes"]
+        uae = routes[UAE]["granted_ads_transport"]
+        india = routes[IN]["granted_ads_transport"]
+        routes[IN]["granted_ads_transport"] = uae.copy()
+        with self.assertRaisesRegex(ValueError, "match the reviewed page"):
+            measurement(documents, pins, ads)
+        routes[IN]["granted_ads_transport"] = india
+        india["source_evidence_sha256"] = uae["source_evidence_sha256"]
+        with self.assertRaisesRegex(ValueError, "own granted Google Ads network evidence"):
+            measurement(documents, pins, ads)
+        for time in ("2026-11-29T19:43:59Z", "2026-11-29T19:45:01Z"):
+            with self.subTest(time=time):
+                documents, pins, ads = fixture(UAE)
+                transport = documents["hosted_measurement_checks"]["routes"][UAE]["granted_ads_transport"]
+                transport["observed_at_utc"] = time
+                with self.assertRaisesRegex(ValueError, "outside the current review window"):
+                    measurement(documents, pins, ads)
+
     def test_exact_canonical_prelaunch_configuration_does_not_need_genuine_paid_evidence(self):
         documents, pins, ads = fixture(UAE)
         public = hosted(documents, pins, ads)
