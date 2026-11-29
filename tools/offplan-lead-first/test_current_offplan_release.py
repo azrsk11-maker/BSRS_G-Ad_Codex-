@@ -225,6 +225,15 @@ class CurrentOffplanReleaseTests(TestCase):
         self.assertFalse(result["prelaunch_evidence_matched"])
         self.assert_no_authority(result)
 
+        cutover = inputs["hosted_cutover"]
+        preimage = cutover.pop("installed_preimage")
+        pin, _ = self.make_review(inputs)
+        held = self.report(pin)["prelaunch"]
+        self.assertEqual(held["paused_ads"]["status"], "MATCHED")
+        self.assertEqual(held["hosted_routes"]["status"], "HOLD")
+        self.assertEqual(held["measurement_configuration"]["reason"], "PREREQUISITE_EVIDENCE_HELD")
+        cutover["installed_preimage"] = preimage
+
         delivery = inputs["candidate_delivery"]
         accepted_at = delivery["receipt"]["accepted_at_utc"]
         delivery["receipt"]["accepted_at_utc"] = "2026-11-27T19:37:59Z"
