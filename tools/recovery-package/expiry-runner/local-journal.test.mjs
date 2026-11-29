@@ -9,20 +9,33 @@ import {fork} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import {SOURCE,WINDOW_MS,writeOwnerOnlyPackage} from '../package.mjs';
 import {PURPOSE,initialState,expiryJob,runExpiry,ownerFileProvider} from './runner.mjs';
-import {initializeLocalJournal,createLocalJournal,encodeLocalState,LOCAL_FILES} from './local-journal.mjs';
+import {initializeLocalJournal,createLocalJournal,encodeLocalState,LOCAL_FILES,GUARDED_LOCAL_FORMAT,
+ inspectLocalJournalRecovery,recoverLocalJournal} from './local-journal.mjs';
 
 const POSIX=process.platform!=='win32'&&typeof process.getuid==='function'&&Boolean(constants.O_NOFOLLOW&&constants.O_DIRECTORY);
 const ACK={enabled:true,authorization:'USE_SYNTHETIC_LOCAL_JOURNAL'};
 const INIT={enabled:true,authorization:'INITIALIZE_SYNTHETIC_LOCAL_JOURNAL'};
+const GUARDED={guardProtocol:GUARDED_LOCAL_FORMAT};
+const INSPECT={enabled:true,authorization:'INSPECT_SYNTHETIC_LOCAL_JOURNAL_RECOVERY',...GUARDED};
+const RECOVER={enabled:true,authorization:'RECOVER_SYNTHETIC_LOCAL_JOURNAL',...GUARDED};
 const CREATED=1700000000000,NOW=CREATED+WINDOW_MS;
 const hash=bytes=>createHash('sha256').update(bytes).digest('hex');
 const linuxTest=(name,run)=>test(name,{skip:!POSIX,timeout:20000},run);
+const guardedTest=(name,run)=>test(name,{skip:process.platform!=='linux',timeout:20000},run);
 async function directory(){const dir=await mkdtemp(join(tmpdir(),'bsre-synthetic-expiry-journal-'));await chmod(dir,0o700);return dir;}
 async function cleanup(dir){assert.ok(resolve(dir).startsWith(resolve(tmpdir())+sep+'bsre-synthetic-expiry-journal-'));await rm(dir,{recursive:true,force:true});}
 async function fixture(run){const dir=await directory();try{const id=await initializeLocalJournal(dir,INIT);await run(dir,id.journalId);}finally{await cleanup(dir);}}
+async function guardedFixture(run){
+ const dir=await directory();
+ try{const {journalId,guardBinding}=await initializeLocalJournal(dir,{...INIT,...GUARDED});await run(dir,{journalId,guardBinding});}
+ finally{await cleanup(dir);}
+}
 const journal=(dir,journalId)=>createLocalJournal(dir,{...ACK,journalId});
 async function envelope(dir){return JSON.parse(await readFile(join(dir,LOCAL_FILES.state),'utf8'));}
-function child(mode,dir,journalId){return fork(fileURLToPath(new URL('./local-journal.worker.mjs',import.meta.url)),[mode,dir,journalId],{stdio:['ignore','ignore','ignore','ipc']});}
+function child(mode,dir,journalId,guardBinding=''){
+ return fork(fileURLToPath(new URL('./local-journal.worker.mjs',import.meta.url)),[mode,dir,journalId,guardBinding],
+  {stdio:['ignore','ignore','ignore','ipc']});
+}
 function message(child,kind){return new Promise((resolveMessage,reject)=>{
  const timer=setTimeout(()=>{clean();reject(Error('Synthetic child readiness timed out'));},8000);
  const onMessage=body=>{if(body?.kind===kind){clean();resolveMessage(body);}else if(body?.kind==='HELD'){clean();reject(Error('Synthetic child held before readiness'));}};
@@ -71,6 +84,17 @@ test('Windows explicitly refuses the POSIX adapter before filesystem operations'
  await assert.rejects(initializeLocalJournal('unused',INIT),{message:'LOCAL_JOURNAL_UNSUPPORTED'});
  await assert.rejects(journal('unused','a'.repeat(64)).exclusive(()=>{}),{message:'LOCAL_JOURNAL_UNSUPPORTED'});
 });
+test('recovery requires explicit distinct acknowledgements and a guarded protocol',async()=>{
+ await assert.rejects(inspectLocalJournalRecovery('unused'),{message:'JOURNAL_DISABLED'});
+ await assert.rejects(recoverLocalJournal('unused',INSPECT),{message:'JOURNAL_DISABLED'});
+ if(process.platform==='linux'){
+  await assert.rejects(inspectLocalJournalRecovery('unused',{...INSPECT,guardProtocol:'legacy'}),
+   {message:'JOURNAL_GUARD_REQUIRED'});
+ }else{
+  await assert.rejects(inspectLocalJournalRecovery('unused',{...INSPECT,journalId:'a'.repeat(64),guardBinding:'b'.repeat(64)}),
+   {message:'LOCAL_JOURNAL_UNSUPPORTED'});
+ }
+});
 linuxTest('actual owner modes, immutable journal ID, atomic state generations and fresh-instance load',()=>fixture(async(dir,id)=>{
  const before=await envelope(dir);assert.equal(before.generation,1);
  const j=journal(dir,id);let escaped;
@@ -106,6 +130,141 @@ linuxTest('actual killed writer preserves acknowledged state and leaves a held l
   await assert.rejects(journal(dir,id).exclusive(()=>{}),{message:'JOURNAL_LOCK_HELD'});
   assert.ok((await lstat(join(dir,LOCAL_FILES.lock))).isDirectory());
  }finally{await stop(worker);}
+}));
+guardedTest('guarded live writer holds both entries, then SIGKILL recovery preserves the acknowledged state',()=>guardedFixture(async(dir,id)=>{
+ const writer=child('crash',dir,id.journalId,id.guardBinding);
+ const live=createLocalJournal(dir,{...ACK,...GUARDED,...id});
+ try{
+  await message(writer,'SAVED');
+  await assert.rejects(inspectLocalJournalRecovery(dir,{...INSPECT,...id}),{message:'JOURNAL_LOCK_HELD'});
+  await assert.rejects(recoverLocalJournal(dir,{...RECOVER,...id,observationSha256:'a'.repeat(64)}),{message:'JOURNAL_LOCK_HELD'});
+  await assert.rejects(live.exclusive(()=>assert.fail('live writer lost exclusion')),{message:'JOURNAL_LOCK_HELD'});
+  await assert.rejects(journal(dir,id.journalId).exclusive(()=>assert.fail('legacy writer entered')),
+   {message:'JOURNAL_GUARD_REQUIRED'});
+  await stop(writer);assert.equal(writer.signalCode,'SIGKILL');
+  const statePath=join(dir,LOCAL_FILES.state);
+  const exactState=await readFile(statePath);
+  const oldOwner=await readFile(join(dir,LOCAL_FILES.lock,'owner.json'));
+  const plan=await inspectLocalJournalRecovery(dir,{...INSPECT,...id});
+  assert.equal(plan.generation,2);
+  await assert.rejects(recoverLocalJournal(dir,{...RECOVER,...id,observationSha256:'a'.repeat(64)}),
+   {message:'JOURNAL_RECOVERY_OBSERVATION_CHANGED'});
+  assert.deepEqual(await recoverLocalJournal(dir,{...RECOVER,...id,...plan}),
+   {status:'ABANDONED_LOCK_QUARANTINED',generation:2,productionAcceptance:false});
+  assert.deepEqual(await readFile(statePath),exactState);
+  assert.equal(await live.exclusive(async tx=>(await tx.load()).lastNowMs),CREATED);
+  await assert.rejects(recoverLocalJournal(dir,{...RECOVER,...id,...plan}),{message:'JOURNAL_NO_ABANDONED_LOCK'});
+  const [quarantine]= (await readdir(dir)).filter(name=>name.startsWith('.synthetic-expiry.recovered-'));
+  assert.deepEqual(await readFile(join(dir,quarantine,'owner.json')),oldOwner);
+ }finally{await stop(writer);}
+}));
+guardedTest('killed expiry writer resumes its exact intent through absence readback with no second deletion',()=>guardedFixture(async(dir,id)=>{
+ const marker=dir+'-package';
+ await writeFile(marker,'synthetic',{mode:0o600,flag:'wx'});
+ const writer=child('intent-crash',dir,id.journalId,id.guardBinding);
+ try{
+  await message(writer,'DELETED');await stop(writer);
+  const saved=(await envelope(dir)).state.jobs[0];
+  assert.equal(saved.status,'INTENT');assert.equal(saved.intentAtMs,NOW);
+  await assert.rejects(lstat(marker),{code:'ENOENT'});
+  const plan=await inspectLocalJournalRecovery(dir,{...INSPECT,...id});
+  await recoverLocalJournal(dir,{...RECOVER,...id,...plan});
+  let readbacks=0,deletes=0;
+  const provider={source:SOURCE,purpose:PURPOSE,
+   inspect:async job=>{assert.deepEqual(job,saved.job);readbacks++;await assert.rejects(lstat(marker),{code:'ENOENT'});return {state:'ABSENT'};},
+   expire:async()=>{deletes++;assert.fail('A second deletion was attempted');}};
+  const recovered=await runExpiry({journal:createLocalJournal(dir,{...ACK,...GUARDED,...id}),provider,nowMs:NOW,
+   enabled:true,authorization:'RUN_SYNTHETIC_EXPIRY_ONLY'});
+  assert.equal(recovered.status,'COMPLETE');
+  assert.equal((await envelope(dir)).state.jobs[0].completion.kind,'ABSENCE_RECONCILED_AFTER_INTENT');
+  assert.equal(readbacks,1);assert.equal(deletes,0);
+ }finally{await stop(writer);await unlink(marker).catch(error=>{if(error.code!=='ENOENT')throw error;});}
+}));
+guardedTest('guarded recovery refuses a legacy journal with no guard',()=>fixture(async(dir,journalId)=>{
+ const writer=child('crash',dir,journalId);
+ try{
+  await message(writer,'SAVED');await stop(writer);
+  await assert.rejects(inspectLocalJournalRecovery(dir,{...INSPECT,journalId,guardBinding:'a'.repeat(64)}),
+   {message:'JOURNAL_GUARD_REQUIRED'});
+  assert.ok((await lstat(join(dir,LOCAL_FILES.lock))).isDirectory());
+ }finally{await stop(writer);}
+}));
+guardedTest('recovery holds unknown temporary state, a changed observation and a replaced guard',()=>guardedFixture(async(dir,id)=>{
+ const writer=child('crash',dir,id.journalId,id.guardBinding);
+ try{
+  await message(writer,'SAVED');await stop(writer);
+  const plan=await inspectLocalJournalRecovery(dir,{...INSPECT,...id});
+  const temp=join(dir,'.synthetic-expiry.state-unresolved.tmp');
+  await writeFile(temp,'synthetic',{mode:0o600,flag:'wx'});
+  await assert.rejects(recoverLocalJournal(dir,{...RECOVER,...id,...plan}),{message:'JOURNAL_DIRECTORY_UNRECONCILED'});
+  await unlink(temp);
+  const owner=join(dir,LOCAL_FILES.lock,'owner.json');
+  const ownerBytes=await readFile(owner);
+  await rename(owner,owner+'.previous');
+  await writeFile(owner,ownerBytes,{mode:0o600,flag:'wx'});
+  await unlink(owner+'.previous');
+  await assert.rejects(recoverLocalJournal(dir,{...RECOVER,...id,...plan}),{message:'JOURNAL_RECOVERY_OBSERVATION_CHANGED'});
+  const legacyOwner=JSON.parse(ownerBytes);
+  delete legacyOwner.guardBinding;delete legacyOwner.guardProtocol;
+  await writeFile(owner,JSON.stringify(legacyOwner));
+  await assert.rejects(inspectLocalJournalRecovery(dir,{...INSPECT,...id}),{message:'JOURNAL_LOCK_CHANGED'});
+  await writeFile(owner,ownerBytes);
+  const guard=join(dir,'.synthetic-expiry.guard');
+  const guardBytes=await readFile(guard);
+  await rename(guard,guard+'.previous');
+  await assert.rejects(inspectLocalJournalRecovery(dir,{...INSPECT,...id}),{message:'JOURNAL_GUARD_REQUIRED'});
+  await writeFile(guard,guardBytes,{mode:0o600,flag:'wx'});
+  await assert.rejects(inspectLocalJournalRecovery(dir,{...INSPECT,...id}),{message:'JOURNAL_GUARD_CHANGED'});
+  assert.deepEqual(await readFile(owner),ownerBytes);
+ }finally{await stop(writer);}
+}));
+guardedTest('guarded post-rename fsync failure keeps pending evidence and refuses recovery',t=>guardedFixture(async(dir,id)=>{
+ const state=join(dir,LOCAL_FILES.state);
+ const probe=await open(state,constants.O_RDONLY),rootStat=await lstat(dir);
+ try{
+  const prototype=Object.getPrototypeOf(probe),original=prototype.sync;
+  const guardedJournal=createLocalJournal(dir,{...ACK,...GUARDED,...id});
+  await assert.rejects(guardedJournal.exclusive(async tx=>{
+   const value=await tx.load();value.lastNowMs=88;
+   t.mock.method(prototype,'sync',async function(){
+    const stat=await this.stat();
+    if(stat.dev===rootStat.dev&&stat.ino===rootStat.ino)throw Error('SYNTHETIC_ROOT_FSYNC_FAILURE');
+    return original.call(this);
+   });
+   await tx.save(value);
+   assert.fail('Unacknowledged save proceeded');
+  }),{message:'JOURNAL_STORAGE_UNAVAILABLE'});
+  t.mock.restoreAll();
+  assert.equal((await envelope(dir)).state.lastNowMs,88);
+  assert.deepEqual((await readdir(join(dir,LOCAL_FILES.lock))).sort(),['owner.json','pending-save.json']);
+  assert.equal((await readdir(dir)).some(name=>name.endsWith('.tmp')),false);
+  await assert.rejects(inspectLocalJournalRecovery(dir,{...INSPECT,...id}),{message:'JOURNAL_LOCK_CHANGED'});
+  await assert.rejects(guardedJournal.exclusive(()=>assert.fail('Ambiguous save was reopened')),{message:'JOURNAL_LOCK_HELD'});
+ }finally{t.mock.restoreAll();await probe.close();}
+}));
+guardedTest('the kernel guard is still held after rename and before recovery directory sync',t=>guardedFixture(async(dir,id)=>{
+ const writer=child('crash',dir,id.journalId,id.guardBinding);
+ const probe=await open(join(dir,LOCAL_FILES.state),constants.O_RDONLY),rootStat=await lstat(dir);
+ try{
+  await message(writer,'SAVED');await stop(writer);
+  const plan=await inspectLocalJournalRecovery(dir,{...INSPECT,...id});
+  const prototype=Object.getPrototypeOf(probe),original=prototype.sync;
+  const later=createLocalJournal(dir,{...ACK,...GUARDED,...id});
+  let checked=false;
+  t.mock.method(prototype,'sync',async function(){
+   const stat=await this.stat();
+   if(stat.dev===rootStat.dev&&stat.ino===rootStat.ino){
+    await assert.rejects(lstat(join(dir,LOCAL_FILES.lock)),{code:'ENOENT'});
+    await assert.rejects(later.exclusive(()=>assert.fail('Writer raced quarantine sync')),{message:'JOURNAL_LOCK_HELD'});
+    checked=true;
+   }
+   return original.call(this);
+  });
+  await recoverLocalJournal(dir,{...RECOVER,...id,...plan});
+  assert.equal(checked,true);
+  t.mock.restoreAll();
+  assert.equal(await later.exclusive(async tx=>(await tx.load()).lastNowMs),CREATED);
+ }finally{t.mock.restoreAll();await probe.close();await stop(writer);}
 }));
 linuxTest('persisted intent precedes provider effects and lost acknowledgement reconciles after reopening',()=>fixture(async(dir,id)=>{
  const item=expiryJob({filename:'SYNTHETIC_LOST_ACK.bsre',packageSha256:'a'.repeat(64),expiresAtMs:NOW});let present=true,deletes=0;
