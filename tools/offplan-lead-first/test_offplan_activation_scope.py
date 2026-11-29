@@ -93,17 +93,20 @@ class OffplanActivationScopeTest(TestCase):
             prior = self.verify("staged", self.fixture("staged", *scope["markets"]), reference) if stage != "staged" else None
         start, _, now = WINDOWS[stage]
         return check.verify(stage, current, children, reference, scope, utc(start), scope_sha256=pin(scope),
-                            reference_sha256=pin(reference), prior=prior, now=check.timestamp(utc(now)))
+                            reference_sha256=pin(reference), settings_capture_sha256=pin(current), prior=prior,
+                            now=check.timestamp(utc(now)))
 
     def test_all_stages_keep_allocations_and_authority(self):
         for stage, budget in (("staged", 0), ("serving", 1350), ("rollback", 0)):
             with self.subTest(stage=stage):
-                result = self.verify(stage, self.fixture(stage, "AE", "DE"))
+                fixture = self.fixture(stage, "AE", "DE")
+                result = self.verify(stage, fixture)
                 self.assertEqual(result["status"], "MATCHED_OFFPLAN_ACTIVATION_SCOPE")
                 self.assertIs(result["scope_match"], True)
                 self.assertIs(result["launch_authorized"], False)
                 self.assertIs(result["actual_serving_verified"], False)
                 self.assertIs(result["staffed_weekly_schedule_verified"], False)
+                self.assertEqual(result["settings_capture_sha256"], pin(fixture[0]))
                 self.assertEqual(result["campaigns_compared"], 24)
                 self.assertEqual(result["selected_markets"], ["AE", "DE"])
                 self.assertEqual(result["uae_resale_ad_group_state"], "Paused")

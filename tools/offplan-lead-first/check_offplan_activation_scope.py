@@ -80,10 +80,14 @@ def check_prior(stage, prior, account, scope_sha256, reference_sha256, start):
     require(timestamp(prior["latest_readback_utc"]) < start, "Current stage must follow the prior stage readbacks")
 
 
-def verify(stage, current, children, reference, scope, not_before, *, scope_sha256, reference_sha256, prior=None, now=None):
+def verify(stage, current, children, reference, scope, not_before, *, scope_sha256, reference_sha256,
+           settings_capture_sha256=None, prior=None, now=None):
     parent_state, child_state = STAGES[stage]
     require(all(isinstance(pin, str) and re.fullmatch(r"[0-9a-fA-F]{64}", pin) for pin in (scope_sha256, reference_sha256)),
             "Valid reviewed scope and frozen reference pins are required")
+    require(settings_capture_sha256 is None
+            or isinstance(settings_capture_sha256, str) and re.fullmatch(r"[0-9a-fA-F]{64}", settings_capture_sha256),
+            "Invalid current Settings capture pin")
     scope_sha256, reference_sha256 = scope_sha256.lower(), reference_sha256.lower()
     plan, applied = read_plan()
     account = plan["account_id"]
@@ -132,6 +136,7 @@ def verify(stage, current, children, reference, scope, not_before, *, scope_sha2
         "status": MATCHED, "scope_match": True, "launch_authorized": False,
         "stage": stage, "account_id": account, "campaigns_compared": len(observed),
         "scope_sha256": scope_sha256, "reference_sha256": reference_sha256,
+        "settings_capture_sha256": settings_capture_sha256.lower() if settings_capture_sha256 is not None else None,
         "latest_readback_utc": max(observed_times).strftime(CAPTURE_TIME_FORMAT),
         "selected_markets": sorted(selected), "child_readback_markets": sorted(children),
         "configured_daily_budget_aed": configured_budget,
@@ -163,7 +168,8 @@ def main():
         result = verify(args.stage, pinned_capture(args.campaigns, args.campaigns_sha256),
                         {market: pinned_capture(Path(path), pin) for market, path, pin in args.children},
                         pinned_capture(args.reference, args.reference_sha256), pinned_capture(args.scope, args.scope_sha256),
-                        args.not_before, scope_sha256=args.scope_sha256, reference_sha256=args.reference_sha256, prior=prior)
+                        args.not_before, scope_sha256=args.scope_sha256, reference_sha256=args.reference_sha256,
+                        settings_capture_sha256=args.campaigns_sha256, prior=prior)
     except (OSError, KeyError, TypeError, ValueError) as error:
         print(json.dumps({"status": "HOLD", "scope_match": False, "launch_authorized": False, "reason": str(error)}))
         return 1

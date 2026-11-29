@@ -359,7 +359,7 @@ This composes 59 members with SHA-256 `6ecf1ad37d3002bf6bb59835e700707bb82d00bde
 
 ## Canonical UAE provider evidence review
 
-Use `check_provider_receipt.py` with privately held projections and SHA-256 pins supplied by the reviewer. The configuration projection binds the exact `0.2.24` r2 package and canonical WordPress page, the owned GTM live export and pinned original capture, and the approved Secondary Ads action. Configuration alone returns `HOLD`. The dated R5 report also returns `HOLD`.
+Use `check_provider_receipt.py` with privately held projections and SHA-256 pins supplied by the reviewer. This integrated review binds the exact `0.2.26` forward package and canonical WordPress page, the owned GTM live export and pinned original capture, and the approved Secondary Ads action. Configuration alone returns `HOLD`. The dated `0.2.24` R5 report also returns `HOLD` and retains its original scope.
 
 ```text
 python -B tools/offplan-lead-first/measurement-release/check_provider_receipt.py CONFIG CONFIG_SHA256 --gtm-export LIVE_EXPORT --gtm-observation LIVE_OBSERVATION --gtm-capture ORIGINAL_CAPTURE

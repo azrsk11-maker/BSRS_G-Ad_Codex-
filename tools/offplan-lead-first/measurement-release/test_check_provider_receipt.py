@@ -171,6 +171,14 @@ class ProviderReceiptTests(unittest.TestCase):
                 config[section][field] = invalid
                 self.assert_held(self.review(config=config))
 
+    def test_retained_0224_evidence_cannot_match_the_current_0226_scope(self):
+        older_archive = "a059b35048a667097efb58d99f7c0143813e49e9f1f0bd4a41674dc1039c1131"
+        config = deepcopy(self.config)
+        config["wordpress"]["archive_sha256"] = older_archive
+        self.assert_held(self.review(config=config))
+        self.paid["receipt"]["archive_sha256"] = older_archive
+        self.assert_held(self.review(), configured=True)
+
     def test_empty_live_gtm_export_is_held(self):
         self.export = synthetic_export(draft=False)
         self.observation["live_version_id"] = "1"

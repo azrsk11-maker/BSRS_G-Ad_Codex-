@@ -1,3 +1,7 @@
+## Integrated off-plan 0.2.26 and 0.2.27 review · 29 November 2026
+
+The integrated branch brings forward exact `0.2.26` and recovery `0.2.27`, the English notice placement, staffed ad schedule checks and provider receipt matching. Both current provider observations require the exact `0.2.26` archive. Historic GTM acquisition and R5 evidence retain their original scope. The staged activation and exact weekly schedule review can be compared against the same pinned Settings capture. The package and check results remain under review. Hosted acceptance, editorial approval, staffing, genuine attribution and action-time Ads gates remain open.
+
 ## Exact regional receipt recovery · 29 November 2026
 
 The held `0.2.27` recovery profile reproduces the exact 59-member archive from `0.2.26`. Four native cutovers passed 187 checks across 53 local requests. They cover linked and pending French and Traditional Chinese, Arabic and Hindi, and French-English with an earlier refusal or grant. The granted case reused one Chrome document and exercised the actual named-pipe MariaDB lock. The cutovers kept the original receipt IDs, resolved pending links through the existing signed receiver and returned confirmed repeats locally. All five edited PHP members linted and all 59 scoped release-tool tests passed. [Recovery profile](../tools/offplan-lead-first/measurement-release/README.md#regional-receipt-recovery-0227)
@@ -8,7 +12,7 @@ The exact local engineering evidence covers the proposed pair. Hosted preimage, 
 
 Exact forward `0.2.24` r2 returned stable receipts on both localized paths but relayed exact repeats to the receiver. The retained receiver implementation deduplicated the synthetic attempts. The held `0.2.26` profile returns fully linked acceptance locally for these two intake-only routes, with the existing signed relay available for pending delivery. A stock WordPress upgrade from the exact prior archive kept both accepted rows and responses unchanged and returned each repeat with zero new relay calls. All 37 isolated upgrade checks passed. [Reproducible review profile](../tools/offplan-lead-first/measurement-release/README.md#french-and-traditional-chinese-intake-repeat-0226)
 
-Exact recovery qualification for this successor and hosted release remain open. The previously approved production TEST remains excluded from measurement.
+The exact `0.2.27` recovery has separate local validation above. Hosted release remains open and the previously approved production TEST remains excluded from measurement.
 
 ## English enquiry notice placement · 28 November 2026
 
