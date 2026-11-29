@@ -1,3 +1,7 @@
+## Genuine hosted delivery evidence · 30 November 2026
+
+The exact 0.2.29 candidate checks local readiness before it can send a signed intake. Hosted release review now requires an existing genuine receipt from the deployed candidate with an independently reconciled Lead Sheet row and Marketing inbox message. It preserves zero additional submissions or conversions and the original TEST exclusion. All 180 off-plan tests passed locally. The live candidate delivery evidence remains open. [Hosted review](../tools/offplan-lead-first/README.md#current-off-plan-release-review)
+
 ## Conversion action health · 30 November 2026
 
 The latest retained Google Ads readback showed the approved native action as Misconfigured. The release review now requires a current status and detail capture for that exact action, Ads scope and each selected route configuration. It holds missing or blocked diagnostics before activation and rechecks the archived health evidence before reconciling a later paid receipt. Current provider diagnostics and the live launch gates remain open. [Health review](../tools/offplan-lead-first/README.md#current-off-plan-release-review)

@@ -31,7 +31,6 @@ CANONICAL_PRIVACY_URL = SITE + "/property-enquiry-privacy-notice/"
 DESTINATION_SHA256 = "41a6bcda74817721ca274095fec574e7a588d0a9e4ba983d2c03f00ecf6a04c0"
 EXCLUDED_TEST_SHA256 = "20666277a989f2632a4f3278319b857becb29b460a40ed86d781c1b056ac9aa5"
 OBSERVATION = {"provenance", "observed_at_utc", "source_evidence_sha256"}
-DELIVERY_MODES = {"EXISTING_GENUINE_RECEIPT", "SAFE_CHALLENGE_DIAGNOSTICS"}
 PROVIDER_RECEIPT_FIELDS = {
     "status", "configuration_evidence_matched", "paid_attribution_evidence_matched",
     "provider_independently_checked", "launch_ready", "activation_authorized", "configuration_sha256", "reason",
@@ -157,14 +156,15 @@ def _delivery(delivery, public, earliest, latest):
         "additional_conversions", "existing_test_reused",
     }, "AUTHENTICATED_CANDIDATE_DELIVERY_READBACK", earliest, latest)
     require(delivery["archive_sha256"] == FORWARD_SHA256 and _same_ids(delivery["public_routes"], public)
-            and isinstance(delivery["mode"], str) and delivery["mode"] in DELIVERY_MODES
+            and delivery["mode"] == "EXISTING_GENUINE_RECEIPT"
             and delivery["source_evidence_sha256"] != EXCLUDED_TEST_SHA256 and delivery["existing_test_reused"] is False
             and digest(delivery["destination_before_sha256"])
             and delivery["destination_before_sha256"] == delivery["destination_after_sha256"]
             and all(delivery[key] is True for key in ("private_sheet_verified", "marketing_inbox_verified", "reconciled"))
             and all(type(delivery[key]) is int and delivery[key] == 0
                     for key in ("additional_submissions", "additional_conversions")),
-            "Candidate delivery reconciliation and unchanged destinations are required without a new TEST or conversion")
+            "Candidate delivery reconciliation requires an existing genuine receipt, unchanged destinations, "
+            "and zero additional submissions or conversions")
     return checked_at
 
 
