@@ -281,6 +281,7 @@ class CurrentOffplanReleaseTests(TestCase):
         } if india else {}
         serving = {**docs["ads_staged"], "stage": "serving", "earliest_readback_utc": utc("19:47:30"),
                    "latest_readback_utc": utc("19:48:00"),
+                   "settings_capture_sha256": "1" * 64,
                    "enabled_daily_budget_aed": budget}
         paid_data = {
             **bindings, "schema": "bsre.offplan.genuine-paid-receipt.v1", "configuration_sha256": pins[config],
@@ -313,6 +314,11 @@ class CurrentOffplanReleaseTests(TestCase):
             "paid_attribution_evidence_matched": True, "configuration_sha256": pins[config],
             "paid_sha256": pins[paid], "activation_authorized": False,
         }
+        serving_budgets = deepcopy(docs["ads_budget_assignments"])
+        serving_budgets.update(settings_capture_sha256=serving["settings_capture_sha256"],
+                               observed_at_utc=utc("19:48:02"))
+        docs[checker.SERVING_BUDGET_DOCUMENT] = serving_budgets
+        pins[checker.SERVING_BUDGET_DOCUMENT] = self.write(checker.SERVING_BUDGET_DOCUMENT, serving_budgets)
 
     def test_paid_receipt_and_serving_scope_are_joined_separately(self):
         docs = staged_evidence("AE")
@@ -326,11 +332,17 @@ class CurrentOffplanReleaseTests(TestCase):
         for name, key, value in (("ads_serving", "enabled_daily_budget_aed", 2500),
                                  ("ads_serving", "earliest_readback_utc", utc("19:46:59")),
                                  ("ads_serving_destinations", "stage", "rollback"),
+                                 (checker.SERVING_BUDGET_DOCUMENT, "observed_at_utc", utc("19:46:59")),
                                  ("provider_paid_receipt", "configuration_sha256", "f" * 64)):
             altered = deepcopy(docs)
             altered[name][key] = value
             with self.assertRaises(ValueError):
                 checker.verify_postlaunch(altered, pins, ads, self.now)
+        changed_budget = deepcopy(docs)
+        assignment = changed_budget[checker.SERVING_BUDGET_DOCUMENT]["assignments"]["AE"]
+        assignment["budget_resource_name"] = assignment["budget_resource_name"].rsplit("/", 1)[0] + "/999888777"
+        with self.assertRaises(ValueError):
+            checker.verify_postlaunch(changed_budget, pins, ads, self.now)
         docs["provider_paid_evidence"]["paid_click"]["clicked_at_utc"] = utc("19:46:00")
         with self.assertRaises(ValueError):
             checker.verify_postlaunch(docs, pins, ads, self.now)
