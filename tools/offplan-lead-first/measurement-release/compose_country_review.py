@@ -35,7 +35,37 @@ PROFILES = {
     "scoped-replay-0228": ("SCOPED_REPLAY_0228_REVIEW.json", "OFFPLAN_SCOPED_REPLAY_0228_REVIEW_ONLY", 59, 59),
     "localized-whatsapp-0229": ("LOCALIZED_WHATSAPP_0229_REVIEW.json", "OFFPLAN_LOCALIZED_WHATSAPP_0229_REVIEW_ONLY", 59, 59),
     "localized-whatsapp-recovery-0230": ("LOCALIZED_WHATSAPP_RECOVERY_0230_REVIEW.json", "OFFPLAN_LOCALIZED_WHATSAPP_RECOVERY_0230_REVIEW_ONLY", 59, 59),
+    "localized-whatsapp-direct-recovery-0230": ("LOCALIZED_WHATSAPP_RECOVERY_0230_REVIEW.json", "OFFPLAN_LOCALIZED_WHATSAPP_DIRECT_RECOVERY_0230_REVIEW_ONLY", 59, 59),
 }
+DIRECT_LOCALIZED_RECOVERY = "localized-whatsapp-direct-recovery-0230"
+LOCALIZED_FORWARD_SHA256 = "6588819c1b559a9ce2686f01dc38da3f85aaebb6ae8a9f644110174cba6283c7"
+
+
+def read_profile(profile):
+    metadata, scope, _, _ = PROFILES[profile]
+    review = read_json(HERE / metadata)
+    if profile != DIRECT_LOCALIZED_RECOVERY:
+        return review
+
+    previous_recovery = read_json(HERE / PROFILES["regional-recovery-0227"][0])
+    forward = read_json(HERE / PROFILES["localized-whatsapp-0229"][0])["candidate_members"]
+    target = review["candidate_members"]
+    changes = previous_recovery["changes"].copy()
+    entry = "bsre-enquiries.php"
+    if forward.keys() != target.keys() or set(changes) != {path for path in target if target[path] != forward[path]}:
+        raise ValueError("The localized pair does not preserve the original recovery change roster")
+
+    edits = changes[entry]["edits"]
+    if [edit["lines"] for edit in edits[:2]] != [[" * Version: 0.2.27\n"], ["const PLUGIN_VERSION = '0.2.27';\n"]]:
+        raise ValueError("The original recovery version declarations differ")
+    changes[entry] = {
+        "before": forward[entry],
+        "edits": [edit | {"lines": [edit["lines"][0].replace("0.2.27", "0.2.30")]} for edit in edits[:2]]
+                 + edits[2:],
+    }
+    if any(change["before"] != forward[path] for path, change in changes.items()):
+        raise ValueError("Recovery edits do not match the exact localized forward inventory")
+    return review | {"base_archive_sha256": LOCALIZED_FORWARD_SHA256, "changes": changes, "scope": scope}
 
 
 def apply_edits(previous, edits):
@@ -111,8 +141,8 @@ def main():
             base = stream.read(MAX_MEMBER_BYTES + 1)
         if len(base) > MAX_MEMBER_BYTES:
             raise ValueError("Baseline ZIP outside review bounds")
-        metadata, _, _, member_count = PROFILES[args.profile]
-        result = compose(base, read_json(HERE / metadata), args.profile)
+        _, _, _, member_count = PROFILES[args.profile]
+        result = compose(base, read_profile(args.profile), args.profile)
         with out.open("xb") as stream:
             stream.write(result)
     except (OSError, ValueError, KeyError, TypeError, BadZipFile) as error:

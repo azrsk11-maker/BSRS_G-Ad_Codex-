@@ -1,7 +1,15 @@
 import unittest
 from urllib.parse import parse_qs, urlsplit
 
-from compose_country_review import HERE, PROFILES, read_json
+from compose_country_review import (
+    DIRECT_LOCALIZED_RECOVERY,
+    HERE,
+    LOCALIZED_FORWARD_SHA256,
+    PROFILES,
+    compose,
+    read_json,
+    read_profile,
+)
 
 
 LOCALES = {"ar-AE", "de-DE", "fr-FR", "hi-IN", "zh-Hant-TW"}
@@ -20,6 +28,22 @@ def review(profile):
 
 
 class LocalizedWhatsAppReviewTest(unittest.TestCase):
+    def test_direct_recovery_reuses_only_the_reviewed_runtime_changes(self):
+        result = read_profile(DIRECT_LOCALIZED_RECOVERY)
+        old = review("regional-recovery-0227")["changes"]
+        self.assertEqual(result["base_archive_sha256"], LOCALIZED_FORWARD_SHA256)
+        self.assertEqual(result["candidate_members"], review(PAIRS[1][0])["candidate_members"])
+        self.assertEqual(set(result["changes"]), set(old))
+        self.assertTrue(TEMPLATES.isdisjoint(result["changes"]))
+        for path in old.keys() - {PLUGIN}:
+            self.assertEqual(result["changes"][path], old[path])
+        entry_edits = result["changes"][PLUGIN]["edits"]
+        self.assertEqual([item["lines"] for item in entry_edits[:2]],
+                         [[" * Version: 0.2.30\n"], ["const PLUGIN_VERSION = '0.2.30';\n"]])
+        self.assertEqual(entry_edits[2:], old[PLUGIN]["edits"][2:])
+        with self.assertRaisesRegex(ValueError, "pinned private forward"):
+            compose(b"wrong forward archive", result, DIRECT_LOCALIZED_RECOVERY)
+
     def test_only_five_templates_and_two_version_markers_change(self):
         for profile, base_profile, pin, version in PAIRS:
             with self.subTest(profile=profile):
