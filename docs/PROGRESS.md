@@ -1,3 +1,7 @@
+## Daily lead operations report · 30 November 2026
+
+One offline report now joins a reviewed Dubai day's accepted enquiries with staff contact evidence, matched Lead Sheet rows and matched Marketing inbox messages. It uses the existing staffed-hour SLA, keeps verified two-way contact separate from first human attempts, and exposes missing or duplicate deliveries. Independently held streams keep their figures unknown. The local release-control group completed 111 tests with one existing platform skip. The first real daily cycle requires approved extracts and actual follow-up. [Report input and output](../tools/release-control/README.md#daily-lead-operations-report)
+
 ## Joined weekly commercial report · 30 November 2026
 
 The weekly report now reconciles reviewed finance posting identities and composes bookings, attendance, signed mandates and submitted offers for the same Dubai week. Authorization for each outcome ledger binds its exact review bytes. The reviewed inputs are snapshotted before the isolated history audit. Missing or changed viewing approval leaves the viewing figures unknown while the independently reviewed commercial outcomes remain available. All 88 scoped Node checks and 15 qualification-history integration checks passed with synthetic evidence. The first actual weekly cycle still requires the corresponding source records and approvals. [Weekly entry point](../tools/website-tracking/commercial-system/README.md#weekly-commercial-entry-point)
