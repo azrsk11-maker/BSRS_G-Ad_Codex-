@@ -35,3 +35,7 @@ The nine `OutputGuardTest` cases run in the existing Ubuntu preflight without pr
 ## Exact dependency-deadline recovery
 
 The current scope extends its eleven prior source inverses with two exact, hash-bound inverses for `install-db-profile.mjs` and `database-profile.test.mjs`. These restore the reviewed `f4c2c15e` bytes before delegating to the unchanged frozen budget30 source-scalar check and original CI inverses. Current bytes, every inverse anchor's exact-once occurrence, restored bytes and the sealed current-scope hash must all agree. No old log, module, freeze, expected physical receipt, native assertion or historical pin is edited. The two added falsification cases reject current-byte drift, removed inverse edits and duplicated anchors. The b0 scope/eleven-inverse receipts remain historical and cannot certify the successor.
+
+## Qualified outcome ownership and withdrawal
+
+The current scope binds the corrected qualified source queue and new regression test while preserving the existing 13 inverse paths. Their exact layered inverses restore the prior reviewed queue and test bytes before checking the frozen predecessors. The expected native physical receipt now binds the corrected queue alias. Actual current lab evidence still needs to match that identity.
