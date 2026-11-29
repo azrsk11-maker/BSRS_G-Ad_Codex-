@@ -1,3 +1,11 @@
+## Chrome network evidence and held research updates · 30 November 2026
+
+The offline HAR inspector extracts the reviewed Ads frame's CSP digest and the two exact script network observations for canonical UAE and India English. It verifies the input hashes, direct network transport and grant window, then emits no headers, browser query values or content. A stock isolated Chrome export of 24 requests confirmed that blocked requests can have an empty HAR error field and that frame identifiers are absent. The inspector accepted three healthy response shapes and held seven blocked, failed, cached, service-worker or redirected response shapes. It leaves consent, frame association, conversion absence and provider health to separate observed evidence. No hosted browser capture or conversion occurred. [HAR procedure](../tools/offplan-lead-first/README.md#current-off-plan-release-review) · [Chrome Network export](https://developer.chrome.com/docs/devtools/network/reference/#save-all-network-requests-to-a-har-file)
+
+The Dubai Land Department public Athlon search returned six registrations with dated building inspections. The four Rise registrations are distinct from Athlon By Al Dar 1 and 2. The evidence resolves the absence-of-result claim in the held PROJECT-017 draft. The proposed wording and exact version need dated factual review, and specific building or plot mapping and publication remain open. [DLD project status service](https://dubailand.gov.ae/en/eservices/real-estate-project-status-landing/real-estate-project-status/)
+
+The retained payment-intent review reconciled 41 phrases to 72 Planner rows, including 25 previously unreconciled mixed holds. Five phrases provide additional held dwelling-purchase wording for Ajman and Sharjah. The retained wording leaves construction stage unknown. All 41 stay held and zero keywords were admitted.
+
 ## Live Google Ads transport evidence · 30 November 2026
 
 The exact Enquiries 0.2.29 and 0.2.30 archives apply the same CSP in the opaque measurement frame. Its child-frame denial and fixed image and connection origins differ from Google's published Ads guidance. The earlier browser proof used inert scripts. Existing configuration checks could match without the genuine Google scripts ever loading on the selected route. The regression reproduced that gap.
