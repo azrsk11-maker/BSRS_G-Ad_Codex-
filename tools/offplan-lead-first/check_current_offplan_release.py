@@ -73,11 +73,11 @@ def finite_float(raw):
     return value
 
 
-def read_pinned(path, pin):
+def read_pinned(path, pin, *, max_bytes=MAX_DOCUMENT_BYTES):
     require(digest(pin) and path.is_file() and not path.is_symlink())
     with path.open("rb") as stream:
-        raw = stream.read(MAX_DOCUMENT_BYTES + 1)
-    require(len(raw) <= MAX_DOCUMENT_BYTES and sha256(raw).hexdigest() == pin)
+        raw = stream.read(max_bytes + 1)
+    require(len(raw) <= max_bytes and sha256(raw).hexdigest() == pin)
     return json.loads(raw.decode("utf-8"), object_pairs_hook=checked_pairs,
                       parse_constant=reject_nonfinite, parse_float=finite_float)
 
