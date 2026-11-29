@@ -1,3 +1,7 @@
+## Localized provider evidence binding · 29 November 2026
+
+The canonical UAE provider checker can verify the exact localized `0.2.29` forward archive in both the installed configuration and an eligible genuine receipt projection. Configuration-only, crossed-version, aggregate-only and the approved delivery TEST evidence all remain held. All 78 local measurement-release tests passed with synthetic evidence. Authenticated hosted and provider evidence remain open. [Provider verification](../tools/offplan-lead-first/measurement-release/README.md#canonical-uae-provider-evidence-review)
+
 ## Foundation PHP isolation coverage · 29 November 2026
 
 The consolidated off-plan run exposed two stale PHP call-count assertions after adding the discovery companion and its test. Foundation's recursive lint walk already included both files. The exact expected roster now verifies all 36 lints and 14 behavior checks, with the existing isolated PHP flags and path-order assertions preserved. The scoped off-plan workflow still exercises both discovery modes.
