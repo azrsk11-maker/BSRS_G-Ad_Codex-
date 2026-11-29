@@ -1,3 +1,9 @@
+## Dubai registered market evidence · 29 November 2026
+
+Dubai Land Department’s annual review and separate Q1 2026 releases supply dated Dubai context for five existing planning families. The annual evidence preserves registered sales, all real estate transactions and the narrower investment table as distinct populations. The investment table’s off-plan share uses only that table’s denominator. Q1 registrations, procedures and rentals retain their separately published scopes. [Evidence](audit/DLD_DUBAI_REGISTERED_MARKET_EVIDENCE_2025_Q1_2026.json) · [Source verification](audit/DLD_DUBAI_REGISTERED_MARKET_VERIFICATION_2025_Q1_2026.json) · [Dubai Land Department annual review](https://dubailand.gov.ae/en/open-data/research/dubai-real-estate-market-annual-data-review-2025/)
+
+Verification reconciled the official table figures and five unchanged planning and prior-evidence blobs. G096 remains open. Individual keyword, slot, property and public claim approvals require additional evidence.
+
 ## Sharjah registered market evidence · 29 November 2026
 
 The verified Sharjah H1 2026 record distinguishes all registry activity from 16,426 sale transactions and reconciles that sales total to four property classes. The release combines sales, usufruct sales and initial sale contracts. Residential purchases provide shared context for the off-plan and ready families. Commercial purchases have a distinct count. [Evidence](audit/SHARJAH_H1_2026_REGISTERED_MARKET_EVIDENCE.json) · [Sharjah 24](https://sharjah24.ae/en/Articles/2026/07/15/AL014) · [Emirates News Agency](https://www.wam.ae/en/article/c18fnby-sharjah-real-estate-transactions-reach-aed295)
