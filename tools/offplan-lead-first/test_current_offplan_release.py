@@ -14,6 +14,7 @@ from release_review_ads import verify_ads_evidence
 from release_review_hosted import DESTINATION_SHA256
 from test_release_review_ads import evidence as staged_evidence, utc
 from test_release_review_authority import fixture as authority_fixture
+from test_release_review_discovery import discovery_document
 from test_release_review_hosted import fixture as hosted_fixture
 
 
@@ -50,6 +51,13 @@ def healthy_provider(ads, configuration_by_route):
             "action_detail": "Google Ads conversion action details",
         },
     }
+
+
+def public_discovery(scope_pin, hosted_pin, public_routes):
+    return discovery_document(
+        {"hosted_route_receipt": hosted_pin}, {"scope_sha256": scope_pin}, {"public_routes": public_routes},
+        observed_at_utc="2026-11-27T19:44:00Z",
+    )
 
 
 class CurrentOffplanReleaseTests(TestCase):
@@ -152,11 +160,13 @@ class CurrentOffplanReleaseTests(TestCase):
             inputs[name] = {}
         inputs.update(dict.fromkeys(checker.KEYWORD_URL_DOCUMENTS, {}))
         inputs[checker.PROVIDER_HEALTH_DOCUMENT] = {}
+        inputs[checker.DISCOVERY_DOCUMENT] = {}
         for scope in ("fixture", "business"):
             pin, pins = self.make_review(inputs, scope=scope)
             with (patch.object(checker, "R7_SHA256", pins["technical_preflight"]),
                   patch.object(checker, "verify_keyword_urls", return_value={}),
                   patch.object(checker, "verify_hosted_evidence", return_value={"public_routes": {checker.UAE: 26751}}),
+                  patch.object(checker, "verify_discovery_evidence", return_value={}),
                   patch.object(checker, "verify_measurement_evidence", return_value={"configured_routes": {checker.UAE: {}}}),
                   patch.object(checker, "verify_provider_health", return_value={"status": "PROVIDER_ACTION_HEALTH_MATCHED"}),
                   patch.object(checker, "verify_authority_evidence", return_value={"reviewed_markets": ["AE"]})):
@@ -195,6 +205,9 @@ class CurrentOffplanReleaseTests(TestCase):
                                        settings_capture_sha256=inputs["ads_staged"]["settings_capture_sha256"],
                                        destination_receipt_sha256=pins["ads_destinations"])
         inputs.update(hosted, authority=authority, technical_preflight=technical_receipt())
+        inputs[checker.DISCOVERY_DOCUMENT] = public_discovery(
+            ads["scope_sha256"], hosted_pin, hosted["hosted_route_receipt"]["public_routes"],
+        )
         inputs[checker.PROVIDER_HEALTH_DOCUMENT] = healthy_provider(ads, {checker.UAE: config_pin})
 
         pin, _ = self.make_review(inputs)
@@ -204,6 +217,15 @@ class CurrentOffplanReleaseTests(TestCase):
         self.assertEqual(result["status"], "SYNTHETIC_FIXTURE_ONLY")
         self.assertFalse(result["prelaunch_evidence_matched"])
         self.assert_no_authority(result)
+
+        surfaces = inputs[checker.DISCOVERY_DOCUMENT]["routes"][checker.UAE]["surfaces"]
+        rss = surfaces["rss"]
+        surfaces["rss"] = {**rss, "paid_url_matches": 1}
+        pin, _ = self.make_review(inputs)
+        held = self.report(pin)["prelaunch"]
+        self.assertEqual(held["hosted_routes"]["status"], "MATCHED")
+        self.assertEqual(held["public_discovery"]["status"], "HOLD")
+        surfaces["rss"] = rss
 
         capture = inputs[checker.KEYWORD_URL_DOCUMENTS[0]]
         view = next(iter(capture["positive_keyword_views"].values()))
@@ -331,6 +353,9 @@ class CurrentOffplanReleaseTests(TestCase):
                     india_provider_configuration_sha256=pins["india_provider_configuration"],
                 )
                 docs.update(hosted)
+                docs[checker.DISCOVERY_DOCUMENT] = public_discovery(
+                    pins["ads_scope"], hosted_pin, hosted["hosted_route_receipt"]["public_routes"],
+                )
                 docs[checker.PROVIDER_HEALTH_DOCUMENT] = healthy_provider(
                     {"account_id": docs["ads_scope"]["account_id"], "scope_sha256": pins["ads_scope"]},
                     {path: pins["provider_configuration" if path == checker.UAE else "india_provider_configuration"]
@@ -353,6 +378,13 @@ class CurrentOffplanReleaseTests(TestCase):
                     pin, _ = self.make_review(docs)
                     self.assertEqual(self.report(pin)["india_english_postlaunch"]["status"], "HOLD")
                 keyword_capture["completed_at_utc"] = completed_at
+
+                discovery = docs[checker.DISCOVERY_DOCUMENT]
+                for observed in ("2026-11-27T19:47:00Z", "2026-11-27T19:48:00Z"):
+                    discovery["observed_at_utc"] = observed
+                    pin, _ = self.make_review(docs)
+                    self.assertEqual(self.report(pin)["india_english_postlaunch"]["status"], "HOLD")
+                discovery["observed_at_utc"] = "2026-11-27T19:44:00Z"
 
                 no_paid = {name: data for name, data in docs.items() if name not in checker.INDIA_POSTLAUNCH_DOCUMENTS[2:]}
                 pin, _ = self.make_review(no_paid)
