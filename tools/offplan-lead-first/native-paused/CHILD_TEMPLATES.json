@@ -1,0 +1,23 @@
+{
+  "schema": "bsre.offplan.google-ads-web-child-template-reference.v1",
+  "inspected_utc_date": "2026-11-29",
+  "source": "https://support.google.com/google-ads/answer/10702525",
+  "templates": {
+    "groups": {
+      "download_url": "https://storage.googleapis.com/support-kms-prod/eSiqsHfH2KNrnD4wnYuMX49DlTkbbz2C10Bs",
+      "sha256": "74e9da0753bdabcaf979603f92a7885f284c6bd3549d58ca26f7dea16c25e45e",
+      "bytes": 34768
+    },
+    "ads": {
+      "download_url": "https://storage.googleapis.com/support-kms-prod/4AQnEPOMnm95I6VILqWdg1xypQ9KlaXG2IgY",
+      "sha256": "947f25721789965a34b6cc40cb53a8e6e9ed579bab107565750ed94fbf82111c",
+      "bytes": 12535
+    },
+    "keywords": {
+      "download_url": "https://storage.googleapis.com/support-kms-prod/ZPXjGm9HgYzegUH8aExrVUm3tHTp5rrvAc9a",
+      "sha256": "70c156af8357fc410e9908c07db1d8b07e4621a738b658893200eb5026d5bd3d",
+      "bytes": 14744
+    }
+  },
+  "scope": "Published template bytes and relevant columns only. Account Preview and authorization remain separate."
+}

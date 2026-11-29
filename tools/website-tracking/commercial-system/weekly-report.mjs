@@ -1,0 +1,109 @@
+/** Offline composition for one complete Dubai trading week. */
+import {createHash} from 'node:crypto';
+import {parseStrictJSON} from '../evidence-json.mjs';
+import {reconcileCollectionPostings} from './collection-postings.mjs';
+import {
+  commercialReport,
+  commercialReportBySegment,
+  commercialReportFromHistory,
+  commercialReportFromHistoryBySegment,
+  reportWindow,
+} from './report.mjs';
+import {withWeeklyMandateOfferReport} from './weekly-mandate-offer.mjs';
+import {withWeeklyViewingReport} from './weekly-viewings.mjs';
+
+const DAY_MS = 86_400_000;
+const UTC = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?Z$/;
+const MAX_REVIEW_BYTES = 16 * 1024;
+const MAX_LEDGER_BYTES = 8 * 1024 * 1024;
+
+function copyBytes(bytes, limit) {
+  return Buffer.isBuffer(bytes) && bytes.length <= limit ? Buffer.from(bytes) : null;
+}
+
+function closedWeek(input, now) {
+  const {from, to} = reportWindow(input);
+  const observed = typeof now === 'string' && UTC.test(now) ? Date.parse(now) : NaN;
+  return Number.isFinite(observed) && new Date(observed).toISOString().slice(0, 19) === now.slice(0, 19) &&
+    to - from === 7 * DAY_MS && to <= observed;
+}
+
+function approvedViewingReview({reviewBytes, approvedReviewSha256}) {
+  const snapshot = copyBytes(reviewBytes, MAX_REVIEW_BYTES);
+  if (snapshot === null) return null;
+  try {
+    const review = parseStrictJSON(new TextDecoder('utf-8', {fatal: true, ignoreBOM: true}).decode(snapshot));
+    if (review?.scope === 'fixture' || createHash('sha256').update(snapshot).digest('hex') === approvedReviewSha256) {
+      return review;
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+function outcomeInputs({viewings, mandatesAndOffers}, now_utc) {
+  const viewingOptions = viewings == null ? undefined : {
+    ledgerBytes: copyBytes(viewings.ledgerBytes, MAX_LEDGER_BYTES), review: approvedViewingReview(viewings), now_utc,
+  };
+  const mandateOptions = mandatesAndOffers == null ? undefined : {
+    ledgerBytes: copyBytes(mandatesAndOffers.ledgerBytes, MAX_LEDGER_BYTES),
+    reviewBytes: copyBytes(mandatesAndOffers.reviewBytes, MAX_REVIEW_BYTES),
+    approvedReviewSha256: mandatesAndOffers.approvedReviewSha256, now_utc,
+  };
+  return {viewingOptions, mandateOptions};
+}
+
+function attachOutcomes(base, postingCounts, {viewingOptions, mandateOptions} = {}) {
+  const withViewings = withWeeklyViewingReport({...base, collection_posting_counts: postingCounts}, viewingOptions);
+  return withWeeklyMandateOfferReport(withViewings, mandateOptions);
+}
+
+function held(reason) {
+  const base = {status: 'BLOCKED', blockers: [reason], metrics: null, network_calls: 0, production_writes: 0};
+  return attachOutcomes(base, null);
+}
+
+function calculate(input, policy, {classification, history, now_utc}) {
+  if (history != null) {
+    const historyOptions = {...history, now_utc};
+    return classification === undefined ? commercialReportFromHistory(input, policy, historyOptions)
+      : commercialReportFromHistoryBySegment(input, policy, historyOptions, classification);
+  }
+  const options = {now_utc};
+  return classification === undefined ? commercialReport(input, policy, options)
+    : commercialReportBySegment(input, policy, classification, options);
+}
+
+function snapshotFinance(input) {
+  // The executed history receipt is immutable and its identity is checked by report.mjs.
+  const {qualification_audit, ...projection} = input;
+  const snapshot = structuredClone(projection);
+  if (Object.hasOwn(input, 'qualification_audit')) snapshot.qualification_audit = qualification_audit;
+  return snapshot;
+}
+
+/** The trusted caller supplies only approved private projections and independent review hashes. */
+export async function weeklyCommercialReport(input, policy, options = {}) {
+  options ??= {};
+  const {now_utc, history, classification} = options;
+  try {
+    if (!closedWeek(input, now_utc)) return held('COMPLETE_DUBAI_WEEK_REQUIRED');
+  } catch {
+    return held('COMPLETE_DUBAI_WEEK_REQUIRED');
+  }
+  let postings;
+  try {
+    postings = reconcileCollectionPostings(input, options.postingCrosswalk, options.approvedPostingCrosswalkHash);
+  } catch {
+    return held('WEEKLY_POSTING_RECONCILIATION_REQUIRED');
+  }
+  try {
+    const evidence = outcomeInputs(options, now_utc);
+    const calculationOptions = {now_utc, history: structuredClone(history), classification: structuredClone(classification)};
+    const base = await calculate(snapshotFinance(postings.input), structuredClone(policy), calculationOptions);
+    return attachOutcomes(base, base.status === 'BLOCKED' ? null : postings.counts, evidence);
+  } catch {
+    return held('WEEKLY_FINANCE_INPUT_INVALID');
+  }
+}

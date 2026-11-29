@@ -1,0 +1,163 @@
+"""Validate a pinned private projection of the off-plan authority evidence."""
+
+from datetime import datetime, timedelta, timezone
+import re
+
+from check_ads_settings_readback import CAPTURE_TIME_FORMAT, require
+from release_review_common import FORWARD_SHA256, RECOVERY_SHA256
+
+
+AUTHORITY_DOCUMENTS = ("authority",)
+AUTHORITY_SCHEMA = "bsre.offplan.current-release-authority.v1"
+MATCHED = "MATCHED_CURRENT_OFFPLAN_AUTHORITY_EVIDENCE"
+TIMESTAMP_FORMATS = (CAPTURE_TIME_FORMAT, "%Y-%m-%dT%H:%M:%SZ")
+HASH = re.compile(r"[0-9a-f]{64}")
+REFERENCE = re.compile(r"[!-~]{1,300}")
+
+AUTHORITY_HOLD = "Trusted current off-plan authority evidence is incomplete"
+SCOPE_HOLD = "Authority evidence does not match the reviewed off-plan scope"
+TIME_HOLD = "Authority evidence is outside the action-time review window"
+OWNER_HOLD = "Exact conditional owner launch decision is unverified"
+INDEPENDENT_HOLD = "Independent release approval is unverified"
+STAFFING_HOLD = "Named coverage, rehearsal or workload evidence is unverified"
+MARKET_HOLD = "Market factual, regulatory or disclosure approval is unverified"
+ISSUER_HOLD = "UAE issuer permit applicability or required format is unverified"
+ADS_HOLD = "Effective inherited assets, negatives or URL review is unverified"
+
+
+def fields(document, required, hold):
+    require(isinstance(document, dict) and document.keys() == required, hold)
+    return document
+
+
+def reference(value):
+    return isinstance(value, str) and REFERENCE.fullmatch(value) is not None
+
+
+def digest(value):
+    return isinstance(value, str) and HASH.fullmatch(value) is not None
+
+
+def utc_instant(value):
+    require(isinstance(value, str), TIME_HOLD)
+    for form in TIMESTAMP_FORMATS:
+        try:
+            parsed = datetime.strptime(value, form)
+        except ValueError:
+            continue
+        if parsed.strftime(form) == value:
+            return parsed.replace(tzinfo=timezone.utc)
+    raise ValueError(TIME_HOLD)
+
+
+def check_time(authority, not_before, now):
+    require(all(isinstance(value, datetime) and value.utcoffset() == timedelta(0)
+                for value in (not_before, now)), TIME_HOLD)
+    observed = utc_instant(authority["observed_at_utc"])
+    expiry = utc_instant(authority["valid_until_utc"])
+    require(not_before <= observed <= now < expiry, TIME_HOLD)
+
+
+def check_scope(authority, ads):
+    for key in ("account_id", "scope_sha256", "selected_markets", "routes",
+                "selected_average_daily_budget_aed"):
+        require(key in ads and authority[key] == ads[key], SCOPE_HOLD)
+    require(digest(authority["scope_sha256"])
+            and type(authority["selected_average_daily_budget_aed"]) is int
+            and authority["selected_average_daily_budget_aed"] > 0
+            and authority["forward_sha256"] == FORWARD_SHA256
+            and authority["recovery_sha256"] == RECOVERY_SHA256, SCOPE_HOLD)
+    markets, routes = authority["selected_markets"], authority["routes"]
+    require(isinstance(markets, list) and markets
+            and all(isinstance(market, str) for market in markets)
+            and len(markets) == len(set(markets))
+            and isinstance(routes, dict) and routes, SCOPE_HOLD)
+    covered = set()
+    for path, route in routes.items():
+        fields(route, {"country", "locale"}, SCOPE_HOLD)
+        require(isinstance(path, str) and path.startswith("/") and path.endswith("/")
+                and route["country"] in markets and reference(route["locale"]), SCOPE_HOLD)
+        covered.add(route["country"])
+    require(covered == set(markets), SCOPE_HOLD)
+    return markets, routes
+
+
+def check_decisions(owner, independent):
+    fields(owner, {"decision_ref", "identity_ref", "decision"}, OWNER_HOLD)
+    require(owner["decision"] == "CONDITIONAL_OFFPLAN_LAUNCH"
+            and all(reference(owner[key]) for key in ("decision_ref", "identity_ref")), OWNER_HOLD)
+    fields(independent, {"review_ref", "reviewer_ref", "decision", "independence_verified"}, INDEPENDENT_HOLD)
+    require(independent["decision"] == "APPROVED" and independent["independence_verified"] is True
+            and all(reference(independent[key]) for key in ("review_ref", "reviewer_ref"))
+            and independent["reviewer_ref"] != owner["identity_ref"]
+            and independent["review_ref"] != owner["decision_ref"], INDEPENDENT_HOLD)
+
+
+def check_staffing(staffing, routes):
+    fields(staffing, {"coverage_by_route", "rehearsal_ref", "rehearsal_passed",
+                      "capacity_review_ref", "launch_coverage_verified"}, STAFFING_HOLD)
+    require(staffing["rehearsal_passed"] is True and staffing["launch_coverage_verified"] is True
+            and all(reference(staffing[key]) for key in ("rehearsal_ref", "capacity_review_ref")), STAFFING_HOLD)
+    assignments = fields(staffing["coverage_by_route"], routes.keys(), STAFFING_HOLD)
+    for assignment in assignments.values():
+        fields(assignment, {"responder_ref", "coverage_ref"}, STAFFING_HOLD)
+        require(all(reference(value) for value in assignment.values()), STAFFING_HOLD)
+
+
+def check_market_reviews(reviews, markets):
+    fields(reviews, set(markets), MARKET_HOLD)
+    references = {"factual_review_ref", "regulatory_review_ref", "disclosure_review_ref"}
+    for market, review in reviews.items():
+        market_fields = references | {"approved"}
+        if market == "AE":
+            market_fields |= {"issuer"}
+        fields(review, market_fields, MARKET_HOLD)
+        require(review["approved"] is True and all(reference(review[key]) for key in references), MARKET_HOLD)
+        if market == "AE":
+            issuer = fields(review["issuer"], {"basis", "evidence_ref", "rsa_and_destination_format_verified"},
+                            ISSUER_HOLD)
+            require(issuer["basis"] in ("ISSUED_PERMIT", "WRITTEN_APPLICABILITY")
+                    and reference(issuer["evidence_ref"])
+                    and issuer["rsa_and_destination_format_verified"] is True, ISSUER_HOLD)
+
+
+def check_ads_review(review, documents, pins):
+    evidence_refs = {"inherited_assets_review_ref", "negative_scope_review_ref", "url_override_review_ref"}
+    staged = documents.get("ads_staged")
+    require(isinstance(staged, dict), ADS_HOLD)
+    bound_pins = {
+        "staged_receipt_sha256": pins.get("ads_staged"),
+        "settings_capture_sha256": staged.get("settings_capture_sha256"),
+        "destination_receipt_sha256": pins.get("ads_destinations"),
+    }
+    fields(review, bound_pins.keys() | evidence_refs | {"effective_scope_verified"}, ADS_HOLD)
+    require(all(digest(pin) and review[key] == pin for key, pin in bound_pins.items())
+            and review["effective_scope_verified"] is True
+            and all(reference(review[key]) for key in evidence_refs), ADS_HOLD)
+
+
+def verify_authority_evidence(documents, pins, ads, *, not_before, now):
+    """Check a projection whose file digest and provenance come from the trusted reviewer."""
+    require(isinstance(documents, dict) and isinstance(pins, dict) and isinstance(ads, dict)
+            and digest(pins.get("authority")), AUTHORITY_HOLD)
+    authority = fields(documents.get("authority"), {
+        "schema", "account_id", "scope_sha256", "selected_markets", "routes",
+        "selected_average_daily_budget_aed", "forward_sha256", "recovery_sha256",
+        "observed_at_utc", "valid_until_utc", "owner", "independent_review",
+        "staffing", "market_reviews", "ads_review",
+    }, AUTHORITY_HOLD)
+    require(authority["schema"] == AUTHORITY_SCHEMA, AUTHORITY_HOLD)
+    markets, routes = check_scope(authority, ads)
+    check_time(authority, not_before, now)
+    check_decisions(authority["owner"], authority["independent_review"])
+    check_staffing(authority["staffing"], routes)
+    check_market_reviews(authority["market_reviews"], markets)
+    check_ads_review(authority["ads_review"], documents, pins)
+    return {
+        "status": MATCHED,
+        "authority_sha256": pins["authority"],
+        "reviewed_markets": len(markets),
+        "covered_routes": len(routes),
+        "independently_authenticated_here": False,
+        "activation_authorized": False,
+    }
