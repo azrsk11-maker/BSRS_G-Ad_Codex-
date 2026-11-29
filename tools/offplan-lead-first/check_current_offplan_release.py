@@ -19,6 +19,7 @@ from release_review_hosted import (
     HOSTED_DOCUMENTS, INDIA_MEASUREMENT_DOCUMENTS, INDIA_PAGE_ID, MEASUREMENT_DOCUMENTS,
     verify_hosted_evidence, verify_measurement_evidence,
 )
+from release_review_provider_health import PROVIDER_HEALTH_DOCUMENT, verify_provider_health
 
 
 REVIEW_SCHEMA = "bsre.offplan.current-release-review.v1"
@@ -28,7 +29,7 @@ TECHNICAL_DOCUMENT = "technical_preflight"
 POSTLAUNCH_DOCUMENTS = ("ads_serving", "ads_serving_destinations", "provider_paid_receipt", "provider_paid_evidence")
 INDIA_POSTLAUNCH_DOCUMENTS = POSTLAUNCH_DOCUMENTS[:2] + ("india_provider_paid_receipt", "india_provider_paid_evidence")
 DOCUMENTS = (
-    {TECHNICAL_DOCUMENT} | set(ADS_DOCUMENTS) | set(HOSTED_DOCUMENTS) |
+    {TECHNICAL_DOCUMENT, PROVIDER_HEALTH_DOCUMENT} | set(ADS_DOCUMENTS) | set(HOSTED_DOCUMENTS) |
     set(MEASUREMENT_DOCUMENTS) | set(INDIA_MEASUREMENT_DOCUMENTS) | set(AUTHORITY_DOCUMENTS) |
     set(POSTLAUNCH_DOCUMENTS) | set(INDIA_POSTLAUNCH_DOCUMENTS)
 )
@@ -229,11 +230,12 @@ def verify_archived_postlaunch(documents, pins, ads, *, not_before, now, route):
         documents, pins, ads, hosted, not_before=not_before, now=serving_window,
     )
     require(route in configuration["configured_routes"] and not configuration["provider_binding_holds"])
+    verify_provider_health(documents, pins, ads, configuration, not_before=not_before, now=serving_window)
     return verify_postlaunch(documents, pins, ads, now, route=route)
 
 
 def postlaunch_section(documents, pins, names, ads, *, not_before, now, fixture, route):
-    needed = (*names, *ADS_DOCUMENTS, *HOSTED_DOCUMENTS, *measurement_documents(ads))
+    needed = (*names, *ADS_DOCUMENTS, *HOSTED_DOCUMENTS, *measurement_documents(ads), PROVIDER_HEALTH_DOCUMENT)
     result = section(
         documents, needed,
         lambda: verify_archived_postlaunch(documents, pins, ads, not_before=not_before, now=now, route=route),
@@ -277,6 +279,10 @@ def check_release(manifest_path, approved_review_sha256, *, now=None):
     gates["measurement_configuration"] = section(documents, measurement_documents(ads),
         lambda: verify_measurement_evidence(documents, pins, ads, hosted, **time_window),
         prerequisite=ads is not None and hosted is not None)
+    measurement = gates["measurement_configuration"]
+    gates["provider_action_health"] = section(documents, (PROVIDER_HEALTH_DOCUMENT,),
+        lambda: verify_provider_health(documents, pins, ads, measurement["evidence"], **time_window),
+        prerequisite=measurement["status"] == "MATCHED")
     gates["owner_staff_market_and_review"] = section(documents, AUTHORITY_DOCUMENTS,
         lambda: verify_authority_evidence(documents, pins, ads, **time_window), prerequisite=ads is not None)
 
