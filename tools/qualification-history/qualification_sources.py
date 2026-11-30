@@ -6,9 +6,11 @@ The tool checks the attestation's structure, not the truth of an external report
 """
 from __future__ import annotations
 from collections import Counter
-from datetime import datetime, timezone
+from datetime import timezone
 import re
 import uuid
+
+from qualification_time import when
 
 SCHEMA = "bsre-qualified-source-review-v1"
 GROUPS = ("ADS_ATTRIBUTED", "OTHER_SOURCE", "UNKNOWN_SOURCE")
@@ -32,7 +34,7 @@ def _error(code):
 def _utc(value):
     if not isinstance(value, str) or not value.endswith("Z"):
         _error("INVALID_SOURCE_REVIEW_TIME")
-    parsed = datetime.fromisoformat(value[:-1] + "+00:00")
+    parsed = when(value)
     if parsed.tzinfo is None or parsed.utcoffset() is None or parsed.utcoffset().total_seconds() != 0:
         _error("INVALID_SOURCE_REVIEW_TIME")
     return parsed

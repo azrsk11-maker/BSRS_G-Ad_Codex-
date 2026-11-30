@@ -20,7 +20,7 @@ LEDGER_FIELDS = {"fixture_only", "history_complete", "history_evidence_reference
 KNOWN_EXCLUSIONS = {"TEST_RECORD", "NOT_QUALIFIED_STAGE", "DUPLICATE_RECORD"}
 HERE = Path(__file__).resolve().parent
 COMPONENTS = ("audit_history.py", "qualification_core.py", "qualification_sources.py",
-              "schema/outcome-register-schema.json")
+              "qualification_time.py", "schema/outcome-register-schema.json")
 COMMERCIAL_SCHEMA = "bsre-commercial-qualification-aggregate-v1"
 BUSINESS_REVIEW_FIELDS = {"schema", "fixture_only", "ledger_sha256", "source_review_sha256",
     "all_available_history_reviewed", "retention_history_incomplete", "retention_marker_verified",

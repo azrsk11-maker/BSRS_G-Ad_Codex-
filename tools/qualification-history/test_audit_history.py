@@ -305,6 +305,23 @@ class AuditHistoryTests(unittest.TestCase):
         with self.assertRaises(audit.AuditInputError):
             self.run_audit(ledger, source_review=source, ledger_sha256="b" * 64)
 
+    def test_source_review_never_rounds_a_future_time_into_a_match(self):
+        ledger = ledger_fixture()
+        ledger["records"][0].update(
+            occurred_at_utc="2026-11-01T08:00:00.123456Z",
+            occurred_at_dubai="2026-11-01T12:00:00.123456+04:00",
+        )
+        digest = hashlib.sha256(json.dumps(ledger).encode()).hexdigest()
+        review = source_fixture(ledger, digest)
+        review["records"][0]["reviewed_at_utc"] = "2026-11-01T08:00:00.123456000Z"
+        result = self.run_audit(ledger, source_review=review, ledger_sha256=digest)
+        self.assertEqual(result["provided_history_by_source"]["OTHER_SOURCE"], 1)
+
+        review["records"][0]["reviewed_at_utc"] = "2026-11-08T12:00:00.0000001Z"
+        result = self.run_audit(ledger, source_review=review, ledger_sha256=digest)
+        self.assertEqual(result["provided_history_by_source"]["UNKNOWN_SOURCE"], 1)
+        self.assertEqual(result["source_review_hold_counts"]["INVALID_SOURCE_REVIEW_TIME"], 1)
+
     def test_ads_attribution_requires_existing_native_review(self):
         ledger = ledger_fixture()
         source = source_fixture(ledger, "a" * 64)

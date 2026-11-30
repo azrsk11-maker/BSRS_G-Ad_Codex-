@@ -6,15 +6,15 @@
       "original_relative_path": "work/v2-implementation/outcomes/qualification_tools.py",
       "original_sha256": "61c7e4b53ba3c93b20b9c5a636ae8a3ccfdb5637768e9aa33b2a17ac6c6fc693",
       "derived_relative_path": "qualification_core.py",
-      "derived_sha256": "ff1bf64d1f76e9ce8c209feac98ea182b81f57693d618a78529416f88a261ded",
-      "derivation": "Remove write/export CLI and unused CLI imports; retain _inspect business core; expose reporting-only wrapper with optional existing source review."
+      "derived_sha256": "7f06fa8f3e8e1afeb60b7fe9863adeb400941a277ed7d90b7cb45ea18991a240",
+      "derivation": "Remove write/export CLI and unused CLI imports; retain _inspect business core; expose reporting-only wrapper with optional existing source review; use the shared exact-precision timestamp parser."
     },
     {
       "original_relative_path": "work/v2-implementation/outcomes/qualification_sources.py",
       "original_sha256": "678d50f2b622d8bb16a5a3d10f03ce419d0558d8790d893b4b275bdca248fbcd",
       "derived_relative_path": "qualification_sources.py",
-      "derived_sha256": "678d50f2b622d8bb16a5a3d10f03ce419d0558d8790d893b4b275bdca248fbcd",
-      "derivation": "Byte-for-byte preserved source."
+      "derived_sha256": "b4ff6d61a06839a62cf132ae634653b9104c1eeee71339c67d5c9462fcf552f4",
+      "derivation": "Retain the source review rules and use the shared exact-precision timestamp parser."
     },
     {
       "original_relative_path": "work/v2-implementation/outcomes/schema/outcome-register-schema.json",

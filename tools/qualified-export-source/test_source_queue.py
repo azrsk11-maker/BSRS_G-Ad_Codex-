@@ -110,6 +110,27 @@ class SourceQueueTests(unittest.TestCase):
             self.assertFalse(result["source_evidence_truth_independently_verified"])
             self.assertEqual(result["summary"]["network_calls"], 0)
 
+    def test_attribution_after_qualification_is_not_rounded_into_eligibility(self):
+        from qualification_core import _inspect
+
+        for separator in (".", ","):
+            with self.subTest(separator=separator):
+                parts = fixture()
+                ledger, purpose, binding, _ = parts
+                purpose[0]["attribution_captured_at_utc"] = f"2026-11-01T08:00:00{separator}123455000Z"
+                report, preview, _ = _inspect(ledger, binding, purpose, NOW)
+                self.assertEqual(report["export_held"], [])
+                self.assertEqual(len(preview["rows"]), 1)
+                candidate, = snapshot(parts).evaluate(NOW)["candidates"].values()
+                self.assertEqual(candidate["holds"], [])
+
+                purpose[0]["attribution_captured_at_utc"] = f"2026-11-01T08:00:00{separator}1234567Z"
+                report, preview, _ = _inspect(ledger, binding, purpose, NOW)
+                self.assertEqual(preview["rows"], [])
+                self.assertIn("INVALID_PURPOSE_TIMESTAMP", report["export_held"][0]["codes"])
+                with self.assertRaisesRegex(source.SourceError, "INPUT_OR_VALIDATION_ERROR"):
+                    snapshot(parts).evaluate(NOW)
+
     def test_changed_gclid_latches_conflict_and_preserves_original(self):
         with source.PrivateQueue(self.path) as queue:
             original = self.reviewed(queue)

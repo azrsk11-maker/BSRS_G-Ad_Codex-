@@ -25,7 +25,7 @@ function evidence(schema, rows, fixture, extra = {}) {
   return {ledgerBytes, reviewBytes, approvedReviewSha256: sha256(reviewBytes)};
 }
 
-function prepared(fixture = false) {
+function prepared(fixture = false, mandateId = id(3)) {
   const input = {...financeFixture('november'), from, to};
   const postingCrosswalk = crosswalkFixture(input);
   const booking = {
@@ -40,7 +40,7 @@ function prepared(fixture = false) {
     source_evidence_reference: 'synthetic-attendance',
   };
   const mandate = {
-    outcome_id: id(3), stage: 'mandate_signed', source_kind: 'authorized_ledger',
+    outcome_id: mandateId, stage: 'mandate_signed', source_kind: 'authorized_ledger',
     source_evidence_ref: 'synthetic-mandate', occurred_at_utc: from, recorded_at_utc: from,
     is_test: false, adjusts_outcome_id: null,
   };
@@ -68,8 +68,22 @@ test('uses canonical finance postings and joins all four reviewed outcome counts
   assert.deepEqual(input, original);
 });
 
-test('a forged viewing approval or changed review holds only the viewing counts', async () => {
-  const {input, options} = prepared();
+test('one immutable outcome ID in two approved projections holds both outcome sections', async () => {
+  const {input, options} = prepared(false, id(1));
+  const result = await weeklyCommercialReport(input, policy, options);
+  assert.equal(result.totals.collected_net_revenue_minor, 190000);
+  assert.deepEqual(result.collection_posting_counts, reconcileFixture(input).counts);
+  for (const section of [result.weekly_viewings, result.weekly_mandates_and_offers]) {
+    assert.equal(section.status, 'UNKNOWN');
+    assert.equal(section.hold, 'WEEKLY_OUTCOME_ID_CONFLICT');
+    assert.deepEqual(Object.values(section.metrics), [null, null]);
+    assert.equal(section.evidence, null);
+  }
+  assert.equal(JSON.stringify(result).includes(id(1)), false);
+});
+
+test('a forged viewing approval or changed review holds only the viewing counts even with an overlapping ID', async () => {
+  const {input, options} = prepared(false, id(1));
   options.viewings.reviewBytes = json({...JSON.parse(options.viewings.reviewBytes), approval_ref: 'changed-review'});
   const result = await weeklyCommercialReport(input, policy, options);
   assert.equal(result.weekly_viewings.status, 'UNKNOWN');
@@ -77,6 +91,27 @@ test('a forged viewing approval or changed review holds only the viewing counts'
     {viewings_booked_in_window: null, viewings_attended_in_window: null});
   assert.equal(result.weekly_mandates_and_offers.metrics.submitted_offers_in_window, 1);
   assert.equal(result.totals.collected_net_revenue_minor, 190000);
+});
+
+test('approved viewing evidence with an invalid appointment cannot affect valid mandate counts', async () => {
+  const {input, options} = prepared(false, id(1));
+  const [, attendance] = JSON.parse(options.viewings.ledgerBytes);
+  options.viewings = evidence('bsre-weekly-viewing-review-v1', [{...attendance, outcome_id: id(1)}], false);
+  const result = await weeklyCommercialReport(input, policy, options);
+  assert.equal(result.weekly_viewings.hold, 'VIEWING_BOOKING_BEFORE_TERMINATION_REQUIRED');
+  assert.deepEqual(result.weekly_mandates_and_offers.metrics, {signed_mandates_in_window: 1, submitted_offers_in_window: 1});
+});
+
+test('fixture or missing mandate evidence leaves independently validated business viewings available', async () => {
+  const {input, options} = prepared(false, id(1));
+  const fixtureMandates = prepared(true, id(1)).options.mandatesAndOffers;
+  for (const [mandatesAndOffers, status] of [[fixtureMandates, 'SYNTHETIC_FIXTURE_ONLY'], [undefined, 'UNKNOWN']]) {
+    const result = await weeklyCommercialReport(input, policy, {...options, mandatesAndOffers});
+    assert.deepEqual(result.weekly_viewings.metrics, {viewings_booked_in_window: 1, viewings_attended_in_window: 1});
+    assert.equal(result.weekly_mandates_and_offers.status, status);
+    assert.deepEqual(result.weekly_mandates_and_offers.metrics,
+      {signed_mandates_in_window: null, submitted_offers_in_window: null});
+  }
 });
 
 test('later edits to the review pin, ledger buffer or clock cannot change the submitted week', async () => {

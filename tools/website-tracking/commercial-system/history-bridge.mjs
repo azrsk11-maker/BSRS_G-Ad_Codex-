@@ -8,11 +8,12 @@ import {fileURLToPath} from 'node:url';
 
 const HISTORY=fileURLToPath(new URL('../../qualification-history/',import.meta.url));
 const ROOT=fileURLToPath(new URL('../../../',import.meta.url));
-// Exact reviewed producer bytes, including its preserved schema/classifier.
+// Exact reviewed producer bytes, including the schema and parser.
 export const HISTORY_COMPONENTS=Object.freeze({
-  'audit_history.py':'6df11cba881fb23328aa7e0a3ea20cd8c0c38cca45741346a6358fd2b28fff6a',
-  'qualification_core.py':'ff1bf64d1f76e9ce8c209feac98ea182b81f57693d618a78529416f88a261ded',
-  'qualification_sources.py':'678d50f2b622d8bb16a5a3d10f03ce419d0558d8790d893b4b275bdca248fbcd',
+  'audit_history.py':'baa02a595f7d9d39af22575e8b2c985d403c6ffd770a190db2871ce5f8c5f6b9',
+  'qualification_core.py':'7f06fa8f3e8e1afeb60b7fe9863adeb400941a277ed7d90b7cb45ea18991a240',
+  'qualification_sources.py':'b4ff6d61a06839a62cf132ae634653b9104c1eeee71339c67d5c9462fcf552f4',
+  'qualification_time.py':'7cc13e001a8c0abc71ad2bcc10fe67e372ebbf9976bfdb6bf7d304cfd92f7d6e',
   'schema/outcome-register-schema.json':'bf477cc0cc4a161775abd702777898c6046d5dfcf0f2ae0e86fe078a3a63d9df',
 });
 const receipts=new WeakSet(),MAX_OUTPUT=2*1024*1024;
