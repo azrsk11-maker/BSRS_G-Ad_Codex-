@@ -1,3 +1,7 @@
+## Scoped native privacy notice bindings · 30 November 2026
+
+The off-plan review package can bind the complete German, French and Traditional Chinese drafts to exact approved native pages. It checks the page identity, public status, exact editor bytes and same-origin permalink. The German Ads panel shares the form notice and uses a new policy version. A missing or invalid binding holds German advertising measurement and keeps intake on the English fallback when valid. The candidate uses a separate 0.2.33 review profile. Native notice approvals, WordPress IDs and hosted checks remain open. [Candidate procedure](../tools/offplan-lead-first/privacy-addendum/README.md#review-the-native-binding-candidate)
+
 ## Complete local-language privacy notice drafts · 30 November 2026
 
 The German, French and Traditional Chinese review drafts translate the full existing enquiry notice. Each adds a first-layer disclosure for its planned Enquiries 0.2.31 route. The German copy describes the optional Ads-only panel. French and Traditional Chinese describe intake with optional measurement off. The exact draft inputs are pinned and a local preview command composes each into a WordPress Custom HTML block. Language and privacy review, native notice bindings and hosted verification remain open. [Drafts and preview command](../tools/offplan-lead-first/privacy-addendum/README.md#review-complete-regional-notices)
