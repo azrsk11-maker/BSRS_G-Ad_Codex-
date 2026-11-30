@@ -119,14 +119,15 @@ function readAppointments(rows, evidenceAsOf) {
       appointment.termination = {stage: row.stage, occurred};
     }
   }
-  return appointments;
+  return {appointments, outcomeIds: events.keys()};
 }
 
 function countViewings({rows, from, to, evidenceAsOf}) {
   let booked = 0;
   let attended = 0;
   const inWindow = value => from <= value && value < to;
-  for (const appointment of readAppointments(rows, evidenceAsOf).values()) {
+  const {appointments, outcomeIds} = readAppointments(rows, evidenceAsOf);
+  for (const appointment of appointments.values()) {
     const {requests, termination} = appointment;
     const confirmation = appointment.booked;
     require(termination === null || (confirmation !== null && confirmation < termination.occurred),
@@ -137,14 +138,15 @@ function countViewings({rows, from, to, evidenceAsOf}) {
     if (inWindow(confirmation)) booked++;
     if (termination?.stage === 'viewing_attended' && inWindow(termination.occurred)) attended++;
   }
-  return {viewings_booked_in_window: booked, viewings_attended_in_window: attended};
+  const counts = {viewings_booked_in_window: booked, viewings_attended_in_window: attended};
+  return {counts, outcomeIds};
 }
 
 /**
  * Pass an existing commercial report covering the reporting period. The caller is
  * responsible for loading its viewing review from a separately trusted source.
  */
-export function withWeeklyViewingReport(base, options) {
+export function withWeeklyViewingReport(base, options, onBusinessOutcomeIds) {
   let weeklyViewings;
   if (base.status !== 'CALCULATED_OFFLINE_NOT_RECONCILED_WITH_PROVIDER') {
     weeklyViewings = unknown('COMMERCIAL_WINDOW_UNAVAILABLE');
@@ -153,9 +155,10 @@ export function withWeeklyViewingReport(base, options) {
   } else {
     try {
       const extract = readExtract(base.window, options);
-      const counts = countViewings(extract);
+      const {counts, outcomeIds} = countViewings(extract);
       const {review} = extract;
       const fixture = review.scope === 'fixture';
+      if (!fixture) onBusinessOutcomeIds?.(outcomeIds);
       weeklyViewings = {
         status: fixture ? 'SYNTHETIC_FIXTURE_ONLY' : 'CALCULATED_OFFLINE_REVIEWED_EXTRACT',
         hold: null,

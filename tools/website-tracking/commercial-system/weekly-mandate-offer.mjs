@@ -74,14 +74,14 @@ function countOutcomes(rows, from, to, evidenceAsOf) {
     occurrences.add(row.source_evidence_ref);
     if (!row.is_test && from <= occurred && occurred < to) counts[metric]++;
   }
-  return counts;
+  return {counts, outcomeIds: outcomes.keys()};
 }
 
 function readJson(bytes) {
   return parseStrictJSON(new TextDecoder('utf-8', {fatal: true, ignoreBOM: true}).decode(bytes));
 }
 
-function calculate(window, {ledgerBytes, reviewBytes, approvedReviewSha256, now_utc}) {
+function calculate(window, {ledgerBytes, reviewBytes, approvedReviewSha256, now_utc}, onBusinessOutcomeIds) {
   require(Buffer.isBuffer(reviewBytes) && reviewBytes.length <= MAX_REVIEW_BYTES,
     'MANDATE_OFFER_REVIEW_REQUIRED');
   const reviewSnapshot = Buffer.from(reviewBytes);
@@ -109,7 +109,8 @@ function calculate(window, {ledgerBytes, reviewBytes, approvedReviewSha256, now_
   const ledgerSnapshot = Buffer.from(ledgerBytes);
   require(sha256(ledgerSnapshot) === review.ledger_sha256, 'MANDATE_OFFER_LEDGER_HASH_MISMATCH');
 
-  const counts = countOutcomes(readJson(ledgerSnapshot), from, to, evidenceAsOf);
+  const {counts, outcomeIds} = countOutcomes(readJson(ledgerSnapshot), from, to, evidenceAsOf);
+  if (!fixture) onBusinessOutcomeIds?.(outcomeIds);
   return {
     status: fixture ? 'SYNTHETIC_FIXTURE_ONLY' : 'CALCULATED_OFFLINE_REVIEWED_EXTRACT',
     hold: null,
@@ -127,13 +128,14 @@ const unknown = hold => ({status: 'UNKNOWN', hold, metrics: unknownMetrics(), ..
  * Compose over an existing commercial report without changing any base fields.
  * The caller obtains the genuine review digest independently from the owner.
  */
-export function withWeeklyMandateOfferReport(base, options) {
+export function withWeeklyMandateOfferReport(base, options, onBusinessOutcomeIds) {
   let outcomes;
   if (base?.status !== 'CALCULATED_OFFLINE_NOT_RECONCILED_WITH_PROVIDER') {
     outcomes = unknown('COMMERCIAL_WINDOW_UNAVAILABLE');
   } else {
     try {
-      outcomes = options == null ? unknown('MANDATE_OFFER_COVERAGE_UNAVAILABLE') : calculate(base.window, options);
+      outcomes = options == null ? unknown('MANDATE_OFFER_COVERAGE_UNAVAILABLE')
+        : calculate(base.window, options, onBusinessOutcomeIds);
     } catch (error) {
       outcomes = unknown(error instanceof OutcomeEvidenceError ? error.message : 'MANDATE_OFFER_EXTRACT_INVALID');
     }

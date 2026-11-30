@@ -54,9 +54,31 @@ function outcomeInputs({viewings, mandatesAndOffers}, now_utc) {
   return {viewingOptions, mandateOptions};
 }
 
+function holdOutcomeConflict(section) {
+  const metrics = Object.fromEntries(Object.keys(section.metrics).map(key => [key, null]));
+  return {...section, status: 'UNKNOWN', hold: 'WEEKLY_OUTCOME_ID_CONFLICT', metrics, evidence: null};
+}
+
 function attachOutcomes(base, postingCounts, {viewingOptions, mandateOptions} = {}) {
-  const withViewings = withWeeklyViewingReport({...base, collection_posting_counts: postingCounts}, viewingOptions);
-  return withWeeklyMandateOfferReport(withViewings, mandateOptions);
+  // Each composer supplies IDs only after completing validation of its business extract.
+  let viewingIds;
+  let conflict = false;
+  const withViewings = withWeeklyViewingReport({...base, collection_posting_counts: postingCounts}, viewingOptions,
+    ids => { viewingIds = new Set(ids); });
+  const joined = withWeeklyMandateOfferReport(withViewings, mandateOptions, ids => {
+    if (viewingIds === undefined) return;
+    for (const id of ids) {
+      if (viewingIds.has(id)) {
+        conflict = true;
+        break;
+      }
+    }
+  });
+  if (conflict) {
+    joined.weekly_viewings = holdOutcomeConflict(joined.weekly_viewings);
+    joined.weekly_mandates_and_offers = holdOutcomeConflict(joined.weekly_mandates_and_offers);
+  }
+  return joined;
 }
 
 function held(reason) {

@@ -4,9 +4,10 @@ Inputs are purpose-specific whitelisted extracts, not the raw contact-bearing in
 from __future__ import annotations
 import json, math, re, uuid
 from collections import Counter, defaultdict
-from datetime import datetime, timedelta, timezone
+from datetime import timedelta, timezone
 from pathlib import Path
 from qualification_sources import source_report
+from qualification_time import when
 DUBAI=timezone(timedelta(hours=4))
 HERE=Path(__file__).resolve().parent
 ROLES={"off_plan","resale","tenant","seller","landlord"}
@@ -16,11 +17,6 @@ INTAKE_FIELDS={"lead_id","role","accepted_at_utc","is_test"}
 PURPOSE_FIELDS={"lead_id","evidence_id","decision_version","notice_version","observed_at_utc",
  "expires_at_utc","acknowledged","measurement_eligible","ad_measurement","ad_user_data","ad_personalization",
  "withdrawn_at_utc","click_id_type","click_id","attribution_captured_at_utc","record_integrity_verified"}
-def when(s):
-    if not isinstance(s,str): raise ValueError("INVALID_TIMESTAMP")
-    d=datetime.fromisoformat(s.replace("Z","+00:00"))
-    if d.tzinfo is None: raise ValueError("TIMESTAMP_WITHOUT_ZONE")
-    return d
 def parse_bool(v):
     if v is True or v is False or v is None:return v
     if v=="true":return True
