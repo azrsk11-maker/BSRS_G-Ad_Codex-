@@ -210,6 +210,7 @@ class CurrentOffplanReleaseTests(TestCase):
         authority.update(observed_at_utc=utc("19:47:00"), valid_until_utc=utc("19:59:00"))
         coverage = authority["staffing"]["coverage_by_route"]
         authority["staffing"]["coverage_by_route"] = {checker.UAE: coverage[checker.UAE]}
+        authority["staffing"]["schedule_receipt_sha256"] = pins["ads_schedule"]
         authority["market_reviews"] = {"AE": authority["market_reviews"]["AE"]}
         authority["ads_review"].update(staged_receipt_sha256=pins["ads_staged"],
                                        settings_capture_sha256=inputs["ads_staged"]["settings_capture_sha256"],
@@ -227,6 +228,15 @@ class CurrentOffplanReleaseTests(TestCase):
         self.assertEqual(result["status"], "SYNTHETIC_FIXTURE_ONLY")
         self.assertFalse(result["prelaunch_evidence_matched"])
         self.assert_no_authority(result)
+
+        sunday = coverage[checker.UAE]["weekly_coverage"]["Sunday"]
+        sunday[0]["end"] = "18:59"
+        pin, _ = self.make_review(inputs)
+        held = self.report(pin)["prelaunch"]
+        self.assertEqual(held["paused_ads"]["status"], "MATCHED")
+        self.assertEqual(held["owner_staff_market_and_review"]["status"], "HOLD")
+        self.assertEqual(held["owner_staff_market_and_review"]["reason"], "INCONSISTENT_OR_OUT_OF_SCOPE_EVIDENCE")
+        sunday[0]["end"] = "19:00"
 
         cutover = inputs["hosted_cutover"]
         preimage = cutover.pop("installed_preimage")

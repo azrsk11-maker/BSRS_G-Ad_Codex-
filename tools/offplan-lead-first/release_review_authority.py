@@ -4,15 +4,17 @@ from datetime import datetime, timedelta, timezone
 import re
 
 from check_ads_settings_readback import CAPTURE_TIME_FORMAT, require
+from check_staffed_schedules import DAYS, SHIFT, ZONE
 from release_review_common import FORWARD_SHA256, RECOVERY_SHA256
 
 
 AUTHORITY_DOCUMENTS = ("authority",)
-AUTHORITY_SCHEMA = "bsre.offplan.current-release-authority.v1"
+AUTHORITY_SCHEMA = "bsre.offplan.current-release-authority.v2"
 MATCHED = "MATCHED_CURRENT_OFFPLAN_AUTHORITY_EVIDENCE"
 TIMESTAMP_FORMATS = (CAPTURE_TIME_FORMAT, "%Y-%m-%dT%H:%M:%SZ")
 HASH = re.compile(r"[0-9a-f]{64}")
 REFERENCE = re.compile(r"[!-~]{1,300}")
+CLOCK = re.compile(r"(?:[01][0-9]|2[0-3]):[0-5][0-9]|24:00")
 
 AUTHORITY_HOLD = "Trusted current off-plan authority evidence is incomplete"
 SCOPE_HOLD = "Authority evidence does not match the reviewed off-plan scope"
@@ -93,15 +95,40 @@ def check_decisions(owner, independent):
             and independent["review_ref"] != owner["decision_ref"], INDEPENDENT_HOLD)
 
 
-def check_staffing(staffing, routes):
+def covers_shift(shifts):
+    require(isinstance(shifts, list) and shifts, STAFFING_HOLD)
+    intervals = []
+    for shift in shifts:
+        fields(shift, {"start", "end", "responder_ref", "coverage_ref"}, STAFFING_HOLD)
+        start, end = shift["start"], shift["end"]
+        require(all(isinstance(value, str) and CLOCK.fullmatch(value) for value in (start, end))
+                and start < end
+                and all(reference(shift[key]) for key in ("responder_ref", "coverage_ref")),
+                STAFFING_HOLD)
+        intervals.append((start, end))
+
+    covered_until = SHIFT[0]
+    for start, end in sorted(intervals):
+        if start > covered_until:
+            break
+        covered_until = max(covered_until, end)
+    return covered_until >= SHIFT[1]
+
+
+def check_staffing(staffing, routes, schedule_sha256):
     fields(staffing, {"coverage_by_route", "rehearsal_ref", "rehearsal_passed",
-                      "capacity_review_ref", "launch_coverage_verified"}, STAFFING_HOLD)
-    require(staffing["rehearsal_passed"] is True and staffing["launch_coverage_verified"] is True
+                      "capacity_review_ref", "launch_coverage_verified",
+                      "time_zone", "schedule_receipt_sha256"}, STAFFING_HOLD)
+    require(digest(schedule_sha256) and staffing["schedule_receipt_sha256"] == schedule_sha256
+            and staffing["time_zone"] == ZONE
+            and staffing["rehearsal_passed"] is True and staffing["launch_coverage_verified"] is True
             and all(reference(staffing[key]) for key in ("rehearsal_ref", "capacity_review_ref")), STAFFING_HOLD)
     assignments = fields(staffing["coverage_by_route"], routes.keys(), STAFFING_HOLD)
-    for assignment in assignments.values():
-        fields(assignment, {"responder_ref", "coverage_ref"}, STAFFING_HOLD)
-        require(all(reference(value) for value in assignment.values()), STAFFING_HOLD)
+    for path, assignment in assignments.items():
+        fields(assignment, {"locale", "weekly_coverage"}, STAFFING_HOLD)
+        require(assignment["locale"] == routes[path]["locale"], STAFFING_HOLD)
+        week = fields(assignment["weekly_coverage"], set(DAYS), STAFFING_HOLD)
+        require(all(covers_shift(week[day]) for day in DAYS), STAFFING_HOLD)
 
 
 def check_market_reviews(reviews, markets):
@@ -150,7 +177,7 @@ def verify_authority_evidence(documents, pins, ads, *, not_before, now):
     markets, routes = check_scope(authority, ads)
     check_time(authority, not_before, now)
     check_decisions(authority["owner"], authority["independent_review"])
-    check_staffing(authority["staffing"], routes)
+    check_staffing(authority["staffing"], routes, ads.get("schedule_receipt_sha256"))
     check_market_reviews(authority["market_reviews"], markets)
     check_ads_review(authority["ads_review"], documents, pins)
     return {
