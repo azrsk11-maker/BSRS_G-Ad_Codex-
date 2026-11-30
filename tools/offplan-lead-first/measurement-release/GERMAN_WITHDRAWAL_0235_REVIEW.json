@@ -1,0 +1,162 @@
+{
+  "scope": "OFFPLAN_GERMAN_WITHDRAWAL_0235_REVIEW_ONLY",
+  "base_archive_sha256": "cd524435a2bf4fa2406037d009eb5a5151dd75ac9228b314ede9dc8e5eecb9c3",
+  "base_member_count": 60,
+  "candidate_member_count": 62,
+  "changes": {
+    "bsre-enquiries.php": {
+      "before": "19e42144d2dd8fc694375156b3d610cfe0e2fd74c1cd2eda590b24bda9da28c7",
+      "edits": [
+        {
+          "offset": 179,
+          "remove": 19,
+          "lines": [
+            " * Version: 0.2.35\n"
+          ]
+        },
+        {
+          "offset": 306,
+          "remove": 33,
+          "lines": [
+            "const PLUGIN_VERSION = '0.2.35';\n"
+          ]
+        },
+        {
+          "offset": 13526,
+          "remove": 53,
+          "lines": [
+            "require_once __DIR__ . '/includes/offplan-german-withdrawal.php';\nrequire_once __DIR__ . '/includes/presentation.php';\n"
+          ]
+        }
+      ]
+    },
+    "includes/offplan-country-pages.php": {
+      "before": "429fcd78308d0def2c4ac53e5e6a40b2550a8d3cfbebabf0b6bb53a655173590",
+      "edits": [
+        {
+          "offset": 2325,
+          "remove": 57,
+          "lines": [
+            "function offplan_country_owned_page(string $path): int {"
+          ]
+        },
+        {
+          "offset": 2865,
+          "remove": 154,
+          "lines": [
+            "    return $id;\n}\n\nfunction offplan_country_native_page(string $path): int {\n    $id = offplan_country_owned_page($path);\n    if (!$id) return 0;\n    $paths = live_paths();\n    return registered_service_page_id('off-plan') === 26751 && ($paths['off-plan'] ?? null) === '/enquire/off-plan/' ? $id : 0;"
+          ]
+        }
+      ]
+    },
+    "includes/parent-isolation.php": {
+      "before": "da7fb03d64b55ab6396a10ae0d39c9cfd768a1871ec1ef1be781b13fb925694a",
+      "edits": [
+        {
+          "offset": 3259,
+          "remove": 47,
+          "lines": [
+            "'country-advertising-consent.js','offplan-german-withdrawal.js','wordpress.js'"
+          ]
+        },
+        {
+          "offset": 9403,
+          "remove": 72,
+          "lines": [
+            "        'full_assets' => $interactive, 'nonce' => owned_parent_nonce(),\n        'german_withdrawal' => offplan_german_withdrawal_config($scope)];"
+          ]
+        },
+        {
+          "offset": 10350,
+          "remove": 84,
+          "lines": [
+            "    $connect = [];\n    if ($document['german_withdrawal']['endpoint'] ?? false) $connect[] = $document['german_withdrawal']['endpoint'];\n    if (!isset($document['binding']['scope']['country_alias'])) {"
+          ]
+        },
+        {
+          "offset": 13190,
+          "remove": 100,
+          "lines": [
+            ">Property enquiry privacy notice</a></p>';\n    if ($headers_ok) echo offplan_german_withdrawal_markup($document);\n    echo '</main>';\n    if ($headers_ok) echo render_frontend_scripts("
+          ]
+        }
+      ]
+    },
+    "templates/page.php": {
+      "before": "4e883ad1e899a8e8c42bf1452f06473421337b8c874c360d42415e24dd0270fb",
+      "edits": [
+        {
+          "offset": 3671,
+          "remove": 55,
+          "lines": [
+            "if (!(($document['google']['advertising_enabled'] ?? false) === true)) {\n    $html = str_replace('</main>', offplan_german_withdrawal_markup($document) . '</main>', $html);\n}\n$html = str_replace('</body>', render_frontend_scripts("
+          ]
+        }
+      ]
+    }
+  },
+  "candidate_members": {
+    "assets/ar-AE/lead.js": "81ef3ba2322e37a257994d5aa0f60c3e8b867ba80181f6b6ecd9cbfc2a863f32",
+    "assets/assets.css": "c31c60f01ef46fc19086dd76a6c6a823ba71b4e6ed4e95faa774db1fe68db975",
+    "assets/consent-bridge.js": "490b50be1fa1113f8a152bd0fcb8899efc9d7a1f9e5a149798a851e342f1f993",
+    "assets/consent.css": "af2ff77a09eaa4e8d5ee5d94792b04caa8b5a60d1cf6e21de60a00b0dce5c75d",
+    "assets/country-advertising-consent.js": "94ca4c19aa2e2997cbfc429dd2bca7caaefe4e0250a33912cd1a83b1638ac082",
+    "assets/de-DE/consent-bridge.js": "7867801c9caa61e1f3bc1024851301d85541549b41141d7e9339fcdd27e4244e",
+    "assets/de-DE/lead.js": "ce2b24c130fcfe22dac481e10e0facffb4960e092350aa4c561ed38fef01927d",
+    "assets/en-IN/lead.js": "73829d0e009b91a732abe09a8e253880169bb570914f141da508400393a40941",
+    "assets/fr-FR/consent-bridge.js": "54be82cf6c97ad06853e08a05a60fdb4cb73d1c3d48cfbbb0610cbbf0a05a699",
+    "assets/fr-FR/lead.js": "e2c8f2e2f19b6f5cbb564acb1ed1598160f123b28ed4b1d1ac52137023332ab5",
+    "assets/google-measurement.js": "57abdda0d74465a12c8c538893b84539c551c5d8fdabe34008c040ccfd4399a3",
+    "assets/google-runtime.js": "55551391bd9619ed1d1c30189da8a143f76a52a5e725eabce0c1f034d5d08e15",
+    "assets/hi-IN/lead.js": "1371c9932e6be7ae59da4bed297f05dfd831691c80a3ca7600ed241219010f03",
+    "assets/hub.css": "7b0c700810cf63d4e2b18673a0f972169f79d3edefae74f12d6d26ba0449b093",
+    "assets/lead.js": "2f23fbcf576cda279b6ac7825ca1d34369a26ec27a45eda758654cc094342c72",
+    "assets/offplan-german-withdrawal.js": "553deb606fa47fafc6d0a870acf2d7d4013b1d598be06bdf506bf8b4d63822d1",
+    "assets/wordpress.js": "9de3fb930c1f865425c7ba28f63c693e4d1122ca15dec4bd5c2c1e98b72030d4",
+    "assets/zh-Hant-TW/consent-bridge.js": "ffff43bd37d0d9da5a4efc9b70b7b3719d2b2697c6947678a640728b7048d4ec",
+    "assets/zh-Hant-TW/lead.js": "e816e2b98d6c0ac71c91d3d375a38373f77e84a8c1d40158623c306021bc8f02",
+    "bsre-enquiries.php": "0692722c8039f233284bea74c5ea76bf86c4ea2ea4eb1eb08bcc24f209f96b1f",
+    "includes/admin.php": "b9085de788b5172ec82f30b3664487ce35774cde44c8c80772cb5b453cc683f3",
+    "includes/cli.php": "f0fcc427f52d7931708975272e0b2a21d327dabdf626e4777b345d429f54b0e0",
+    "includes/consent-export.php": "d93394f037a8391e64131fb0f5080064cbc6372017c04f681edd0d69d5b9c215",
+    "includes/consent-store.php": "12d7da50d2811a637ef24f9d8b1da620550fb8f0f7d6afa4e883c97a0bcc340f",
+    "includes/consent.php": "dd882c372f76241d3d6dda7f9346e197f4f621e3421aff41c89881db426903af",
+    "includes/drafts.php": "d4021ae8572da12111d74e0a9b54daba38a1beb34badb8b07930a8c73a784632",
+    "includes/enquiry-seo.php": "1c9f12e016f9437f7d6fc62cb61a25fcf0e605829120dfa04349f47fd10b827b",
+    "includes/measurement-runtime.php": "a389fc3608087c2e8d5522b6b9846e84dd7942c72ab55d1955308ee51cdcb5f6",
+    "includes/measurement-settings.php": "6920491c93e3e895d63d876a80da0c04fe6b127771401725d7b57ae114b29132",
+    "includes/measurement.php": "20acce22509af07e18257a3fcbbb2b0ae489717068528f687db28557219830e5",
+    "includes/offplan-country-advertising.php": "bbdf477b9d282ecdfcb7334ad8573356a516cb21117729c3f6ff4ea15da76f81",
+    "includes/offplan-country-pages.php": "948df1341d347fed09ca1a1e0f501a0ed7ad2ce0cc9303f8b4d735addb806f31",
+    "includes/offplan-country-transport.php": "d5d7c700439e0614b1bfbde94d4772be957e6249cf2226f9c3b35c1c757a9eed",
+    "includes/offplan-german-withdrawal.php": "9797562c37c41da47e6b4329a6a0f8aecdb8ebdb5f6e9cc9b044de3b4bbf440f",
+    "includes/offplan-india-measurement.php": "87930937ad53233bf3e14a6d3f2736c159019338f434f116c868aea1b70ec544",
+    "includes/offplan-india.php": "7d07b8f43e7bef18ef3ae6691fb3b3d3265409f52ea9a6f43bc0ec32fe955c43",
+    "includes/offplan-locale.php": "7468641661300006611d866693680a091ab0c49495dbb7ca5a62a648d7f8fb84",
+    "includes/offplan-privacy-notice.php": "560730bf1e9a3d12cc437b7023c95d184325043613dba9ea4262544b9e57847e",
+    "includes/offplan-protected-source.php": "1ad335ed46e3b18c3cfbd8d8089ee4b7ee185a5bab6b43718b52f92258261274",
+    "includes/offplan-variant.php": "7b81c14f1070b0bddff568d5a305df091a7cf76c35ebab7d0efd60188ebdbcbe",
+    "includes/parent-isolation.php": "f2980805e16babaa4df2250e26768e03128e1fc23c7af78b96993b73db6a876e",
+    "includes/presentation.php": "a32c0bdbe77b475f5267c148456b0789e328ea85541ddfc4e7c4fff677cc785a",
+    "includes/protocol.php": "347fb027ff4f5288fcd0844e67ad7f6b6aa971ba3460952d90bbec2d23737e54",
+    "templates/hub.php": "7aff5a42cb1e8c90d347eb7f358f4fd44da22e13889811d74420c56807994d82",
+    "templates/offplan-locales/ar-AE.json": "3c78c4bb394685b817c0e8687192353b9ebd4e984feff71a27655ba1a8fad865",
+    "templates/offplan-locales/de-DE.json": "694438a751e1e89bd7e29c7d8a3ad799871537b47349c3b2ccee646f874d3d98",
+    "templates/offplan-locales/fr-FR.json": "d6879221be9d926f5188f1261bf7c523a08a24d5c16273eb93e6c172d41a3178",
+    "templates/offplan-locales/hi-IN.json": "e5db72d8ccdde6497f12f348ac4ee25d3c746f04ebd6e5eb6e00c21c022d5584",
+    "templates/offplan-locales/zh-Hant-TW.json": "064b158471b1527f25b002edd9625df868cf8496b4eab2b51d3ed6a8b113e56c",
+    "templates/page.php": "b3b5622e363863c5ef764e70e38a3f2d2ac1da01b3975590ca90176a87152efb",
+    "templates/source/hub.html": "4a20726a828e72b581d4e717dfee31d2f9b62c3d3f7a49a87199b5e5472ab6ff",
+    "templates/source/let.html": "f10999b657d5f15c27e29a891361f6efc936766bd612fcdfcde14f6c9b18c08e",
+    "templates/source/off-plan.ar-AE.php": "c270235c48a1758a37474fa1f9f06a6d0202b106a2645cdc327ba8585986181f",
+    "templates/source/off-plan.de-DE.php": "3d12e656cc1d8d21bac53a7cd30194ff655ccad308b34a936864dea919d9e5d8",
+    "templates/source/off-plan.en-IN.php": "57d783c518d1f22ac845bea6b08ffe428f5593cbaacdae6b6de5ecc3db14f917",
+    "templates/source/off-plan.fr-FR.php": "53a7fc7495beb7faafaf3de62b226a5bb9f36425950f0fb915c6e6d6e422bae2",
+    "templates/source/off-plan.hi-IN.php": "05be7d49ec51ca057054031ff52668f373923299b3233dc1a2887b6717d996a8",
+    "templates/source/off-plan.html": "6b3cafe04322ca49277199e5f5ad10c71c9fdbe6557d4e55a37531846512fd13",
+    "templates/source/off-plan.zh-Hant-TW.php": "c1ef381ae5783c76160fa3b111cc8b5cd6a8b9c3b13023293fd559bf4e01ea10",
+    "templates/source/rent.html": "e33e28ce93b742b757de41899e68841e3b3425dc28b0a5955486372aec49e947",
+    "templates/source/resale.html": "7419cbd288b4b9331e231afde6709eb26487f417f1e9732334774cb500de3172",
+    "templates/source/sell.html": "529d786aafa48cd85a66e05ca43f9997c48c90318051131fc3842efdc4bc50a0"
+  }
+}
