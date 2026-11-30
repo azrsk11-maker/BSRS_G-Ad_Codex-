@@ -1,21 +1,28 @@
-"""Preflight a proposed paused-child CSV against the Google Ads web template subset."""
+"""Check paused-child CSV shape and, with current readbacks, native group identity."""
 
 from argparse import ArgumentParser
+from collections import defaultdict
 import csv
+from datetime import datetime, timezone
 from hashlib import sha256
 from io import StringIO
 import json
 from pathlib import Path
 import unicodedata
 
-from check_ads_settings_readback import pinned_capture, read_plan, require
-from check_native_draft_readback import SITE, exact_fields
-from check_offplan_activation_scope import valid_group_id
-from check_offplan_ad_destinations import LOCALES, valid_digest
+from check_ads_settings_readback import CAPTURE_TIME_FORMAT, pinned_capture, read_plan, require
+from check_native_draft_readback import DUBAI, SITE, exact_fields
+from check_offplan_activation_scope import check_market_children, valid_group_id
+from check_offplan_ad_destinations import LOCALES, capture_time, valid_digest
 from compile import single_line, units
 
 
 SCHEMA = "bsre.offplan.native-paused-child-batch-scope.v1"
+SHAPE_MATCHED = "MATCHED_PAUSED_CHILD_CSV_SHAPE_ONLY"
+NATIVE_MATCHED = "MATCHED_PAUSED_CHILD_CSV_AND_NATIVE_SCOPE"
+CHILD_FIELDS = {"schema", "account_id", "campaign_or_ad_group_changes", "campaign_state", "captured_at_utc",
+                "view", "view_total", "ad_groups"}
+GROUP_FIELDS = {"campaign_id", "ad_group_id", "ad_group_name", "explicit_status"}
 HEADLINES = tuple(f"Headline {count}" for count in range(1, 16))
 DESCRIPTIONS = ("Description", "Description 2", "Description 3", "Description 4")
 HEADERS = {
@@ -28,12 +35,16 @@ STATUS_FIELDS = {"groups": "Status", "ads": "Ad status", "keywords": "Keyword st
 MAX_BYTES = 262144
 
 
+def canonical_text(text):
+    return " ".join(unicodedata.normalize("NFKC", text).casefold().split())
+
+
 def scope_rows(scope, kind, account, parents, protected_groups):
     exact_fields(scope, {"schema", "account_id", "groups"}, "Expected an exact paused-child batch scope")
     require(scope["schema"] == SCHEMA and scope["account_id"] == account, "Different scope schema or account")
     groups = scope["groups"]
     require(isinstance(groups, list) and 1 <= len(groups) <= 7, "Expected one or more international locale groups")
-    identities, placements = {}, set()
+    identities, placements, names = {}, set(), set()
     for row in groups:
         exact_fields(row, {"country", "locale", "campaign_id", "ad_group_name", "ad_group_id"},
                      "Incomplete reviewed group identity")
@@ -41,6 +52,7 @@ def scope_rows(scope, kind, account, parents, protected_groups):
         require(country in parents and row["campaign_id"] == parents[country] and locale in LOCALES[country]
                 and locale != "hi-IN", "Group is outside the reviewed international off-plan locale scope")
         name = single_line(row["ad_group_name"])
+        parent_name = (row["campaign_id"], canonical_text(name))
         group = row["ad_group_id"]
         if kind == "groups":
             require(group is None, "Group-add scope must precede assignment of a saved group ID")
@@ -49,9 +61,11 @@ def scope_rows(scope, kind, account, parents, protected_groups):
             require(valid_group_id(group) and group not in protected_groups,
                     "Use a saved numeric group ID outside the protected UAE groups")
             key = group
-        require(key not in identities and (country, locale) not in placements, "Duplicate group or locale scope")
+        require(key not in identities and (country, locale) not in placements and parent_name not in names,
+                "Duplicate group name, ID or locale scope")
         identities[key] = row
         placements.add((country, locale))
+        names.add(parent_name)
     require(all((country, f"en-{country}") in placements for country, _ in placements),
             "Include reviewed English for each selected market")
     return identities
@@ -70,7 +84,53 @@ def check_creative(row, locale):
                 "RSA copy exceeds its field limit")
 
 
-def verify(raw, scope, kind, *, scope_sha256):
+def check_native_readbacks(kind, groups, children, pins, not_before, now, account, parents, protected_groups):
+    by_market = defaultdict(list)
+    for row in groups:
+        by_market[row["country"]].append(row)
+    require(isinstance(children, dict) and isinstance(pins, dict) and children.keys() == pins.keys() == by_market.keys()
+            and all(valid_digest(pin) for pin in pins.values()), "Require one pinned child readback per selected market")
+    start = capture_time(not_before)
+    require(start <= now and start.astimezone(DUBAI).date() == now.astimezone(DUBAI).date(),
+            "Native readback window must begin today in Dubai and by the verification time")
+    seen = set(protected_groups)
+    observed_times = []
+    for market, expected in by_market.items():
+        capture = children[market]
+        exact_fields(capture, CHILD_FIELDS, "Incomplete native paused-child readback")
+        require(capture["campaign_state"] == "Paused", "The exact parent must be explicitly Paused")
+        observed = capture_time(capture["captured_at_utc"])
+        require(start <= observed <= now, "Native child readback is outside the current verification window")
+        observed_times.append(observed)
+        rows = capture["ad_groups"]
+        require(isinstance(rows, list), "Missing native ad-group rows")
+        observed_by_name = defaultdict(list)
+        for row in rows:
+            exact_fields(row, GROUP_FIELDS, "Incomplete native ad-group identity or status")
+            observed_by_name[canonical_text(single_line(row["ad_group_name"]))].append(row)
+        expected_ids = {row["ad_group_id"] for row in expected} if kind != "groups" else set()
+        observed_ids = check_market_children(capture, account, parents[market], expected_ids, "Paused")
+        require(not seen.intersection(observed_ids), "An ad-group ID appears under multiple or protected parents")
+        seen.update(observed_ids)
+        for row in expected:
+            name = row["ad_group_name"]
+            found = observed_by_name[canonical_text(name)]
+            if kind == "groups":
+                require(not found, "A proposed group name already exists in the native all-status view")
+            else:
+                require(len(found) == 1 and found[0]["ad_group_name"] == name
+                        and found[0]["ad_group_id"] == row["ad_group_id"],
+                        "The reviewed locale group name and saved ID differ from the native readback")
+    return {
+        "status": NATIVE_MATCHED,
+        "native_scope_verified": True,
+        "native_readback_sha256": {market: pin.lower() for market, pin in sorted(pins.items())},
+        "earliest_native_readback_utc": min(observed_times).strftime(CAPTURE_TIME_FORMAT),
+        "latest_native_readback_utc": max(observed_times).strftime(CAPTURE_TIME_FORMAT),
+    }
+
+
+def verify(raw, scope, kind, *, scope_sha256, children=None, children_sha256=None, not_before=None, now=None):
     require(kind in HEADERS and valid_digest(scope_sha256), "Expected a supported entity kind and scope pin")
     require(0 < len(raw) <= MAX_BYTES, "Missing or oversized native CSV")
     plan, applied = read_plan()
@@ -96,7 +156,7 @@ def verify(raw, scope, kind, *, scope_sha256):
             match = row["Match Type"].casefold()
             require(match in ("exact match", "phrase match") and not any(char in keyword for char in '[]"'),
                     "Use plain keyword text and a separate exact or phrase match value")
-            identity = (key, match, " ".join(unicodedata.normalize("NFKC", keyword).casefold().split()))
+            identity = (key, match, canonical_text(keyword))
             require(identity not in keywords, "Duplicate keyword placement")
             keywords.add(identity)
         else:
@@ -106,10 +166,18 @@ def verify(raw, scope, kind, *, scope_sha256):
         covered.add(key)
         matches += 1
     require(covered == allowed.keys(), "The CSV does not cover the complete reviewed group scope")
-    return {"status": "MATCHED_PAUSED_CHILD_CSV_PREFLIGHT", "kind": kind, "rows": matches, "groups": len(covered),
-            "account_id": account, "csv_sha256": sha256(raw).hexdigest(), "scope_sha256": scope_sha256.lower(),
-            "provider_preview_verified": False, "hosted_destinations_verified": False,
-            "keyword_and_creative_approval_verified": False, "apply_authorized": False}
+    result = {"status": SHAPE_MATCHED, "kind": kind, "rows": matches, "groups": len(covered),
+              "account_id": account, "csv_sha256": sha256(raw).hexdigest(), "scope_sha256": scope_sha256.lower(),
+              "native_scope_verified": False, "import_readiness": "HOLD",
+              "provider_preview_verified": False, "hosted_destinations_verified": False,
+              "keyword_and_creative_approval_verified": False, "apply_authorized": False}
+    supplied = (children is not None, children_sha256 is not None, not_before is not None)
+    require(not any(supplied) or all(supplied), "Native child readbacks, SHA-256 pins and a window are required together")
+    if all(supplied):
+        now = now if now is not None else datetime.now(timezone.utc)
+        result.update(check_native_readbacks(kind, allowed.values(), children, children_sha256, not_before,
+                                            now, account, parents, protected_groups))
+    return result
 
 
 def main():
@@ -119,6 +187,8 @@ def main():
     parser.add_argument("csv_sha256")
     parser.add_argument("scope", type=Path)
     parser.add_argument("scope_sha256")
+    parser.add_argument("--children", nargs=3, action="append", metavar=("MARKET", "FILE", "SHA256"))
+    parser.add_argument("--not-before", metavar="YYYY-MM-DD HH:MM:SS UTC")
     args = parser.parse_args()
     try:
         with args.csv.open("rb") as handle:
@@ -126,9 +196,18 @@ def main():
         require(valid_digest(args.csv_sha256) and sha256(raw).hexdigest() == args.csv_sha256.lower(),
                 "CSV hash differs from the reviewed bytes")
         scope = pinned_capture(args.scope, args.scope_sha256)
-        result = verify(raw, scope, args.kind, scope_sha256=args.scope_sha256)
+        children = pins = None
+        if args.children is not None:
+            children, pins = {}, {}
+            for market, path, pin in args.children:
+                require(market not in pins and valid_digest(pin), "Duplicate child market or invalid capture pin")
+                children[market] = pinned_capture(Path(path), pin)
+                pins[market] = pin
+        result = verify(raw, scope, args.kind, scope_sha256=args.scope_sha256, children=children,
+                        children_sha256=pins, not_before=args.not_before)
     except (OSError, KeyError, TypeError, ValueError, csv.Error, RecursionError) as error:
-        result = {"status": "HOLD", "reason": str(error), "apply_authorized": False}
+        result = {"status": "HOLD", "reason": str(error), "native_scope_verified": False,
+                  "import_readiness": "HOLD", "apply_authorized": False}
     print(json.dumps(result))
     return int(result["status"] == "HOLD")
 

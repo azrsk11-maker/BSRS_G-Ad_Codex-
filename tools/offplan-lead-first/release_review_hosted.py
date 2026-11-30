@@ -5,7 +5,9 @@ digests. These leaves reconcile observed scope, times and reviewed identities.
 """
 
 from datetime import datetime, timezone
+from pathlib import Path
 import re
+import sys
 from urllib.parse import urlsplit
 
 from check_ads_settings_readback import read_plan, require
@@ -14,10 +16,18 @@ from check_uae_activation_scope import timestamp as hosted_timestamp
 from privacy_evidence_markup import verify_form_link, verify_notice
 from release_review_common import PHONE_RELEASE, R7_RELEASE, REGIONAL_ADVERTISING_POLICIES
 
+sys.path.insert(0, str(Path(__file__).with_name("measurement-release")))
+try:
+    from check_gtm_exports import MAX_JSON_BYTES as MAX_GTM_JSON_BYTES
+    from check_gtm_publication import GTM_CAPTURE_SHA256, verify_publication_documents
+finally:
+    sys.path.pop(0)
+
 
 HOSTED_DOCUMENTS = ("hosted_route_receipt", "hosted_cutover", "candidate_delivery", "approved_privacy", "published_privacy")
 MEASUREMENT_DOCUMENTS = ("hosted_measurement_checks", "provider_configuration", "provider_configuration_receipt")
 INDIA_MEASUREMENT_DOCUMENTS = ("india_provider_configuration", "india_provider_configuration_receipt")
+GTM_PUBLICATION_DOCUMENTS = ("gtm_live_export", "gtm_live_observation", "gtm_original_capture")
 REGIONAL_MEASUREMENT_DOCUMENTS = {
     path: (f"{country.lower()}_provider_configuration", f"{country.lower()}_provider_configuration_receipt")
     for path, (country, _) in REGIONAL_ADVERTISING_POLICIES.items()
@@ -341,7 +351,23 @@ def verify_hosted_evidence(documents, pins, ads, *, not_before, now, release=R7_
     }
 
 
-def _provider_configuration(documents, pins, ads, hosted, path, earliest, latest, release):
+def _gtm_publication(documents, pins, earliest, latest):
+    export_name, observation_name, capture_name = GTM_PUBLICATION_DOCUMENTS
+    export, observation, capture = (_document(documents, pins, name) for name in GTM_PUBLICATION_DOCUMENTS)
+    require(pins[capture_name] == GTM_CAPTURE_SHA256, "The original owned GTM capture is required")
+    result = verify_publication_documents(export, pins[export_name], observation, capture)
+    require(earliest <= _utc(result["observed_at_utc"]) <= latest,
+            "Live GTM Versions readback is outside the hosted cutover window")
+    return {
+        "live_version_id": result["live_version_id"],
+        "observed_at_utc": result["observed_at_utc"],
+        "live_export_sha256": result["live_export_sha256"],
+        "live_observation_sha256": pins[observation_name],
+        "original_capture_sha256": pins[capture_name],
+    }
+
+
+def _provider_configuration(documents, pins, ads, hosted, path, earliest, latest, release, gtm_publication):
     page_id = hosted["public_routes"][path]
     wp_fields = {"url", "page_id", "archive_sha256", "advertising_enabled"}
     policy_version = None
@@ -385,6 +411,10 @@ def _provider_configuration(documents, pins, ads, hosted, path, earliest, latest
                   "destination_sha256", "auto_tagging", "website_source", "account_level_goal"}
     ads_at = _observation(ads_config, ads_fields, "AUTHENTICATED_GOOGLE_ADS_CONFIGURATION", earliest, latest)
     gtm_at = _observation(gtm, set(), "AUTHENTICATED_GTM_VERSIONS_READBACK", earliest, latest)
+    if gtm_publication is not None:
+        require(gtm["source_evidence_sha256"] == gtm_publication["live_observation_sha256"]
+                and gtm["observed_at_utc"] == gtm_publication["observed_at_utc"],
+                f"{subject} provider configuration must use the same verified live GTM observation")
     require(len({row["source_evidence_sha256"] for row in (wp, ads_config, gtm)}) == 3,
             f"{subject} provider sources must identify distinct evidence")
     require(wp["url"] == SITE + path and type(wp["page_id"]) is int and wp["page_id"] == page_id
@@ -430,7 +460,7 @@ def _verify_granted_ads_transport(row, path, page_id, configuration, earliest, l
     return row["source_evidence_sha256"]
 
 
-def verify_measurement_evidence(documents, pins, ads, hosted, *, not_before, now, release=R7_RELEASE):
+def verify_measurement_evidence(documents, pins, ads, hosted, *, not_before, now, release=R7_RELEASE, fixture=False):
     """Check deployed privacy without sending conversions and match supported prelaunch configuration."""
     earliest, latest = _bounds(not_before, now)
     selected = _selected_routes(ads)
@@ -474,14 +504,17 @@ def verify_measurement_evidence(documents, pins, ads, hosted, *, not_before, now
                 and all(row[key] is True for key in BROWSER_CHECKS),
                 "Hosted default denial, withdrawal and privacy require observed no-conversion evidence on every selected route")
     configured = {}
+    cutover_at = max(earliest, _utc(hosted.get("cutover_observed_at_utc")))
+    gtm_publication = None
     supported_routes = (UAE, INDIA)
     if release == PHONE_RELEASE:
         supported_routes += tuple(REGIONAL_MEASUREMENT_DOCUMENTS)
+        if not fixture:
+            gtm_publication = _gtm_publication(documents, pins, cutover_at, observed)
     for path in supported_routes:
         if path in selected:
             configured[path] = _provider_configuration(
-                documents, pins, ads, hosted, path, max(earliest, _utc(hosted.get("cutover_observed_at_utc"))),
-                latest, release,
+                documents, pins, ads, hosted, path, cutover_at, latest, release, gtm_publication,
             )
     evidence_digests = {checks["source_evidence_sha256"]}
     for path, row in checks["routes"].items():
@@ -494,10 +527,13 @@ def verify_measurement_evidence(documents, pins, ads, hosted, *, not_before, now
                 "Each route needs its own granted Google Ads network evidence")
         evidence_digests.add(capture_digest)
     holds = sorted(selected.keys() - configured.keys())
-    return {
+    result = {
         "status": "HOSTED_MEASUREMENT_CONFIG_HOLD" if holds else "PRELAUNCH_CONFIGURATION_MATCHED",
         "hosted_checks_observed_at_utc": observed.strftime("%Y-%m-%dT%H:%M:%SZ"),
         "configured_routes": configured,
         "provider_binding_holds": holds,
         "genuine_paid_attribution_status": "SEPARATE_POSTLAUNCH",
     }
+    if gtm_publication is not None:
+        result["native_gtm_publication"] = gtm_publication
+    return result

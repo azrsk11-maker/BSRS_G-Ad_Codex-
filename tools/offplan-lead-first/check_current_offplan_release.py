@@ -20,8 +20,8 @@ from release_review_common import (
 )
 from release_review_discovery import DISCOVERY_DOCUMENT, verify_discovery_evidence
 from release_review_hosted import (
-    CANONICAL_PAGE_ID, EXCLUDED_TEST_TRANSACTION_SHA256, HOSTED_DOCUMENTS, INDIA_MEASUREMENT_DOCUMENTS,
-    INDIA_PAGE_ID, MEASUREMENT_DOCUMENTS, REGIONAL_MEASUREMENT_DOCUMENTS,
+    CANONICAL_PAGE_ID, EXCLUDED_TEST_TRANSACTION_SHA256, GTM_PUBLICATION_DOCUMENTS, HOSTED_DOCUMENTS,
+    INDIA_MEASUREMENT_DOCUMENTS, INDIA_PAGE_ID, MAX_GTM_JSON_BYTES, MEASUREMENT_DOCUMENTS, REGIONAL_MEASUREMENT_DOCUMENTS,
     verify_hosted_evidence, verify_measurement_evidence,
 )
 from release_review_provider_health import PROVIDER_HEALTH_DOCUMENT, verify_provider_health
@@ -113,11 +113,13 @@ def read_manifest(path, approved_review_sha256, now):
     require(isinstance(review, dict))
     if review.get("schema") == PHONE_REVIEW_SCHEMA:
         require(exact_fields(review, base_fields | {"profile"}) and review["profile"] == PHONE_PROFILE)
+        allowed_documents = DOCUMENTS | set(GTM_PUBLICATION_DOCUMENTS)
     else:
         require(exact_fields(review, base_fields) and review["schema"] == REVIEW_SCHEMA)
+        allowed_documents = DOCUMENTS
     require(review["scope"] in ("business", "fixture"))
     pins = review["documents"]
-    require(isinstance(pins, dict) and pins.keys() <= DOCUMENTS and all(digest(value) for value in pins.values()))
+    require(isinstance(pins, dict) and pins.keys() <= allowed_documents and all(digest(value) for value in pins.values()))
     not_before = instant(review["not_before_utc"])
     require(not_before <= now)
     return review, not_before
@@ -127,7 +129,8 @@ def read_documents(directory, pins):
     documents, failures = {}, {}
     for name, pin in pins.items():
         try:
-            documents[name] = read_pinned(directory / (name + ".json"), pin)
+            limit = MAX_GTM_JSON_BYTES if name in GTM_PUBLICATION_DOCUMENTS else MAX_DOCUMENT_BYTES
+            documents[name] = read_pinned(directory / (name + ".json"), pin, max_bytes=limit)
         except (OSError, *INVALID):
             failures[name] = "MISSING_CHANGED_OR_UNREADABLE"
     return documents, failures
@@ -247,14 +250,14 @@ def verify_postlaunch(documents, pins, ads, now, *, route=UAE, release=R7_RELEAS
     return {"supported_route": route, "genuine_paid_receipt_matched": True}
 
 
-def measurement_documents(ads, *, release=R7_RELEASE):
-    if ads is None:
-        return MEASUREMENT_DOCUMENTS
-    routes = ads["routes"]
-    documents = MEASUREMENT_DOCUMENTS if UAE in routes else ("hosted_measurement_checks",)
+def measurement_documents(ads, *, release=R7_RELEASE, fixture=False):
+    routes = {} if ads is None else ads["routes"]
+    documents = MEASUREMENT_DOCUMENTS if ads is None or UAE in routes else ("hosted_measurement_checks",)
     if INDIA in routes:
         documents += INDIA_MEASUREMENT_DOCUMENTS
     if release == PHONE_RELEASE:
+        if not fixture:
+            documents += GTM_PUBLICATION_DOCUMENTS
         for path, route_documents in REGIONAL_MEASUREMENT_DOCUMENTS.items():
             if path in routes:
                 documents += route_documents
@@ -290,7 +293,7 @@ def verify_keyword_urls(documents, pins, *, not_before, now, release=R7_RELEASE)
     return result
 
 
-def verify_archived_postlaunch(documents, pins, ads, *, not_before, now, route, release=R7_RELEASE):
+def verify_archived_postlaunch(documents, pins, ads, *, not_before, now, route, release=R7_RELEASE, fixture=False):
     staged_at = instant(ads["latest_readback_utc"])
     serving_window = instant(documents["ads_serving_destinations"]["not_before_utc"])
     keyword_options_at = instant(documents[KEYWORD_URL_DOCUMENTS[0]]["completed_at_utc"])
@@ -301,20 +304,24 @@ def verify_archived_postlaunch(documents, pins, ads, *, not_before, now, route, 
     hosted = verify_hosted_evidence(documents, pins, ads, not_before=not_before, now=serving_window, release=release)
     verify_discovery_evidence(documents, pins, ads, hosted, not_before=not_before, now=serving_window, release=release)
     configuration = verify_measurement_evidence(
-        documents, pins, ads, hosted, not_before=not_before, now=serving_window, release=release,
+        documents, pins, ads, hosted, not_before=not_before, now=serving_window, release=release, fixture=fixture,
     )
     require(route in configuration["configured_routes"] and not configuration["provider_binding_holds"])
     verify_provider_health(documents, pins, ads, configuration, not_before=not_before, now=serving_window)
+    if release == PHONE_RELEASE and not fixture:
+        paid_name = (INDIA_POSTLAUNCH_DOCUMENTS if route == INDIA else POSTLAUNCH_DOCUMENTS)[-1]
+        require(documents[paid_name]["provider"]["live_gtm_version"]
+                == configuration["native_gtm_publication"]["live_version_id"])
     return verify_postlaunch(documents, pins, ads, now, route=route, release=release)
 
 
 def postlaunch_section(documents, pins, names, ads, *, not_before, now, fixture, route, release=R7_RELEASE):
     needed = (*names, SERVING_BUDGET_DOCUMENT, *ADS_DOCUMENTS, *KEYWORD_URL_DOCUMENTS, *HOSTED_DOCUMENTS, DISCOVERY_DOCUMENT,
-              *measurement_documents(ads), PROVIDER_HEALTH_DOCUMENT)
+              *measurement_documents(ads, release=release, fixture=fixture), PROVIDER_HEALTH_DOCUMENT)
     result = section(
         documents, needed,
         lambda: verify_archived_postlaunch(documents, pins, ads, not_before=not_before, now=now, route=route,
-                                           release=release),
+                                           release=release, fixture=fixture),
         prerequisite=ads is not None,
     )
     if fixture and result["status"] == "MATCHED":
@@ -361,8 +368,8 @@ def check_release(manifest_path, approved_review_sha256, *, now=None):
     gates["public_discovery"] = section(documents, (DISCOVERY_DOCUMENT,),
         lambda: verify_discovery_evidence(documents, pins, ads, hosted, **time_window, release=release),
         prerequisite=hosted is not None)
-    gates["measurement_configuration"] = section(documents, measurement_documents(ads, release=release),
-        lambda: verify_measurement_evidence(documents, pins, ads, hosted, **time_window, release=release),
+    gates["measurement_configuration"] = section(documents, measurement_documents(ads, release=release, fixture=fixture),
+        lambda: verify_measurement_evidence(documents, pins, ads, hosted, **time_window, release=release, fixture=fixture),
         prerequisite=ads is not None and hosted is not None)
     measurement = gates["measurement_configuration"]
     gates["provider_action_health"] = section(documents, (PROVIDER_HEALTH_DOCUMENT,),

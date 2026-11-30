@@ -10,12 +10,14 @@ from unittest.mock import patch
 
 import check_current_offplan_release as checker
 import check_offplan_url_options as url_options
+import release_review_hosted as hosted_review
 from release_review_ads import verify_ads_evidence
 from release_review_hosted import DESTINATION_SHA256
 from test_release_review_ads import evidence as staged_evidence, utc
 from test_release_review_authority import fixture as authority_fixture
 from test_release_review_discovery import discovery_document
 from test_release_review_hosted import fixture as hosted_fixture
+from test_release_review_hosted import gtm_publication_fixture
 
 
 def technical_receipt(release=checker.R7_RELEASE):
@@ -353,6 +355,62 @@ class CurrentOffplanReleaseTests(TestCase):
         inputs["technical_preflight"] = technical_receipt(release)
         unreviewed, _ = self.make_review(inputs, scope="business", release=release)
         self.assertEqual(self.report(unreviewed)["prelaunch"]["technical_archives"]["status"], "HOLD")
+
+    def bind_native_gtm(self, docs, *, published=True, time="19:43:00"):
+        observed_at = checker.instant(utc(time)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        docs.update(gtm_publication_fixture(observed_at, published=published))
+        _, observation, capture = checker.GTM_PUBLICATION_DOCUMENTS
+        config = docs["provider_configuration"]
+        config["gtm"].update(
+            source_evidence_sha256=self.write(observation, docs[observation]), observed_at_utc=observed_at,
+        )
+        config_pin = self.write("provider_configuration", config)
+        docs["provider_configuration_receipt"]["configuration_sha256"] = config_pin
+        docs["hosted_measurement_checks"]["provider_configuration_sha256"] = config_pin
+        transport = docs["hosted_measurement_checks"]["routes"][checker.UAE]["granted_ads_transport"]
+        transport["configuration_sha256"] = config_pin
+        docs[checker.PROVIDER_HEALTH_DOCUMENT]["configuration_sha256_by_route"][checker.UAE] = config_pin
+        return self.write(capture, docs[capture])
+
+    def test_business_phone_requires_raw_native_gtm_publication_for_both_windows(self):
+        release = checker.PHONE_RELEASE
+        docs = self.full_prelaunch_fixture(release)
+        pin, pins = self.make_review(docs, scope="business", release=release)
+        self.add_paid(docs, pins, checker.UAE, 1000, release=release)
+        pin, _ = self.make_review(docs, scope="business", release=release)
+        report = self.report(pin)
+        for section in (report["prelaunch"]["measurement_configuration"], report["postlaunch"]):
+            self.assertEqual(section["missing"], sorted(checker.GTM_PUBLICATION_DOCUMENTS))
+        self.assert_no_authority(report)
+
+        for published, time, expected in ((False, "19:43:00", "HOLD"), (True, "19:37:00", "HOLD"),
+                                          (True, "19:43:00", "MATCHED")):
+            with self.subTest(published=published, time=time):
+                capture_pin = self.bind_native_gtm(docs, published=published, time=time)
+                pin, pins = self.make_review(docs, scope="business", release=release)
+                self.add_paid(docs, pins, checker.UAE, 1000, release=release)
+                paid = docs["provider_paid_evidence"]
+                paid["provider"]["live_gtm_version"] = "2"
+                docs["provider_paid_receipt"]["paid_sha256"] = self.write("provider_paid_evidence", paid)
+                pin, _ = self.make_review(docs, scope="business", release=release)
+                with patch.object(hosted_review, "GTM_CAPTURE_SHA256", capture_pin):
+                    report = self.report(pin)
+                self.assertEqual(report["prelaunch"]["measurement_configuration"]["status"], expected)
+                self.assertEqual(report["postlaunch"]["status"], expected)
+                self.assert_no_authority(report)
+
+        unrecognized_capture = self.report(pin)
+        self.assertEqual(unrecognized_capture["prelaunch"]["measurement_configuration"]["status"], "HOLD")
+        self.assertEqual(unrecognized_capture["postlaunch"]["status"], "HOLD")
+
+        paid["provider"]["live_gtm_version"] = "3"
+        docs["provider_paid_receipt"]["paid_sha256"] = self.write("provider_paid_evidence", paid)
+        pin, _ = self.make_review(docs, scope="business", release=release)
+        with patch.object(hosted_review, "GTM_CAPTURE_SHA256", capture_pin):
+            report = self.report(pin)
+        self.assertEqual(report["prelaunch"]["measurement_configuration"]["status"], "MATCHED")
+        self.assertEqual(report["postlaunch"]["status"], "HOLD")
+        self.assert_no_authority(report)
 
     def add_paid(self, docs, pins, route, budget, *, release=checker.R7_RELEASE):
         india = route == checker.INDIA

@@ -3,6 +3,7 @@
 from contextlib import redirect_stdout
 from copy import deepcopy
 import csv
+from datetime import timedelta
 from hashlib import sha256
 from io import StringIO
 import json
@@ -12,13 +13,21 @@ from unittest import TestCase
 from unittest.mock import patch
 
 import check_native_paused_children as check
+from check_offplan_activation_scope import CHILD_SCHEMA
+from check_uae_activation_scope import AD_GROUP_STATUSES
+
+
+WINDOW_START = "2026-11-30 07:00:00 UTC"
+OBSERVED_AT = "2026-11-30 07:03:00 UTC"
+NOW = check.capture_time("2026-11-30 07:05:00 UTC")
 
 
 class PausedChildPreflightTest(TestCase):
     def setUp(self):
         plan, applied = check.read_plan()
         self.account = plan["account_id"]
-        self.parent = next(row["id"] for row in applied["campaigns"] if row["country"] == "DE")
+        self.parents = {row["country"]: row["id"] for row in applied["campaigns"]}
+        self.parent = self.parents["DE"]
 
     def fixture(self, kind):
         scope = {"schema": check.SCHEMA, "account_id": self.account, "groups": []}
@@ -50,8 +59,24 @@ class PausedChildPreflightTest(TestCase):
         writer.writerows(rows)
         return output.getvalue().encode()
 
-    def verify(self, kind, scope, rows):
-        return check.verify(self.encode(kind, rows), scope, kind, scope_sha256="a" * 64)
+    def verify(self, kind, scope, rows, **evidence):
+        return check.verify(self.encode(kind, rows), scope, kind, scope_sha256="a" * 64, **evidence)
+
+    def capture(self, kind, scope, market="DE"):
+        parent = self.parents[market]
+        ad_groups = [
+            {field: row[field] for field in ("campaign_id", "ad_group_id", "ad_group_name")}
+            | {"explicit_status": "Paused"}
+            for row in scope["groups"] if kind != "groups" and row["country"] == market
+        ]
+        return {"schema": CHILD_SCHEMA, "account_id": self.account, "campaign_or_ad_group_changes": False,
+                "campaign_state": "Paused", "captured_at_utc": OBSERVED_AT,
+                "view": {"campaign_id": parent, "ad_group_statuses": list(AD_GROUP_STATUSES), "other_filters": []},
+                "view_total": len(ad_groups), "ad_groups": ad_groups}
+
+    def verify_current(self, kind, scope, rows, captures, *, not_before=WINDOW_START, now=NOW):
+        return self.verify(kind, scope, rows, children=captures, children_sha256=dict.fromkeys(captures, "b" * 64),
+                           not_before=not_before, now=now)
 
     def test_each_supported_entity_checks_every_explicit_pause(self):
         for kind in check.HEADERS:
@@ -59,6 +84,9 @@ class PausedChildPreflightTest(TestCase):
                 scope, rows = self.fixture(kind)
                 result = self.verify(kind, scope, rows)
                 self.assertEqual((result["kind"], result["rows"], result["groups"]), (kind, 2, 2))
+                self.assertEqual(result["status"], check.SHAPE_MATCHED)
+                self.assertEqual(result["import_readiness"], "HOLD")
+                self.assertFalse(result["native_scope_verified"])
                 self.assertFalse(result["provider_preview_verified"])
                 self.assertFalse(result["apply_authorized"])
                 for status in ("", "Enabled", "Removed"):
@@ -136,6 +164,97 @@ class PausedChildPreflightTest(TestCase):
         with self.assertRaisesRegex(ValueError, "Duplicate keyword placement"):
             self.verify("keywords", scope, [*rows, duplicate])
 
+    def test_current_native_scope_matches_each_entity_without_granting_approval(self):
+        for kind in check.HEADERS:
+            with self.subTest(kind=kind):
+                scope, rows = self.fixture(kind)
+                result = self.verify_current(kind, scope, rows, {"DE": self.capture(kind, scope)})
+                self.assertEqual(result["status"], check.NATIVE_MATCHED)
+                self.assertTrue(result["native_scope_verified"])
+                self.assertEqual(result["native_readback_sha256"], {"DE": "b" * 64})
+                self.assertEqual(result["earliest_native_readback_utc"], OBSERVED_AT)
+                self.assertEqual(result["latest_native_readback_utc"], OBSERVED_AT)
+                self.assertEqual(result["import_readiness"], "HOLD")
+                for flag in ("provider_preview_verified", "hosted_destinations_verified",
+                             "keyword_and_creative_approval_verified", "apply_authorized"):
+                    self.assertFalse(result[flag])
+
+    def test_group_creation_rejects_existing_name_in_any_known_status(self):
+        scope, rows = self.fixture("groups")
+        saved_scope, _ = self.fixture("ads")
+        capture = self.capture("ads", saved_scope)
+        for status in AD_GROUP_STATUSES:
+            with self.subTest(status=status):
+                group = dict(capture["ad_groups"][0], explicit_status=status,
+                             ad_group_name=capture["ad_groups"][0]["ad_group_name"].upper())
+                changed = dict(capture, ad_groups=[group], view_total=1)
+                with self.assertRaisesRegex(ValueError, "already exists|Unexpected enabled group"):
+                    self.verify_current("groups", scope, rows, {"DE": changed})
+
+    def test_followup_blocks_crossed_ids_wrong_names_and_nonpaused_ids(self):
+        for kind in ("ads", "keywords"):
+            scope, rows = self.fixture(kind)
+            capture = self.capture(kind, scope)
+            with self.subTest(kind=kind, error="crossed"):
+                crossed = deepcopy(scope)
+                left, right = crossed["groups"]
+                left["ad_group_id"], right["ad_group_id"] = right["ad_group_id"], left["ad_group_id"]
+                if kind == "ads":
+                    rows[0]["Final URL"], rows[1]["Final URL"] = rows[1]["Final URL"], rows[0]["Final URL"]
+                self.assertEqual(self.verify(kind, crossed, rows)["status"], check.SHAPE_MATCHED)
+                with self.assertRaisesRegex(ValueError, "locale group name and saved ID"):
+                    self.verify_current(kind, crossed, rows, {"DE": capture})
+                scope, rows = self.fixture(kind)
+            for state in ("Enabled", "Removed", "Unknown"):
+                with self.subTest(kind=kind, state=state):
+                    changed = deepcopy(capture)
+                    changed["ad_groups"][0]["explicit_status"] = state
+                    with self.assertRaisesRegex(ValueError, "identity or status|differs from the selected stage"):
+                        self.verify_current(kind, scope, rows, {"DE": changed})
+            with self.subTest(kind=kind, error="wrong name"):
+                changed = deepcopy(capture)
+                changed["ad_groups"][0]["ad_group_name"] = changed["ad_groups"][0]["ad_group_name"].lower()
+                with self.assertRaisesRegex(ValueError, "locale group name and saved ID"):
+                    self.verify_current(kind, scope, rows, {"DE": changed})
+
+    def test_native_capture_rejects_parent_scope_field_completeness_and_time_drift(self):
+        kind = "ads"
+        scope, rows = self.fixture(kind)
+        capture = self.capture(kind, scope)
+        cases = (
+            ({"account_id": ""}, "Wrong child readback account"),
+            ({"campaign_or_ad_group_changes": True}, "write recorded"),
+            ({"campaign_state": "Enabled"}, "parent must be explicitly Paused"),
+            ({"campaign_state": "Removed"}, "parent must be explicitly Paused"),
+            ({"view": dict(capture["view"], campaign_id=self.parents["FR"])}, "exact market parent"),
+            ({"view": dict(capture["view"], ad_group_statuses=["Paused"])}, "all-status ad-group view"),
+            ({"view": dict(capture["view"], other_filters=["some filter"])}, "all-status ad-group view"),
+            ({"view_total": 3}, "Incomplete or duplicate ad-group rows"),
+            ({"ad_groups": capture["ad_groups"] * 2, "view_total": 4}, "Incomplete or duplicate ad-group rows"),
+            ({"ad_groups": []}, "Incomplete or duplicate ad-group rows"),
+            ({"ad_groups": [], "view_total": 0}, "approved off-plan group is missing"),
+            ({"captured_at_utc": "2026-11-30 06:59:59 UTC"}, "outside the current verification window"),
+            ({"captured_at_utc": "2026-11-30 07:05:01 UTC"}, "outside the current verification window"),
+        )
+        for changes, reason in cases:
+            with self.subTest(changes=tuple(changes), reason=reason):
+                with self.assertRaisesRegex(ValueError, reason):
+                    self.verify_current(kind, scope, rows, {"DE": dict(capture, **changes)})
+        with self.assertRaisesRegex(ValueError, "one pinned child readback per selected market"):
+            self.verify_current(kind, scope, rows, {"FR": capture})
+        with self.assertRaisesRegex(ValueError, "begin today in Dubai"):
+            self.verify_current(kind, scope, rows, {"DE": capture}, now=NOW + timedelta(days=1))
+
+    def test_native_scope_rejects_a_saved_id_observed_in_two_parents(self):
+        kind = "keywords"
+        scope, rows = self.fixture(kind)
+        saved = self.capture(kind, scope)
+        french = dict(scope["groups"][0], country="FR", locale="en-FR", campaign_id=self.parents["FR"],
+                      ad_group_id=scope["groups"][1]["ad_group_id"])
+        scope["groups"] = [scope["groups"][0], french]
+        with self.assertRaisesRegex(ValueError, "under multiple or protected parents"):
+            self.verify_current(kind, scope, rows, {"DE": saved, "FR": self.capture(kind, scope, market="FR")})
+
     def test_cli_checks_csv_and_scope_exact_bytes(self):
         kind = "groups"
         scope, rows = self.fixture(kind)
@@ -148,10 +267,37 @@ class PausedChildPreflightTest(TestCase):
             args = ["check", kind, str(batch), sha256(raw).hexdigest(), str(manifest), sha256(saved).hexdigest()]
             with patch("sys.argv", args), redirect_stdout(StringIO()) as output:
                 self.assertEqual(check.main(), 0)
-            self.assertEqual(json.loads(output.getvalue())["rows"], 2)
+            self.assertEqual(json.loads(output.getvalue())["status"], check.SHAPE_MATCHED)
             for path, original in ((batch, raw), (manifest, saved)):
                 path.write_bytes(original + b" ")
                 with patch("sys.argv", args), redirect_stdout(StringIO()) as output:
                     self.assertEqual(check.main(), 1)
                 self.assertEqual(json.loads(output.getvalue())["status"], "HOLD")
                 path.write_bytes(original)
+
+    def test_cli_checks_native_readback_pin_presence_and_duplicate_market(self):
+        kind = "ads"
+        scope, rows = self.fixture(kind)
+        raw = self.encode(kind, rows)
+        saved = json.dumps(scope).encode()
+        capture = json.dumps(self.capture(kind, scope)).encode()
+        with TemporaryDirectory() as root:
+            batch, manifest, children = (Path(root) / name for name in ("batch.csv", "scope.json", "children.json"))
+            for path, data in ((batch, raw), (manifest, saved), (children, capture)):
+                path.write_bytes(data)
+            args = ["check", kind, str(batch), sha256(raw).hexdigest(), str(manifest), sha256(saved).hexdigest()]
+            readback_args = ["--children", "DE", str(children), sha256(capture).hexdigest()]
+            window_args = ["--not-before", WINDOW_START]
+            with patch.object(check, "datetime") as clock:
+                clock.now.return_value = NOW
+                with patch("sys.argv", [*args, *readback_args, *window_args]), redirect_stdout(StringIO()) as output:
+                    self.assertEqual(check.main(), 0)
+                self.assertEqual(json.loads(output.getvalue())["status"], check.NATIVE_MATCHED)
+                for extra in (readback_args, window_args, [*readback_args, *readback_args, *window_args]):
+                    with patch("sys.argv", [*args, *extra]), redirect_stdout(StringIO()) as output:
+                        self.assertEqual(check.main(), 1)
+                    self.assertFalse(json.loads(output.getvalue())["native_scope_verified"])
+                children.write_bytes(capture + b" ")
+                with patch("sys.argv", [*args, *readback_args, *window_args]), redirect_stdout(StringIO()) as output:
+                    self.assertEqual(check.main(), 1)
+                self.assertIn("SHA-256 mismatch", json.loads(output.getvalue())["reason"])

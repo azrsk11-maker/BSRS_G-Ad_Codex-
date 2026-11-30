@@ -219,13 +219,17 @@ def check_export(export, capture, *, draft, published_version_id=None):
     return {"tags": len(tags), "triggers": len(triggers), "built_in_variables": len(BUILT_INS)}
 
 
-def read_capture(checkpoint, checkpoint_sha256):
-    capture, capture_sha256 = read_json(checkpoint)
-    require(capture_sha256 == checkpoint_sha256.lower(), "capture checkpoint SHA-256 mismatch")
+def check_capture(capture):
     require(capture.keys() == CAPTURE_FIELDS and capture["scope"] == CAPTURE_SCOPE
             and capture["public_id"] == PUBLIC_ID and numeric_id(capture["account_id"])
             and numeric_id(capture["container_id"]) and capture["live_version_id"] == LIVE_VERSION_ID
             and capture["draft_workspace_id"] == DRAFT_WORKSPACE_ID, "unexpected capture checkpoint")
+
+
+def read_capture(checkpoint, checkpoint_sha256):
+    capture, capture_sha256 = read_json(checkpoint)
+    require(capture_sha256 == checkpoint_sha256.lower(), "capture checkpoint SHA-256 mismatch")
+    check_capture(capture)
     return capture, capture_sha256
 
 

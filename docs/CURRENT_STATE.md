@@ -1,3 +1,9 @@
+## Current off-plan release — 30 November 2026
+
+The [authenticated Ads and WordPress audit](PROGRESS.md#authenticated-off-plan-release-audit--30-november-2026) confirms zero enabled campaigns and AED2,500 average per day across the five prepared off-plan budgets. Four international campaigns need ad groups. The published UAE form still uses Enquiries 0.2.12, while the India page is a draft. The single authorized TEST remains reconciled and measurement-excluded.
+
+The [latest release evidence](PROGRESS.md#native-gtm-and-paused-child-release-evidence--30-november-2026) verifies the existing WordPress rollback bytes and the current GTM workspace and rollback exports. GTM version 1 remains empty and live. The published bootstrap, hosted measurement, exact paid Ads assets and independent release evidence remain open.
+
 ## Off-plan test delivery and Chrome transport — 27 November 2026
 
 The latest live readback confirms 21 paused, three removed and zero enabled campaigns and five prepared budgets totaling AED2,500 average per day. The active WordPress 0.2.12 intake and optional measurement controls are unchanged. The private forward and rollback ZIPs passed WordPress package inspection and seven native renderer cases in a synthetic local WordPress environment. The detailed current scope is in [the release and research entry](PROGRESS.md#live-pause-verification-archive-review-and-negative-corpus--27-november-2026).
