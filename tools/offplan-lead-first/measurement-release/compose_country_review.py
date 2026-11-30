@@ -40,6 +40,7 @@ PROFILES = {
     "phone-pattern-recovery-0232": ("PHONE_PATTERN_RECOVERY_0232_REVIEW.json", "OFFPLAN_PHONE_PATTERN_RECOVERY_0232_REVIEW_ONLY", 59, 59),
     "phone-pattern-direct-recovery-0232": ("PHONE_PATTERN_RECOVERY_0232_REVIEW.json", "OFFPLAN_PHONE_PATTERN_DIRECT_RECOVERY_0232_REVIEW_ONLY", 59, 59),
     "localized-privacy-0233": ("LOCALIZED_PRIVACY_0233_REVIEW.json", "OFFPLAN_LOCALIZED_PRIVACY_0233_REVIEW_ONLY", 59, 60),
+    "localized-privacy-recovery-0234": ("LOCALIZED_PRIVACY_RECOVERY_0234_REVIEW.json", "OFFPLAN_LOCALIZED_PRIVACY_RECOVERY_0234_REVIEW_ONLY", 60, 60),
 }
 DIRECT_LOCALIZED_RECOVERY = "localized-whatsapp-direct-recovery-0230"
 LOCALIZED_FORWARD_SHA256 = "6588819c1b559a9ce2686f01dc38da3f85aaebb6ae8a9f644110174cba6283c7"
@@ -61,7 +62,41 @@ def read_profile(profile):
         review["changes"]["includes/offplan-privacy-notice.php"] = {
             "before": None, "edits": [{"offset": 0, "remove": 0, "lines": [helper]}],
         }
+    if profile == "localized-privacy-recovery-0234":
+        return localized_privacy_recovery(review)
     return review
+
+
+def localized_privacy_recovery(review):
+    forward = read_profile("localized-privacy-0233")["candidate_members"]
+    changes = read_profile(DIRECT_PHONE_RECOVERY)["changes"].copy()
+    changes.update(review["changes"])
+
+    entry = "bsre-enquiries.php"
+    edits = changes[entry]["edits"]
+    if [edit["lines"] for edit in edits[:2]] != [[" * Version: 0.2.32\n"], ["const PLUGIN_VERSION = '0.2.32';\n"]]:
+        raise ValueError("Unexpected predecessor recovery versions")
+    changes[entry] = {"before": forward[entry], "edits": [
+        edit | {"lines": [line.replace("0.2.32", "0.2.34").replace("$english_recovery", "$country_recovery")
+                          for line in edit["lines"]]} for edit in edits
+    ]}
+
+    transport = "includes/offplan-country-transport.php"
+    edits = changes[transport]["edits"]
+    needle = "const OFFPLAN_COUNTRY_RECOVERY_NOTICES = [\n"
+    lines = edits[0]["lines"]
+    if lines.count(needle) != 1:
+        raise ValueError("Unexpected predecessor country recovery roster")
+    index = lines.index(needle) + 1
+    german = "    '/off-plan-dubai-de-de/' => 'bsre-de-offplan-ads-local-notice-v2',\n"
+    roster = edits[0] | {"lines": lines[:index] + [german] + lines[index:]}
+    changes[transport] = changes[transport] | {"edits": [roster] + edits[1:]}
+    target = review["candidate_members"]
+    if forward.keys() != target.keys() or set(changes) != {name for name in target if target[name] != forward[name]}:
+        raise ValueError("Localized recovery must preserve the approved archive roster")
+    if any(change["before"] != forward[name] for name, change in changes.items()):
+        raise ValueError("Localized recovery has a mismatched preimage")
+    return review | {"changes": changes}
 
 
 def direct_recovery(review, scope, forward_profile, forward_sha256, previous_recovery, old_version, new_version):
