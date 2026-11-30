@@ -1,3 +1,7 @@
+## Private review kit for German withdrawal · 30 November 2026
+
+The v3 kit pins the 0.2.35 forward, 0.2.36 recovery, dated preimage, optional discovery companion and the four notice review items. Direct derivation from 0.2.35 reproduces the retained 0.2.36 bytes exactly. Earlier kit profiles remain available under their own digests. Current hosted and provider evidence checks retain their existing version scope. [Review guide](../tools/offplan-lead-first/wordpress-withdrawal-review-kit.md)
+
 ## German withdrawal during a measurement or intake hold · 30 November 2026
 
 The 0.2.35 forward and 0.2.36 recovery review profiles render a German decline-only control for an existing signed preference after reload. It uses a separate first-party action even when the intake session has expired. The stored denial uses the existing consent history. The profiles preserve the prior measurement cutoffs and form handlers. Hosted acceptance and authorization remain open. [Withdrawal review](../tools/offplan-lead-first/privacy-addendum/README.md#review-withdrawal-during-the-hold)

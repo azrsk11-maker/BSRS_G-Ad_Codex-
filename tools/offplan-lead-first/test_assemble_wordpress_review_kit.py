@@ -110,6 +110,32 @@ class WordPressReviewKitTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "forward archive"):
                     kit.verify(raw)
 
+    def test_withdrawal_profile_pins_every_local_article_and_the_pair(self):
+        localized = {key: key.encode() for key in kit.NOTICE_DRAFT_COMPONENTS}
+        components = self.components | localized
+        pins = {key: (member, role, sha256(components[key]).hexdigest())
+                for key, (member, role, _) in kit.WITHDRAWAL_COMPONENTS.items()}
+        profile = kit.WITHDRAWAL_PROFILE
+        with patch.object(kit, "WITHDRAWAL_COMPONENTS", pins):
+            raw = kit.archive_bytes(components, profile=profile)
+            kit.verify(raw, profile=profile)
+            with self.assertRaisesRegex(ValueError, "exact WordPress review components"):
+                kit.archive_bytes(self.components, profile=profile)
+            with self.assertRaisesRegex(ValueError, "notice-de-DE draft"):
+                kit.archive_bytes(components | {"notice-de-DE": localized["notice-fr-FR"]}, profile=profile)
+            with self.assertRaisesRegex(ValueError, "recovery archive"):
+                kit.archive_bytes(components | {"recovery": components["forward"]}, profile=profile)
+            with self.assertRaisesRegex(ValueError, "archive inventory"):
+                kit.verify(raw, profile=kit.PHONE_PROFILE)
+        with ZipFile(BytesIO(raw)) as archive:
+            manifest = json.loads(archive.read(kit.MANIFEST))
+            self.assertEqual(manifest["schema"], "bsre.offplan.wordpress-review-kit.v3")
+            self.assertIs(manifest["publication_authorized"], False)
+            self.assertIs(manifest["ads_activation_authorized"], False)
+            for member, role, _ in kit.NOTICE_DRAFT_COMPONENTS.values():
+                self.assertEqual(manifest["files"][member]["role"], role)
+
+
     def test_verify_rejects_added_or_missing_member(self):
         inventories = {
             "added": [*self.entries, ("unreviewed.txt", b"unreviewed")],

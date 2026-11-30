@@ -1,6 +1,6 @@
 import unittest
 
-from compose_country_review import compose, read_profile
+from compose_country_review import DIRECT_GERMAN_WITHDRAWAL_RECOVERY, GERMAN_WITHDRAWAL_FORWARD_SHA256, compose, read_profile
 
 
 PROFILES = {
@@ -36,6 +36,18 @@ class GermanWithdrawalReviewTest(unittest.TestCase):
         for name in ADDED:
             self.assertEqual(forward["candidate_members"][name], recovery["candidate_members"][name])
             self.assertEqual(forward["changes"][name], recovery["changes"][name])
+
+    def test_direct_recovery_reuses_the_exact_recovery_inventory(self):
+        forward, recovery = (read_profile(profile)["candidate_members"] for profile in PROFILES)
+        direct = read_profile(DIRECT_GERMAN_WITHDRAWAL_RECOVERY)
+        self.assertEqual(direct["base_archive_sha256"], GERMAN_WITHDRAWAL_FORWARD_SHA256)
+        self.assertEqual(direct["base_member_count"], 62)
+        self.assertEqual(direct["candidate_members"], recovery)
+        self.assertEqual(set(direct["changes"]), {name for name in forward if forward[name] != recovery[name]})
+        self.assertEqual(len(direct["changes"]), 5)
+        self.assertTrue(ADDED.isdisjoint(direct["changes"]))
+        with self.assertRaisesRegex(ValueError, "pinned private forward"):
+            compose(b"wrong predecessor", direct, DIRECT_GERMAN_WITHDRAWAL_RECOVERY)
 
 
 if __name__ == "__main__":
