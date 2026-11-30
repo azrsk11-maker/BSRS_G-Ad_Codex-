@@ -1,3 +1,7 @@
+## Exact native factual proposal index · 30 November 2026
+
+The private first-30 proposals now have a shared index command. It replays the retained selection and existing candidate hashes, checks the original body and metadata for each addition, and accepts one declared paragraph replacement per page. The real 17-subject index replayed byte for byte. All 29 focused content-evidence checks passed. Source records and exact drafts remain in private storage for dated factual and insertion review. [Index procedure](../tools/content-evidence/README.md#first-30-native-proposal-index)
+
 ## Read-only localized privacy capture · 30 November 2026
 
 The v3 review now has native and anonymous notice collectors and a join command. The native collector uses the reviewed read-only WordPress bootstrap and returns only the selected published notice records. The anonymous collector reads the approved forms and notice HTML. The join binds their exact digests and chronology to the hosted form IDs and verifies the exact articles. The functions create no publication or Ads permissions. [Private capture procedure](../tools/offplan-lead-first/README.md#collect-v3-published-privacy-evidence)
