@@ -10,7 +10,7 @@ import sys
 
 from check_gtm_exports import VerificationError, read_json, require
 from check_gtm_publication import verify_publication
-from compose_country_review import LOCALIZED_FORWARD_SHA256
+from compose_country_review import LOCALIZED_FORWARD_SHA256, PHONE_FORWARD_SHA256
 
 
 CONFIG_SCHEMA = "bsre.offplan.provider-configuration.v1"
@@ -20,7 +20,12 @@ AGGREGATE_PROVENANCE = "AUTHENTICATED_GOOGLE_ADS_AGGREGATE_ACTION_REPORT"
 AGGREGATE_HOLD = "Ads aggregate action reporting cannot establish transaction-level attribution or deduplication"
 LAUNCH = Path(__file__).resolve().parents[1] / "launch.json"
 FORWARD_SHA256 = "d48af0e98eaed162500cdf90ed498daa7751c6b75af4470b63facb2ab192c384"
-FORWARD_PACKAGES = {"0.2.26": FORWARD_SHA256, "0.2.29": LOCALIZED_FORWARD_SHA256}
+PHONE_FORWARD_VERSION = "0.2.31"
+FORWARD_PACKAGES = {
+    "0.2.26": FORWARD_SHA256,
+    "0.2.29": LOCALIZED_FORWARD_SHA256,
+    PHONE_FORWARD_VERSION: PHONE_FORWARD_SHA256,
+}
 DESTINATION_SHA256 = "41a6bcda74817721ca274095fec574e7a588d0a9e4ba983d2c03f00ecf6a04c0"
 GTM_CAPTURE_SHA256 = "be44e31eaf01516ffb6277a1f3d721cf38e96115f163b051d68315807a232877"
 TEST_CAPTURE_SHA256 = "20666277a989f2632a4f3278319b857becb29b460a40ed86d781c1b056ac9aa5"
@@ -227,7 +232,10 @@ def review(configuration, configuration_sha256, *, gtm_export=None, gtm_observat
     try:
         require(forward_version in FORWARD_PACKAGES, "Select an exact reviewed forward package version")
         require(route in (CANONICAL_ROUTE, INDIA_ROUTE), "Select a supported provider evidence route")
-        require(route != INDIA_ROUTE or forward_version == "0.2.29", "India English requires exact forward version 0.2.29")
+        require(route != INDIA_ROUTE or forward_version in ("0.2.29", PHONE_FORWARD_VERSION),
+                f"India English requires exact forward version 0.2.29 or {PHONE_FORWARD_VERSION}")
+        require(forward_version != PHONE_FORWARD_VERSION or (paid_receipt is None and paid_sha256 is None),
+                f"Forward version {PHONE_FORWARD_VERSION} accepts prelaunch configuration evidence only")
         require(route != CANONICAL_ROUTE or (release_review is None and release_review_sha256 is None),
                 "The private India Ads review is only used for the India English route")
         require(route != INDIA_ROUTE or (paid_receipt is None) == (paid_sha256 is None),

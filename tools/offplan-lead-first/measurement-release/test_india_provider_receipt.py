@@ -117,6 +117,44 @@ class IndiaProviderTests(unittest.TestCase):
             **binding,
         })
 
+    def test_india_phone_forward_matches_only_the_exact_configuration_evidence(self):
+        manifest_pin, binding = self.packet()
+        config = self.configuration()
+        config["wordpress"]["archive_sha256"] = provider_fixture.PHONE_FORWARD_ARCHIVE_SHA256
+        args = self.inputs(manifest_pin, config=config) | {"forward_version": "0.2.31"}
+        with fixed_now():
+            result = checker.review(**args)
+        self.providers.assert_held(result, configured=True)
+        self.assertFalse(result["provider_independently_checked"])
+        self.assertEqual(result["reason"], "Genuine paid receipt evidence is unavailable")
+        self.assertEqual({key: result[key] for key in binding}, binding)
+
+        paid = self.paid(binding)
+        paid["receipt"]["archive_sha256"] = provider_fixture.PHONE_FORWARD_ARCHIVE_SHA256
+        args = self.inputs(manifest_pin, config=config, paid=paid) | {"forward_version": "0.2.31"}
+        with fixed_now():
+            result = checker.review(**args)
+        self.providers.assert_held(result)
+        self.assertFalse(result["provider_independently_checked"])
+        self.assertEqual(result["reason"], "Forward version 0.2.31 accepts prelaunch configuration evidence only")
+
+    def test_india_phone_forward_rejects_localized_and_recovery_archives(self):
+        manifest_pin, _ = self.packet()
+        config = self.configuration()
+        with fixed_now():
+            for archive_sha256 in (checker.LOCALIZED_FORWARD_SHA256, provider_fixture.PHONE_RECOVERY_ARCHIVE_SHA256):
+                with self.subTest(archive_sha256=archive_sha256):
+                    config["wordpress"]["archive_sha256"] = archive_sha256
+                    args = self.inputs(manifest_pin, config=config)
+                    result = checker.review(**(args | {"forward_version": "0.2.31"}))
+                    self.providers.assert_held(result)
+                    self.assertEqual(result["reason"],
+                                     "Exact deployed canonical page, forward package or advertising setting was not established")
+
+            result = checker.review(**(self.inputs(manifest_pin) | {"forward_version": "0.2.32"}))
+        self.providers.assert_held(result)
+        self.assertEqual(result["reason"], "Select an exact reviewed forward package version")
+
     def test_mixed_stage_scope_and_later_day_paid_receipt_remain_bound_to_india_ad(self):
         documents = self.synthetic_ads_evidence("AE", "IN")
         manifest_pin, binding = self.packet(documents)

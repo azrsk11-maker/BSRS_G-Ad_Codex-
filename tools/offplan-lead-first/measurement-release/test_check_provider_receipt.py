@@ -12,6 +12,10 @@ from check_gtm_publication import OBSERVATION_SCOPE
 from test_check_gtm_exports import ACCOUNT_ID, CONTAINER_ID, CONTAINER_PATH, UI, put_json, synthetic_export
 
 
+PHONE_FORWARD_ARCHIVE_SHA256 = "5316e41a4f6341296624e78b1320af3fb2f10060ae87774b58452b337dc522b8"
+PHONE_RECOVERY_ARCHIVE_SHA256 = "c3a32b7b664dfd1e0a3c35ac9cd0bebcce2699ffc104ef94733b1e28d61cbec7"
+
+
 class ProviderReceiptTests(unittest.TestCase):
     def setUp(self):
         root = Path(self.enterContext(TemporaryDirectory()))
@@ -126,6 +130,32 @@ class ProviderReceiptTests(unittest.TestCase):
         self.paid["receipt"]["archive_sha256"] = checker.FORWARD_SHA256
         self.config["wordpress"]["archive_sha256"] = checker.LOCALIZED_FORWARD_SHA256
         self.assert_held(self.review(forward_version="0.2.29"), configured=True)
+
+    def test_phone_forward_matches_only_the_exact_configuration_evidence(self):
+        self.config["wordpress"]["archive_sha256"] = PHONE_FORWARD_ARCHIVE_SHA256
+        result = self.review(forward_version="0.2.31", with_paid=False)
+        self.assert_held(result, configured=True)
+        self.assertFalse(result["provider_independently_checked"])
+        self.assertEqual(result["reason"], "Genuine paid receipt evidence is unavailable")
+
+        self.paid["receipt"]["archive_sha256"] = PHONE_FORWARD_ARCHIVE_SHA256
+        result = self.review(forward_version="0.2.31")
+        self.assert_held(result)
+        self.assertFalse(result["provider_independently_checked"])
+        self.assertEqual(result["reason"], "Forward version 0.2.31 accepts prelaunch configuration evidence only")
+
+    def test_phone_forward_rejects_localized_and_recovery_archives(self):
+        for archive_sha256 in (checker.LOCALIZED_FORWARD_SHA256, PHONE_RECOVERY_ARCHIVE_SHA256):
+            with self.subTest(archive_sha256=archive_sha256):
+                self.config["wordpress"]["archive_sha256"] = archive_sha256
+                result = self.review(forward_version="0.2.31", with_paid=False)
+                self.assert_held(result)
+                self.assertEqual(result["reason"],
+                                 "Exact deployed canonical page, forward package or advertising setting was not established")
+
+        result = self.review(forward_version="0.2.32", with_paid=False)
+        self.assert_held(result)
+        self.assertEqual(result["reason"], "Select an exact reviewed forward package version")
 
     def test_recovery_archive_version_is_not_a_forward_option(self):
         result = self.review(forward_version="0.2.30")

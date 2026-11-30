@@ -408,4 +408,6 @@ python -B tools/offplan-lead-first/measurement-release/compose_country_review.py
 python -B tools/offplan-lead-first/measurement-release/compose_country_review.py FORWARD_REVIEW_0231.zip DIRECT_RECOVERY_REVIEW_0232.zip --profile phone-pattern-direct-recovery-0232
 ```
 
-The standalone and direct 0.2.32 outputs must match byte for byte. Expected SHA-256 values are `5316e41a4f6341296624e78b1320af3fb2f10060ae87774b58452b337dc522b8` for forward and `c3a32b7b664dfd1e0a3c35ac9cd0bebcce2699ffc104ef94733b1e28d61cbec7` for recovery. Use new private output paths outside Source. The hosted, provider and action-time release checks retain their historical package pins. A successor production release requires authorized cutover, recovery and current live evidence.
+The standalone and direct 0.2.32 outputs must match byte for byte. Expected SHA-256 values are `5316e41a4f6341296624e78b1320af3fb2f10060ae87774b58452b337dc522b8` for forward and `c3a32b7b664dfd1e0a3c35ac9cd0bebcce2699ffc104ef94733b1e28d61cbec7` for recovery. Use new private output paths outside Source. The combined hosted and action-time release checks retain their historical package pins. A successor production release requires authorized cutover, recovery and current live evidence.
+
+For the standalone provider configuration review, select `--forward-version 0.2.31` and provide the exact authenticated configuration and GTM evidence. India English also requires its separately approved paused Ads manifest. This profile reports configuration matching and holds launch and paid-event acceptance.
