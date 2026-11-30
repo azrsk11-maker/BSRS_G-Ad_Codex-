@@ -397,3 +397,15 @@ Run `compose_country_review.py EXACT_0226.zip PRIVATE_0228.zip --profile scoped-
 Germany German, Germany English, France English and Taiwan English can acknowledge an already confirmed acceptance locally. After the existing route, origin, session CSRF, rate, payload and exact-body capture checks, the stored route and original advertising decision must match. The capture must be accepted with an explicit clear pending flag and two valid linked IDs. The response returns those IDs with both optional measurement purposes denied. A new, pending or staged record, an incomplete receipt, or a request with a different or missing decision continues through the signed relay under the original controls.
 
 The existing intake-only locale behavior, database schema and runtime measurement code stay intact. The saved local acknowledgement records a historical acceptance. Current receiver presence, email reconciliation and hosted acceptance require their own evidence. The held `0.2.26` and `0.2.27` production preflight remains separate.
+
+## Phone-field review archives
+
+The 0.2.31 forward and 0.2.32 recovery review packages correct the off-plan phone pattern for HTML's Unicode-sets mode. Each edits seven templates and the two version markers in the plugin entrypoint. The recovery keeps the corrected templates and retains the prior scoped measurement recovery behavior.
+
+```sh
+python -B tools/offplan-lead-first/measurement-release/compose_country_review.py FORWARD_0229.zip FORWARD_REVIEW_0231.zip --profile phone-pattern-0231
+python -B tools/offplan-lead-first/measurement-release/compose_country_review.py RECOVERY_0230.zip RECOVERY_REVIEW_0232.zip --profile phone-pattern-recovery-0232
+python -B tools/offplan-lead-first/measurement-release/compose_country_review.py FORWARD_REVIEW_0231.zip DIRECT_RECOVERY_REVIEW_0232.zip --profile phone-pattern-direct-recovery-0232
+```
+
+The standalone and direct 0.2.32 outputs must match byte for byte. Expected SHA-256 values are `5316e41a4f6341296624e78b1320af3fb2f10060ae87774b58452b337dc522b8` for forward and `c3a32b7b664dfd1e0a3c35ac9cd0bebcce2699ffc104ef94733b1e28d61cbec7` for recovery. Use new private output paths outside Source. The hosted, provider and action-time release checks retain their historical package pins. A successor production release requires authorized cutover, recovery and current live evidence.

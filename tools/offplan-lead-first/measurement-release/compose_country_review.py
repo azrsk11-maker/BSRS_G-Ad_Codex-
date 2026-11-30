@@ -36,19 +36,30 @@ PROFILES = {
     "localized-whatsapp-0229": ("LOCALIZED_WHATSAPP_0229_REVIEW.json", "OFFPLAN_LOCALIZED_WHATSAPP_0229_REVIEW_ONLY", 59, 59),
     "localized-whatsapp-recovery-0230": ("LOCALIZED_WHATSAPP_RECOVERY_0230_REVIEW.json", "OFFPLAN_LOCALIZED_WHATSAPP_RECOVERY_0230_REVIEW_ONLY", 59, 59),
     "localized-whatsapp-direct-recovery-0230": ("LOCALIZED_WHATSAPP_RECOVERY_0230_REVIEW.json", "OFFPLAN_LOCALIZED_WHATSAPP_DIRECT_RECOVERY_0230_REVIEW_ONLY", 59, 59),
+    "phone-pattern-0231": ("PHONE_PATTERN_0231_REVIEW.json", "OFFPLAN_PHONE_PATTERN_0231_REVIEW_ONLY", 59, 59),
+    "phone-pattern-recovery-0232": ("PHONE_PATTERN_RECOVERY_0232_REVIEW.json", "OFFPLAN_PHONE_PATTERN_RECOVERY_0232_REVIEW_ONLY", 59, 59),
+    "phone-pattern-direct-recovery-0232": ("PHONE_PATTERN_RECOVERY_0232_REVIEW.json", "OFFPLAN_PHONE_PATTERN_DIRECT_RECOVERY_0232_REVIEW_ONLY", 59, 59),
 }
 DIRECT_LOCALIZED_RECOVERY = "localized-whatsapp-direct-recovery-0230"
 LOCALIZED_FORWARD_SHA256 = "6588819c1b559a9ce2686f01dc38da3f85aaebb6ae8a9f644110174cba6283c7"
+DIRECT_PHONE_RECOVERY = "phone-pattern-direct-recovery-0232"
+PHONE_FORWARD_SHA256 = "5316e41a4f6341296624e78b1320af3fb2f10060ae87774b58452b337dc522b8"
 
 
 def read_profile(profile):
     metadata, scope, _, _ = PROFILES[profile]
     review = read_json(HERE / metadata)
-    if profile != DIRECT_LOCALIZED_RECOVERY:
-        return review
+    if profile == DIRECT_LOCALIZED_RECOVERY:
+        return direct_recovery(review, scope, "localized-whatsapp-0229", LOCALIZED_FORWARD_SHA256,
+                               read_profile("regional-recovery-0227"), "0.2.27", "0.2.30")
+    if profile == DIRECT_PHONE_RECOVERY:
+        return direct_recovery(review, scope, "phone-pattern-0231", PHONE_FORWARD_SHA256,
+                               read_profile(DIRECT_LOCALIZED_RECOVERY), "0.2.30", "0.2.32")
+    return review
 
-    previous_recovery = read_json(HERE / PROFILES["regional-recovery-0227"][0])
-    forward = read_json(HERE / PROFILES["localized-whatsapp-0229"][0])["candidate_members"]
+
+def direct_recovery(review, scope, forward_profile, forward_sha256, previous_recovery, old_version, new_version):
+    forward = read_profile(forward_profile)["candidate_members"]
     target = review["candidate_members"]
     changes = previous_recovery["changes"].copy()
     entry = "bsre-enquiries.php"
@@ -56,16 +67,18 @@ def read_profile(profile):
         raise ValueError("The localized pair does not preserve the original recovery change roster")
 
     edits = changes[entry]["edits"]
-    if [edit["lines"] for edit in edits[:2]] != [[" * Version: 0.2.27\n"], ["const PLUGIN_VERSION = '0.2.27';\n"]]:
+    if [edit["lines"] for edit in edits[:2]] != [
+        [f" * Version: {old_version}\n"], [f"const PLUGIN_VERSION = '{old_version}';\n"],
+    ]:
         raise ValueError("The original recovery version declarations differ")
     changes[entry] = {
         "before": forward[entry],
-        "edits": [edit | {"lines": [edit["lines"][0].replace("0.2.27", "0.2.30")]} for edit in edits[:2]]
+        "edits": [edit | {"lines": [edit["lines"][0].replace(old_version, new_version)]} for edit in edits[:2]]
                  + edits[2:],
     }
     if any(change["before"] != forward[path] for path, change in changes.items()):
         raise ValueError("Recovery edits do not match the exact localized forward inventory")
-    return review | {"base_archive_sha256": LOCALIZED_FORWARD_SHA256, "changes": changes, "scope": scope}
+    return review | {"base_archive_sha256": forward_sha256, "changes": changes, "scope": scope}
 
 
 def apply_edits(previous, edits):
