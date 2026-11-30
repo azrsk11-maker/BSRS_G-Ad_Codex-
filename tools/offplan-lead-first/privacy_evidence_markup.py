@@ -32,6 +32,8 @@ class Element(NamedTuple):
 
 
 class PrivacyMarkup(HTMLParser):
+    inert_tags = INERT
+
     def __init__(self, html):
         super().__init__()
         self.html = html
@@ -64,7 +66,7 @@ class PrivacyMarkup(HTMLParser):
         if closed:
             return
 
-        visible = (unique and tag not in INERT and (not self.open or self.open[-1].visible)
+        visible = (unique and tag not in self.inert_tags and (not self.open or self.open[-1].visible)
                    and not {"hidden", "inert", "disabled"}.intersection(attributes)
                    and (attributes.get("aria-hidden") or "").casefold() != "true"
                    and not HIDDEN_STYLE.search(re.sub(r"/\*.*?\*/", "", attributes.get("style") or "", flags=re.S)))
@@ -83,17 +85,24 @@ class PrivacyMarkup(HTMLParser):
             if tag == "a" and index >= 2 and self.is_form_purpose(index):
                 text = self.html[element.content_start:self.absolute_position()]
                 safe_text = element.visible and "<" not in text and unescape(text).strip()
-                self.purpose_links.append(element.attrs.get("href") if safe_text else None)
+                self.record_purpose_link(element.attrs if safe_text else None)
             if element.visible and tag == "section" and index >= 1 and self.is_notice_section(index):
                 end = self.html.index(">", self.absolute_position()) + 1
                 self.disclosures.append(self.html[element.start:end])
         del self.open[index:]
 
-    def is_form_purpose(self, index):
-        form, paragraph = self.open[index - 2:index]
+    def record_purpose_link(self, attrs):
+        self.purpose_links.append(attrs.get("href") if attrs else None)
+
+    def is_offplan_form(self, index):
+        form = self.open[index]
         return (form.tag == "form" and "data-bsre-form" in form.attrs and form.attrs.get("data-role") == "off_plan"
-                and form.attrs.get("data-landing-path") == CANONICAL_FORM_PATH and paragraph.tag == "p"
-                and any(item.tag == "body" for item in self.open[:index - 2])
+                and form.attrs.get("data-landing-path") == CANONICAL_FORM_PATH
+                and any(item.tag == "body" for item in self.open[:index]))
+
+    def is_form_purpose(self, index):
+        paragraph = self.open[index - 1]
+        return (self.is_offplan_form(index - 2) and paragraph.tag == "p"
                 and "purpose" in (paragraph.attrs.get("class") or "").split())
 
     def is_notice_section(self, index):

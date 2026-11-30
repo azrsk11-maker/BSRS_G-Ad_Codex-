@@ -14,7 +14,7 @@ import check_native_draft_batch as batch
 import check_native_draft_readback as native
 from check_uae_activation_scope import timestamp
 from normalize_hosted_offplan_markup import CORRECTED_PHONE_PATTERN
-from release_review_common import PHONE_RELEASE
+from release_review_common import PHONE_RELEASE, WITHDRAWAL_REVIEW_RELEASE
 
 
 SITE = native.SITE
@@ -38,10 +38,22 @@ MARKUP = {"canonical_urls", "language", "form_count", "enabled_form_count", "con
 OBSERVATION = MARKUP | {"http_status", "final_url", "redirect_count", "body_sha256", "asset_sha256_by_url"}
 OTHER_GATES = {"publication_authorized": False, "editorial_approval_verified": False,
                "provider_acceptance_verified": False, "activation_ready": False}
+PHONE_FORWARD_VERSIONS = {release.forward_sha256: release.forward_version
+                          for release in (PHONE_RELEASE, WITHDRAWAL_REVIEW_RELEASE)}
 
 
 def digest(value):
     return isinstance(value, str) and re.fullmatch("[0-9a-f]{64}", value) is not None
+
+
+def uses_phone_capture(archive_sha256, version=None):
+    require(archive_sha256 != WITHDRAWAL_REVIEW_RELEASE.recovery_sha256
+            and version != WITHDRAWAL_REVIEW_RELEASE.recovery_version,
+            "Withdrawal recovery cannot be used as a forward archive")
+    reviewed_version = PHONE_FORWARD_VERSIONS.get(archive_sha256)
+    if version is not None and (reviewed_version is not None or version in PHONE_FORWARD_VERSIONS.values()):
+        require(version == reviewed_version, "Phone forward version or archive differs")
+    return reviewed_version is not None
 
 
 def load_release_assets(path, expected):
@@ -55,6 +67,7 @@ def load_release_assets(path, expected):
             plugin = archive.read(prefix + "bsre-enquiries.php").decode("utf-8")
             versions = re.findall(r"(?m)^\s*\*?\s*Version:\s*([0-9]+\.[0-9]+\.[0-9]+)\s*$", plugin)
             require(len(versions) == 1, "Expected one plugin archive version header")
+            uses_phone_capture(expected, versions[0])
             assets = {name[len(prefix + "assets/"):]: sha256(archive.read(name)).hexdigest()
                       for name in names if name.startswith(prefix + "assets/") and not name.endswith("/")}
     return versions[0], assets
@@ -155,10 +168,10 @@ def verify(inventory, staged, capture, review, version, archive_assets, archive_
     native.exact_fields(review, {"schema", "site_origin", "forward_archive_sha256", "public_routes"},
                         "Expected the pinned hosted route review")
     require(review["schema"] == REVIEW_SCHEMA and review["site_origin"] == SITE
-            and digest(archive_sha256) and review["forward_archive_sha256"] == archive_sha256,
+            and isinstance(version, str) and digest(archive_sha256)
+            and review["forward_archive_sha256"] == archive_sha256,
             "Review site or forward archive differs")
-    phone_release = archive_sha256 == PHONE_RELEASE.forward_sha256
-    require(phone_release == (version == PHONE_RELEASE.forward_version), "Phone forward version or archive differs")
+    phone_release = uses_phone_capture(archive_sha256, version)
     public = review["public_routes"]
     require(isinstance(public, dict) and UAE in public and public.keys() <= LOCALES.keys(),
             "Review must cover the canonical page and only owned off-plan routes")

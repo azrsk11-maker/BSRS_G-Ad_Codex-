@@ -12,8 +12,10 @@ from check_ads_settings_readback import read_plan
 from check_current_offplan_release import measurement_documents, section
 from release_review_common import (
     FORWARD_SHA256, FORWARD_VERSION, PHONE_RELEASE, RECOVERY_SHA256, R7_RELEASE, REGIONAL_ADVERTISING_POLICIES,
+    STRICT_RELEASES, WITHDRAWAL_REVIEW_RELEASE,
 )
 import release_review_hosted as review
+from test_localized_privacy_evidence import localized_privacy_fixture
 
 sys.path.insert(0, str(Path(__file__).with_name("measurement-release")))
 try:
@@ -46,10 +48,19 @@ def response(url, html):
 def privacy_documents(public, shared, approval_pin, release):
     review_scope = {key: shared[key] for key in ("site_origin", "scope_sha256")}
     form_responses, notice_responses, routes = {}, {}, {}
+    successor = release == WITHDRAWAL_REVIEW_RELEASE
+    native_notices = {}
     for path, page_id in public.items():
+        if successor and path in review.LOCALIZED_PRIVACY_ROUTES:
+            route, form, rendered, native_notice = localized_privacy_fixture(path, page_id, page_id + 100)
+            notice = route["privacy_url"]
+            routes[path], form_responses[path], notice_responses[notice], native_notices[notice] = (
+                route, form, rendered, native_notice,
+            )
+            continue
         url = review.SITE + path
         locale = review.LOCALES[path]
-        notice = review.CANONICAL_PRIVACY_URL if path != IN else review.SITE + "/india-privacy/"
+        notice = review.CANONICAL_PRIVACY_URL if path != IN or successor else review.SITE + "/india-privacy/"
         routes[path] = {"page_id": page_id, "locale": locale, "privacy_url": notice, "fragment_locale": "en",
                         "fragment_sha256": sha256(NOTICE_FRAGMENT).hexdigest(), "preference_validity_days": 180,
                         **dict.fromkeys(review.APPROVED_PRIVACY_DISCLOSURES, True)}
@@ -64,14 +75,17 @@ def privacy_documents(public, shared, approval_pin, release):
         ))
     return {
         "approved_privacy": {
-            **review_scope, "schema": review.APPROVED_PRIVACY_SCHEMA, "forward_archive_sha256": release.forward_sha256,
+            **review_scope, "schema": review.WITHDRAWAL_PRIVACY_APPROVAL if successor else review.APPROVED_PRIVACY_SCHEMA,
+            "forward_archive_sha256": release.forward_sha256,
             "routes": routes,
         },
         "published_privacy": {
             **observed("AUTHENTICATED_WORDPRESS_AND_PUBLIC_DISCLOSURE_READBACK", 44, "e"),
-            **shared, "schema": review.PRIVACY_SCHEMA, "forward_archive_sha256": release.forward_sha256,
+            **shared, "schema": review.WITHDRAWAL_PRIVACY_SCHEMA if successor else review.PRIVACY_SCHEMA,
+            "forward_archive_sha256": release.forward_sha256,
             "approved_privacy_sha256": approval_pin, "view": review.VIEW.copy(),
             "form_responses": form_responses, "notice_responses": notice_responses,
+            **({"native_notice_readbacks": native_notices} if successor else {}),
         },
     }
 
@@ -104,7 +118,7 @@ def fixture(*selected, release=R7_RELEASE):
            "selected_average_daily_budget_aed": 1000}
     regional = {
         path: names for path, names in review.REGIONAL_MEASUREMENT_DOCUMENTS.items()
-        if release == PHONE_RELEASE and path in selected
+        if release in STRICT_RELEASES and path in selected
     }
     pins.update({name: sha256(name.encode()).hexdigest() for names in regional.values() for name in names})
     if IN in selected or regional:
@@ -124,7 +138,7 @@ def fixture(*selected, release=R7_RELEASE):
         "public_routes": public, "held_routes": sorted(review.LOCALES.keys() - public.keys()),
         **review.OTHER_GATES,
     }
-    if release == PHONE_RELEASE:
+    if release in STRICT_RELEASES:
         documents["hosted_route_receipt"]["phone_pattern_verified"] = True
     documents["hosted_cutover"] = {
         **observed("AUTHENTICATED_HOST_AND_WORDPRESS_CUTOVER", 39, "a"),
@@ -150,11 +164,11 @@ def fixture(*selected, release=R7_RELEASE):
     lead_id_sha256 = "d" * 64
     transaction_id_sha256 = "e" * 64
     destination_identity = {"lead_id_sha256": lead_id_sha256}
-    if release == PHONE_RELEASE:
+    if release in STRICT_RELEASES:
         destination_identity["transaction_id_sha256"] = transaction_id_sha256
     documents["candidate_delivery"] = {
         **observed("AUTHENTICATED_CANDIDATE_DELIVERY_READBACK", 42, "b"),
-        "schema": review.PHONE_DELIVERY_SCHEMA if release == PHONE_RELEASE else review.DELIVERY_SCHEMA,
+        "schema": review.PHONE_DELIVERY_SCHEMA if release in STRICT_RELEASES else review.DELIVERY_SCHEMA,
         "scope_sha256": ads["scope_sha256"],
         "hosted_route_receipt_sha256": pins["hosted_route_receipt"], "mode": "EXISTING_GENUINE_RECEIPT",
         "destination_before_sha256": "c" * 64, "destination_after_sha256": "c" * 64,
@@ -182,8 +196,8 @@ def fixture(*selected, release=R7_RELEASE):
         "provider_configuration_sha256": pins["provider_configuration"] if UAE in selected else None,
         "ads_paused": True, "routes": {
             path: {"page_id": public[path],
-                   "granted_ads_transport": granted_ads_transport(path, public[path],
-                                                                 pins.get(route_documents.get(path, (None,))[0])),
+                   "granted_ads_transport": None if release == WITHDRAWAL_REVIEW_RELEASE and path not in route_documents
+                   else granted_ads_transport(path, public[path], pins.get(route_documents.get(path, (None,))[0])),
                    **dict.fromkeys(review.NO_EVENT_COUNTERS, 0), **dict.fromkeys(review.BROWSER_CHECKS, True)}
             for path in selected
         },
@@ -258,6 +272,23 @@ def gtm_publication_fixture(observed_at, *, published=True):
 
 
 class HostedReviewTests(unittest.TestCase):
+    def test_successor_intake_only_notices_match_and_provider_scope_stays_held(self):
+        paths = ("/off-plan-dubai-fr-fr/", "/off-plan-dubai-zh-hant-tw/")
+        docs, pins, ads = fixture(*paths, release=WITHDRAWAL_REVIEW_RELEASE)
+        for path in paths:
+            docs["hosted_measurement_checks"]["routes"][path]["withdrawal_retired_runtime"] = False
+        proof = hosted(docs, pins, ads, release=WITHDRAWAL_REVIEW_RELEASE)
+        self.assertEqual(proof["status"], "HOSTED_EVIDENCE_MATCHED")
+        result = measurement(docs, pins, ads, release=WITHDRAWAL_REVIEW_RELEASE)
+        self.assertEqual(result["configured_routes"], {})
+        self.assertEqual(result["provider_binding_holds"], sorted(paths))
+
+        key = paths[0]
+        route = docs["approved_privacy"]["routes"][key]
+        route["notice_page_id"] = 26761
+        with self.assertRaisesRegex(ValueError, "distinct approved localized notice ID"):
+            hosted(docs, pins, ads, release=WITHDRAWAL_REVIEW_RELEASE)
+
     def test_business_phone_routes_share_one_verified_gtm_observation(self):
         selected = (UAE, IN, *REGIONAL_ADVERTISING_POLICIES)
         documents, pins, ads = fixture(*selected, release=PHONE_RELEASE)

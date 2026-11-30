@@ -9,8 +9,8 @@ import re
 from urllib.parse import parse_qs, unquote, urlsplit
 
 from check_ads_settings_readback import require
-from check_current_offplan_release import PHONE_PROFILE, digest, exact_fields, instant, read_pinned
-from release_review_common import PHONE_RELEASE, REGIONAL_ADVERTISING_POLICIES
+from check_current_offplan_release import PHONE_PROFILE, WITHDRAWAL_PROFILE, digest, exact_fields, instant, read_pinned
+from release_review_common import PHONE_RELEASE, REGIONAL_ADVERTISING_POLICIES, WITHDRAWAL_REVIEW_RELEASE
 from release_review_hosted import (
     ADS_SCRIPT_ORIGIN, ADS_SCRIPT_PATHS, CANONICAL_PAGE_ID, CONFIG_SCHEMA, DESTINATION_SHA256, GTM_PUBLIC_ID, INDIA,
     INDIA_PAGE_ID, LOCALES, PROTECTED_PAGE_IDS, PROVIDER_RECEIPT_FIELDS, ROUTE_RECEIPT_ADS_BINDINGS, SITE, UAE,
@@ -39,6 +39,7 @@ REGIONAL_ENDPOINTS = {
     SITE + path: f"/wp-json/bsre/v1/offplan-country/{path.strip('/')}/ad-runtime"
     for path in REGIONAL_ADVERTISING_POLICIES
 }
+REGIONAL_PROFILES = {PHONE_PROFILE: PHONE_RELEASE, WITHDRAWAL_PROFILE: WITHDRAWAL_REVIEW_RELEASE}
 LEAD_ROUTE = re.compile(r"(?:/wp-json)?/bsre/v1/(?:offplan-country/[^/]+/)?lead/?")
 COUNTRY_ENDPOINT = re.compile(r"(?:/wp-json)?/bsre/v1/offplan-country/([^/]+)/([^/]+)/?")
 CANONICAL_RUNTIME = re.compile(r"(?:/wp-json)?/bsre/v1/measurement/runtime/?")
@@ -59,9 +60,10 @@ def reviewed_route(review):
     require(isinstance(landing, str) and type(page_id) is int and digest(review["configuration_sha256"]),
             "Expected the exact page and provider configuration pin")
     if regional:
-        require(review["profile"] == PHONE_PROFILE and digest(review["configuration_receipt_sha256"])
+        require(isinstance(review["profile"], str) and review["profile"] in REGIONAL_PROFILES
+                and digest(review["configuration_receipt_sha256"])
                 and landing in REGIONAL_ENDPOINTS and page_id > 0 and page_id not in PROTECTED_PAGE_IDS,
-                "Expected an exact phone-pattern regional English route and provider receipt pin")
+                "Expected a reviewed regional English route, forward profile and provider receipt pin")
         runtime_path = REGIONAL_ENDPOINTS[landing]
     else:
         routes = {SITE + path: value for path, value in ENDPOINTS.items()}
@@ -80,6 +82,7 @@ def reviewed_route(review):
 
 def verify_regional_configuration(review, configuration, receipt, granted):
     path = urlsplit(review["landing_url"]).path
+    release = REGIONAL_PROFILES[review["profile"]]
     require(exact_fields(receipt, REGIONAL_RECEIPT_FIELDS) and receipt["route_path"] == path
             and receipt["configuration_sha256"] == review["configuration_sha256"]
             and all(digest(receipt[key]) for key in REGIONAL_RECEIPT_PINS)
@@ -98,7 +101,7 @@ def verify_regional_configuration(review, configuration, receipt, granted):
         "AUTHENTICATED_HOST_AND_WORDPRESS_READBACK", datetime.min.replace(tzinfo=timezone.utc), granted,
     )
     require(wordpress["url"] == review["landing_url"] and type(wordpress["page_id"]) is int
-            and wordpress["page_id"] == review["page_id"] and wordpress["archive_sha256"] == PHONE_RELEASE.forward_sha256
+            and wordpress["page_id"] == review["page_id"] and wordpress["archive_sha256"] == release.forward_sha256
             and wordpress["advertising_enabled"] is True
             and wordpress["country_notice_version"] == REGIONAL_ADVERTISING_POLICIES[path][1],
             "Regional configuration differs from the reviewed page, archive or advertising policy")

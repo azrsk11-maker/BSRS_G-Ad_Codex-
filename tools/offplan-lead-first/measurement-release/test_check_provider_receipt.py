@@ -166,6 +166,23 @@ class ProviderReceiptTests(unittest.TestCase):
         self.assert_held(result)
         self.assertEqual(result["reason"], "Select an exact reviewed forward package version")
 
+    def test_withdrawal_uae_binds_forward_configuration_and_genuine_receipt(self):
+        release = checker.WITHDRAWAL_REVIEW_RELEASE
+        self.config["wordpress"]["archive_sha256"] = release.forward_sha256
+        self.assert_held(self.review(forward_version=release.forward_version, with_paid=False), configured=True)
+        self.paid["receipt"]["archive_sha256"] = release.forward_sha256
+        matched = self.review(forward_version=release.forward_version)
+        self.assertEqual(matched["status"], "MATCHED_GENUINE_PAID_RECEIPT_EVIDENCE")
+        self.assertFalse(matched["activation_authorized"])
+
+        self.paid["receipt"]["archive_sha256"] = release.recovery_sha256
+        self.assert_held(self.review(forward_version=release.forward_version), configured=True)
+        for pin in (PHONE_FORWARD_ARCHIVE_SHA256, release.recovery_sha256):
+            with self.subTest(pin=pin):
+                self.config["wordpress"]["archive_sha256"] = pin
+                self.assert_held(self.review(forward_version=release.forward_version, with_paid=False))
+        self.assert_held(self.review(forward_version=release.recovery_version, with_paid=False))
+
     def test_localized_forward_keeps_the_test_excluded_and_aggregate_held(self):
         self.config["wordpress"]["archive_sha256"] = checker.LOCALIZED_FORWARD_SHA256
         self.paid["receipt"]["archive_sha256"] = checker.LOCALIZED_FORWARD_SHA256

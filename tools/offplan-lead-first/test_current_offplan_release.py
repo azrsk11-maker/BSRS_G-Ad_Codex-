@@ -21,21 +21,25 @@ from test_release_review_hosted import gtm_publication_fixture
 
 
 def technical_receipt(release=checker.R7_RELEASE):
-    phone = release == checker.PHONE_RELEASE
+    successor = release == checker.WITHDRAWAL_REVIEW_RELEASE
+    phone = release in checker.STRICT_RELEASES
+    members = 62 if successor else 59
     receipt = {
-        "schema": "bsre.private.offplan-current-release-preflight." + ("v8" if phone else "v7"), "status": "HOLD",
+        "schema": "bsre.private.offplan-current-release-preflight." + ("v9" if successor else "v8" if phone else "v7"),
+        "status": "HOLD",
         "launch_ready": False, "production_change_authorized": False,
         "archives": {
-            release.forward_version: {"sha256": release.forward_sha256, "members": 59},
+            release.forward_version: {"sha256": release.forward_sha256, "members": members},
             release.recovery_version: {
-                "sha256": release.recovery_sha256, "members": 59, "base_archive_sha256": release.forward_sha256,
+                "sha256": release.recovery_sha256, "members": members, "base_archive_sha256": release.forward_sha256,
             },
         },
         "delivery_test": {"conversion_sent": False, "eligible_for_measurement": False, "replayed_here": False,
                           "matched_inbox_messages": 1, "matched_sheet_rows": 1},
     }
     if phone:
-        receipt["evidence_sha256"] = dict.fromkeys(checker.PHONE_TECHNICAL_EVIDENCE, "e" * 64)
+        fields = checker.WITHDRAWAL_TECHNICAL_EVIDENCE if successor else checker.PHONE_TECHNICAL_EVIDENCE
+        receipt["evidence_sha256"] = dict.fromkeys(fields, "e" * 64)
     return receipt
 
 
@@ -83,6 +87,8 @@ class CurrentOffplanReleaseTests(TestCase):
                     "not_before_utc": utc("19:00:00"), "documents": pins}
         if release == checker.PHONE_RELEASE:
             manifest.update(schema=checker.PHONE_REVIEW_SCHEMA, profile=checker.PHONE_PROFILE)
+        if release == checker.WITHDRAWAL_REVIEW_RELEASE:
+            manifest.update(schema=checker.WITHDRAWAL_REVIEW_SCHEMA, profile=checker.WITHDRAWAL_PROFILE)
         return self.write("review", manifest), pins
 
     def report(self, pin):
@@ -107,7 +113,7 @@ class CurrentOffplanReleaseTests(TestCase):
             "customer": {"tracking_url_template": "", "final_url_suffix": "", "auto_tagging_enabled": True},
             "campaigns": {}, "groups": {}, "ads": {}, "positive_keyword_views": {},
         }
-        phone = release == checker.PHONE_RELEASE
+        phone = release in checker.STRICT_RELEASES
         review = {
             "schema": url_options.LOCALE_KEYWORD_REVIEW_SCHEMA if phone else url_options.KEYWORD_REVIEW_SCHEMA,
             "account_id": scope["account_id"],
@@ -355,6 +361,26 @@ class CurrentOffplanReleaseTests(TestCase):
         inputs["technical_preflight"] = technical_receipt(release)
         unreviewed, _ = self.make_review(inputs, scope="business", release=release)
         self.assertEqual(self.report(unreviewed)["prelaunch"]["technical_archives"]["status"], "HOLD")
+
+    def test_successor_profile_keeps_exact_archive_and_no_new_authority(self):
+        release = checker.WITHDRAWAL_REVIEW_RELEASE
+        inputs = self.full_prelaunch_fixture(release)
+        pin, _ = self.make_review(inputs, release=release)
+        result = self.report(pin)
+        self.assertEqual(result["schema"], checker.WITHDRAWAL_REPORT_SCHEMA)
+        self.assertEqual(result["profile"], checker.WITHDRAWAL_PROFILE)
+        self.assertEqual(result["status"], "SYNTHETIC_FIXTURE_ONLY")
+        self.assertTrue(all(gate["status"] == "MATCHED" for gate in result["prelaunch"].values()))
+        self.assertFalse(result["prelaunch_evidence_matched"])
+        self.assert_no_authority(result)
+
+        inputs["hosted_route_receipt"]["forward_archive_sha256"] = checker.PHONE_RELEASE.forward_sha256
+        self.bind_hosted(inputs, inputs["ads_staged"]["scope_sha256"])
+        del inputs["technical_preflight"]["evidence_sha256"]["chrome_peer_invalidation"]
+        pin, _ = self.make_review(inputs, release=release)
+        held = self.report(pin)["prelaunch"]
+        self.assertEqual(held["technical_archives"]["status"], "HOLD")
+        self.assertEqual(held["hosted_routes"]["status"], "HOLD")
 
     def bind_native_gtm(self, docs, *, published=True, time="19:43:00"):
         observed_at = checker.instant(utc(time)).strftime("%Y-%m-%dT%H:%M:%SZ")

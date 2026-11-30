@@ -145,23 +145,25 @@ class HostedRouteTests(TestCase):
         with self.assertRaisesRegex(ValueError, "Native route occupancy differs"):
             self.verify(**scope)
 
+    def apply_phone_release(self, release, phone_fields):
+        self.review["forward_archive_sha256"] = release.forward_sha256
+        self.capture["schema"] = check.PHONE_CAPTURE_SCHEMA
+        assets = {url.replace(VERSION, release.forward_version): pin for url, pin in ASSET_URLS.items()}
+        for path, row in self.capture["routes"].items():
+            row["phone_fields_by_form"] = phone_fields if path in self.selected else []
+            if path in self.selected:
+                row["asset_urls"] = sorted(assets)
+                row["asset_sha256_by_url"] = assets.copy()
+                self.review["public_routes"][path] = sorted(assets)
+
     def test_successor_requires_corrected_required_phone_in_each_published_form(self):
         phone = check.PHONE_RELEASE
-        self.review["forward_archive_sha256"] = phone.forward_sha256
-        self.capture["schema"] = check.PHONE_CAPTURE_SCHEMA
-        assets = {url.replace(VERSION, phone.forward_version): pin for url, pin in ASSET_URLS.items()}
-
         def project(field):
             html = NATIVE_FORM.replace("</form>", field + "</form>")
             return inspect_markup(html.encode(), observe_phone_fields=True)["phone_fields_by_form"]
 
         expected_phone_fields = project(PHONE_INPUT)
-        for path, row in self.capture["routes"].items():
-            row["phone_fields_by_form"] = expected_phone_fields if path in self.selected else []
-            if path in self.selected:
-                row["asset_urls"] = sorted(assets)
-                row["asset_sha256_by_url"] = assets
-                self.review["public_routes"][path] = sorted(assets)
+        self.apply_phone_release(phone, expected_phone_fields)
 
         def verify():
             return check.verify(self.inventory, self.staged, self.capture, self.review, phone.forward_version,
@@ -189,6 +191,44 @@ class HostedRouteTests(TestCase):
         self.capture["schema"] = check.CAPTURE_SCHEMA
         with self.assertRaisesRegex(ValueError, "Anonymous direct GET"):
             verify()
+
+    def test_withdrawal_forward_requires_exact_staging_archive_and_corrected_phone(self):
+        release = check.WITHDRAWAL_REVIEW_RELEASE
+        scope = self.apply_country_scope()
+        self.apply_phone_release(release, [[{"pattern": PHONE_PATTERN, "required": True, "usable": True}]])
+
+        def verify(version, archive):
+            review = self.review | {"forward_archive_sha256": archive}
+            return check.verify(self.inventory, self.staged, self.capture, review, version, ASSET_HASHES,
+                                archive, now=NOW, **scope)
+
+        result = verify(release.forward_version, release.forward_sha256)
+        self.assertIs(result["phone_pattern_verified"], True)
+        self.assertEqual(result["public_routes"], {check.UAE: 26751, check.INDIA: 26865,
+                                                   **dict(zip(COUNTRY_PATHS, range(32000, 32006)))})
+        for version, archive, message in (
+            (release.forward_version, ARCHIVE, "Phone forward version or archive differs"),
+            (release.forward_version, check.PHONE_RELEASE.forward_sha256, "Phone forward version or archive differs"),
+            (check.PHONE_RELEASE.forward_version, release.forward_sha256, "Phone forward version or archive differs"),
+            (release.recovery_version, ARCHIVE, "Withdrawal recovery"),
+            (release.forward_version, release.recovery_sha256, "Withdrawal recovery"),
+        ):
+            with self.subTest(version=version, archive=archive), self.assertRaisesRegex(ValueError, message):
+                verify(version, archive)
+
+        row = self.capture["routes"][DE]
+        stale = deepcopy(row)
+        row["phone_fields_by_form"] = [[{"pattern": "[+0-9() .-]{7,35}", "required": True, "usable": True}]]
+        with self.assertRaisesRegex(ValueError, "corrected pattern"):
+            verify(release.forward_version, release.forward_sha256)
+        stale["asset_sha256_by_url"][stale["asset_urls"][0]] = "0" * 64
+        self.capture["routes"][DE] = stale
+        with self.assertRaisesRegex(ValueError, "Served first-party asset bytes differ"):
+            verify(release.forward_version, release.forward_sha256)
+
+        self.staged = None
+        with self.assertRaisesRegex(ValueError, "requires its earlier draft batch"):
+            verify(release.forward_version, release.forward_sha256)
 
     def test_uae_only_can_reconcile_before_any_alias_draft_creation(self):
         self.staged = None
