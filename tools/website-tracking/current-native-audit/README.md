@@ -10,6 +10,8 @@ The current log must contain460 complete JSON documents: two physical identity r
 
 Source proof is explicit and separate: current files must match committed Git blobs at the exact requested head/tree. Declared inverses restore the old Source view. The existing four CI inverses then prove all186 historical source assertions. All17 frozen candidate-source assertions also remain exact, including the declared inverse for four changed retention builder/test inputs. That view is not called current source acceptance. Current native outputs have new M/P/drop-in IDs; old IDs remain exact inverse assertions in the original correction tests.
 
+The full source derivation runs before and after the audit. At the two intermediate checkpoints in the frozen auditor, the adapter rechecks the same Source directory, exact head and tree, every committed blob and its current worktree bytes against the bound pins. The intermediate checks reuse the already verified derivation and retain the frozen source and receipt validations.
+
 Minimal CI changes append the new readback script to an existing COPY instruction (no added COPY layer), add one pre-database command, add the current-audit path filter, and append its Node test to the existing host command. Existing commands retain their order. The current Dockerfile still has114 layer-heavy instructions. New readbacks add two receipt documents, no runtime/domain test removals. The Node test is also discovered by the unchanged Foundation website-tracking test glob.
 
 After integration and a new commit, prepare the exact binding (place output outside Source):

@@ -216,6 +216,21 @@ class CurrentAuditTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,'UNDECLARED_HISTORICAL_SOURCE_CHANGE'):
                 audit.prepare(self.source,'c'*40,'d'*40,self.history)
 
+    def test_intermediate_recheck_reads_exact_current_source(self):
+        path='tools/website-tracking/tracking-system/build-native-frame-candidate.mjs'
+        binding={'head':'c'*40,'feature_tree':'d'*40,'source_pins':{path:audit.pin(audit.read(self.source/path))}}
+        with self.committed_git_fixture():
+            self.assertIs(audit.recheck_bound_source(self.budget,self.source,'c'*40,'d'*40,binding),binding)
+            with self.assertRaisesRegex(ValueError,'CURRENT_RECHECK_REQUEST_CHANGED'):
+                audit.recheck_bound_source(self.budget,self.source,'c'*40,'e'*40,binding)
+            binding['source_pins'][path]['sha256']='a'*64
+            with self.assertRaisesRegex(ValueError,'CURRENT_RECHECK_SOURCE_PINS_CHANGED'):
+                audit.recheck_bound_source(self.budget,self.source,'c'*40,'d'*40,binding)
+        binding['source_pins'][path]=audit.pin(audit.read(self.source/path))
+        with self.committed_git_fixture(worktree_drift=True):
+            with self.assertRaisesRegex(ValueError,'WORKTREE_DIFFERS_FROM_COMMITTED_HEAD'):
+                audit.recheck_bound_source(self.budget,self.source,'c'*40,'d'*40,binding)
+
 
 class OutputGuardTest(unittest.TestCase):
     def setUp(self):
