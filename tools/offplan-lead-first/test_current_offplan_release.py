@@ -372,6 +372,20 @@ class CurrentOffplanReleaseTests(TestCase):
         docs[checker.PROVIDER_HEALTH_DOCUMENT]["configuration_sha256_by_route"][checker.UAE] = config_pin
         return self.write(capture, docs[capture])
 
+    def test_business_phone_delivery_holds_a_repinned_receipt_with_the_wrong_event(self):
+        release = checker.PHONE_RELEASE
+        docs = self.full_prelaunch_fixture(release)
+        pin, pins = self.make_review(docs, scope="business", release=release)
+        self.assertEqual(self.report(pin)["prelaunch"]["hosted_routes"]["status"], "MATCHED")
+        delivery = docs["candidate_delivery"]
+        delivery["receipt"]["transaction_id_sha256"] = "7" * 64
+        self.bind_hosted(docs, pins["ads_scope"])
+        pin, _ = self.make_review(docs, scope="business", release=release)
+        report = self.report(pin)
+        self.assertEqual(report["prelaunch"]["hosted_routes"]["status"], "HOLD")
+        self.assertEqual(report["prelaunch"]["public_discovery"]["reason"], "PREREQUISITE_EVIDENCE_HELD")
+        self.assert_no_authority(report)
+
     def test_business_phone_requires_raw_native_gtm_publication_for_both_windows(self):
         release = checker.PHONE_RELEASE
         docs = self.full_prelaunch_fixture(release)

@@ -26,6 +26,19 @@ The original positional command remains available for historical file inspection
 
 `Max CPC Bid Limit for Target IS` remains blank: that field does not set the Maximize Clicks cap. Before serving, verify/set CPC20, geographic presence, AI Maxoff, GoogleSearchonly, positive adjustments0 and daily10:00–19:00Dubai coverage; resolve actual native pages, consent/privacy/contact/delivery and all applicable release gates. Original resale group204397706314 and every non-offplan/legacy campaign remain paused; Removed stays removed. No Source merge or greenCI itself authorizes activation.
 
+## Reconcile saved international groups after Apply
+
+After a separately authorized group-only Apply, use the original reviewed CSV and null-ID scope. Supply a pinned `bsre.offplan.all-ad-group-readback.v1` for each selected parent from before the action and another from after it. Repeat both `--before` and `--after` for every market in the scope. Start `--not-before` with the current action's evidence collection on the Dubai day of verification. Set `--after-not-before` to the start of the post-Apply evidence collection, after the last before capture and after the provider finishes the Apply.
+
+```sh
+python3 -B check_native_paused_child_apply.py CHILDREN.csv CSV_SHA256 SCOPE.json SCOPE_SHA256 \
+  --before DE DE_BEFORE.json DE_BEFORE_SHA256 --after DE DE_AFTER.json DE_AFTER_SHA256 \
+  --not-before "YYYY-MM-DD HH:MM:SS UTC" --after-not-before "YYYY-MM-DD HH:MM:SS UTC" \
+  --saved-scope-output /private/SAVED_GROUP_SCOPE.private.json
+```
+
+The [reconciler](../check_native_paused_child_apply.py) requires paused parents, all prior child rows, and exactly the reviewed new paused child names under their expected parents. On a match it creates a new private scope with observed saved IDs for later ads and keywords preflights. Keep it outside Source and retain its SHA-256 from the receipt. Those later preflights still need fresh native views. A mismatch returns `HOLD` without creating a scope file. Retain the native Preview, applied upload details, and complete campaign settings and budget evidence for their corresponding checks.
+
 ## UAE child prelaunch verification
 
 Run `python -B tools/offplan-lead-first/check_uae_readback.py /path/to/private-readback.json` on a fresh, reconciled `bsre.offplan.uae-child-readback.v1` projection. It compares all enabled and paused UAE off-plan keyword rows and the single RSA to the pinned review evidence, checks the explicit resale pause, and screens the observed direct, account-level and shared exclusions. A match validates the saved scope. Fresh browser evidence, independent review, and the wider release gates still control activation.

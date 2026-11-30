@@ -148,9 +148,14 @@ def fixture(*selected, release=R7_RELEASE):
     }
     receipt_path = selected[0]
     lead_id_sha256 = "d" * 64
+    transaction_id_sha256 = "e" * 64
+    destination_identity = {"lead_id_sha256": lead_id_sha256}
+    if release == PHONE_RELEASE:
+        destination_identity["transaction_id_sha256"] = transaction_id_sha256
     documents["candidate_delivery"] = {
         **observed("AUTHENTICATED_CANDIDATE_DELIVERY_READBACK", 42, "b"),
-        "schema": review.DELIVERY_SCHEMA, "scope_sha256": ads["scope_sha256"],
+        "schema": review.PHONE_DELIVERY_SCHEMA if release == PHONE_RELEASE else review.DELIVERY_SCHEMA,
+        "scope_sha256": ads["scope_sha256"],
         "hosted_route_receipt_sha256": pins["hosted_route_receipt"], "mode": "EXISTING_GENUINE_RECEIPT",
         "destination_before_sha256": "c" * 64, "destination_after_sha256": "c" * 64,
         "additional_submissions": 0, "additional_conversions": 0,
@@ -158,12 +163,12 @@ def fixture(*selected, release=R7_RELEASE):
             **observed("VERIFIED_SIGNED_INTAKE_RECEIPT", 41, "0"),
             "route_path": receipt_path, "page_id": public[receipt_path], "archive_sha256": release.forward_sha256,
             "accepted_at_utc": "2026-11-29T19:40:30Z", "record_kind": "GENUINE_ENQUIRY", "replayed": False,
-            "lead_id_sha256": lead_id_sha256, "transaction_id_sha256": "e" * 64,
+            "lead_id_sha256": lead_id_sha256, "transaction_id_sha256": transaction_id_sha256,
         },
         "destinations": {
             name: {
                 **observed(provenance, 42, source),
-                "matches": [{"lead_id_sha256": lead_id_sha256, "target_record_sha256": source * 64}],
+                "matches": [{**destination_identity, "target_record_sha256": source * 64}],
             }
             for (name, provenance), source in zip(review.DELIVERY_SOURCES.items(), ("1", "2"), strict=True)
         },
@@ -718,6 +723,30 @@ class HostedReviewTests(unittest.TestCase):
                         )
                     with self.assertRaisesRegex(ValueError, "Candidate delivery reconciliation|current review window"):
                         hosted(documents, pins, ads)
+
+    def test_phone_delivery_matches_both_receipt_ids_across_all_selected_markets(self):
+        selected = (UAE, IN, *REGIONAL_ADVERTISING_POLICIES)
+        documents, pins, ads = fixture(*selected, release=PHONE_RELEASE)
+        self.assertEqual(hosted(documents, pins, ads, release=PHONE_RELEASE)["status"], "HOSTED_EVIDENCE_MATCHED")
+
+        delivery = documents["candidate_delivery"]
+        event_field = "transaction_id_sha256"
+        for name, observation in delivery["destinations"].items():
+            with self.subTest(destination=name):
+                match, = observation["matches"]
+                transaction = match.pop(event_field)
+                with self.assertRaisesRegex(ValueError, "Unexpected delivery record fields"):
+                    hosted(documents, pins, ads, release=PHONE_RELEASE)
+                match[event_field] = "7" * 64
+                with self.assertRaisesRegex(ValueError, "Candidate delivery reconciliation"):
+                    hosted(documents, pins, ads, release=PHONE_RELEASE)
+                match[event_field] = transaction
+
+        delivery["receipt"][event_field] = review.EXCLUDED_TEST_TRANSACTION_SHA256
+        for observation in delivery["destinations"].values():
+            observation["matches"][0][event_field] = review.EXCLUDED_TEST_TRANSACTION_SHA256
+        with self.assertRaisesRegex(ValueError, "Candidate delivery reconciliation"):
+            hosted(documents, pins, ads, release=PHONE_RELEASE)
 
     def test_candidate_delivery_rejects_diagnostics_with_otherwise_valid_evidence(self):
         documents, pins, ads = fixture(UAE)

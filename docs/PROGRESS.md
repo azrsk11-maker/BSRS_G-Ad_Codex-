@@ -1,3 +1,9 @@
+## Delivery reconciliation and Ads group handoff · 30 November 2026
+
+The 0.2.31 delivery review now checks both the lead and transaction fingerprints against the same signed receipt in the private Lead Sheet and Marketing Inbox. The historical R7 evidence format remains v1. The one approved and previously reconciled TEST remains excluded. The offline Ads group reconciler verifies the exact paused additions and unchanged prior rows, then writes only the observed saved IDs to a private downstream scope. Provider Preview and a separate group-creation decision remain open. All 268 off-plan tests passed. [Hosted delivery procedure](../tools/offplan-lead-first/README.md#current-off-plan-release-review) · [Native child procedure](../tools/offplan-lead-first/native-paused/README.md)
+
+The authenticated India editor confirmed the existing root draft has the planned slug and default template. Its editable content hash matches the previous readback. No page, conversion, Ads setting or group changed.
+
 ## Native GTM and paused-child release evidence · 30 November 2026
 
 Fresh native exports confirmed that GTM version 1 is live with zero tags and triggers. Workspace 2 still has one reviewed bootstrap and one Page View trigger. Its content matches the earlier export apart from the export time and workspace fingerprint. The bootstrap matches the prior inert rehearsal. The exact 0.2.31 package retains 51 of 59 members from the reviewed 0.2.29 package and changes seven form templates and the version declarations. The publication check correctly holds the current empty version. The fresh site-only Hostinger export matched all 30 files in the retained Enquiries 0.2.12 rollback.

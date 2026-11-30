@@ -40,6 +40,7 @@ PREIMAGE_MEMBER_COUNT = 30
 PREIMAGE_PLUGIN_PATH = "public_html/wp-content/plugins/bsre-enquiries"
 PREIMAGE_PROVENANCE = "AUTHENTICATED_SITE_SCOPED_FILE_MANAGER_SELECTED_FOLDER_DOWNLOAD_ZIP"
 DELIVERY_SCHEMA = "bsre.offplan.candidate-delivery-evidence.v1"
+PHONE_DELIVERY_SCHEMA = "bsre.offplan.candidate-delivery-evidence.v2"
 DELIVERY_SOURCES = {
     "private_lead_sheet": "AUTHENTICATED_PRIVATE_LEAD_SHEET_READBACK",
     "marketing_inbox": "AUTHENTICATED_MARKETING_INBOX_READBACK",
@@ -193,11 +194,13 @@ def _check_existing_route_receipt(receipt, selected, earliest, latest, release):
 
 def _delivery(delivery, selected, public, *, release, scope_sha256, route_receipt_sha256, cutover_at,
               cutover_observed, latest):
+    phone = release == PHONE_RELEASE
+    schema = PHONE_DELIVERY_SCHEMA if phone else DELIVERY_SCHEMA
     checked_at = _observation(delivery, {
         "schema", "scope_sha256", "hosted_route_receipt_sha256", "mode", "destination_before_sha256",
         "destination_after_sha256", "additional_submissions", "additional_conversions", "receipt", "destinations",
     }, "AUTHENTICATED_CANDIDATE_DELIVERY_READBACK", cutover_observed, latest)
-    require(delivery["schema"] == DELIVERY_SCHEMA and delivery["scope_sha256"] == scope_sha256
+    require(delivery["schema"] == schema and delivery["scope_sha256"] == scope_sha256
             and delivery["hosted_route_receipt_sha256"] == route_receipt_sha256
             and delivery["mode"] == "EXISTING_GENUINE_RECEIPT"
             and delivery["source_evidence_sha256"] != EXCLUDED_TEST_SHA256
@@ -222,14 +225,17 @@ def _delivery(delivery, selected, public, *, release, scope_sha256, route_receip
             and receipt["transaction_id_sha256"] != EXCLUDED_TEST_TRANSACTION_SHA256, DELIVERY_HOLD)
 
     destinations = _fields(delivery["destinations"], DELIVERY_SOURCES.keys(), "candidate delivery destinations")
+    identity_fields = {"lead_id_sha256"}
+    if phone:
+        identity_fields.add("transaction_id_sha256")
     sources = {receipt["source_evidence_sha256"]}
     for name, provenance in DELIVERY_SOURCES.items():
         observation = destinations[name]
         _observation(observation, {"matches"}, provenance, accepted_at, checked_at)
         matches = observation["matches"]
         require(type(matches) is list and len(matches) == 1, DELIVERY_HOLD)
-        match = _fields(matches[0], {"lead_id_sha256", "target_record_sha256"}, "delivery record")
-        require(match["lead_id_sha256"] == receipt["lead_id_sha256"] and digest(match["target_record_sha256"])
+        match = _fields(matches[0], identity_fields | {"target_record_sha256"}, "delivery record")
+        require(all(match[key] == receipt[key] for key in identity_fields) and digest(match["target_record_sha256"])
                 and observation["source_evidence_sha256"] not in sources, DELIVERY_HOLD)
         sources.add(observation["source_evidence_sha256"])
     return checked_at
