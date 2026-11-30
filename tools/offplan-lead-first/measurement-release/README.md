@@ -417,3 +417,9 @@ For the standalone provider review, select `--forward-version 0.2.31` and provid
 For Germany, France or Taiwan English, select `--forward-version 0.2.31` and the exact `--route` path `/off-plan-dubai-en-de/`, `/off-plan-dubai-en-fr/` or `/off-plan-dubai-en-tw/`. Supply an independently pinned business v2 review with the paused Ads inputs and `hosted_route_receipt`. The authenticated WordPress projection includes the hosted page ID and its `country_notice_version`. The separate GTM inputs prove publication for the approved configuration.
 
 The combined release check requires a route-specific SDK observation tied to those provider and hosted records. The HAR extraction helper currently covers UAE and India. The three regional review paths cover prelaunch evidence only.
+
+### Native GTM publication in the combined review
+
+The business v2 manifest pins `gtm_live_export.json`, `gtm_live_observation.json` and `gtm_original_capture.json`. Collect the actual published-version export and the independently observed native Versions readback for the owned container. Keep the original captured workspace and rollback binding. Every selected route's GTM projection cites the same exact observation digest and whole-second UTC time within the hosted cutover review window. Archived paid evidence cites the verified live version.
+
+The version 1 empty rollback export and the workspace draft remain recovery and review evidence. A current business release requires a verified published bootstrap version. Historical v1 review retains its original inputs.

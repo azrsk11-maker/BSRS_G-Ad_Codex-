@@ -9,7 +9,7 @@ import re
 import sys
 
 from check_gtm_exports import VerificationError, read_json, require
-from check_gtm_publication import verify_publication
+from check_gtm_publication import GTM_CAPTURE_SHA256, verify_publication
 from compose_country_review import LOCALIZED_FORWARD_SHA256, PHONE_FORWARD_SHA256
 
 
@@ -34,7 +34,6 @@ FORWARD_PACKAGES = {
     PHONE_FORWARD_VERSION: PHONE_FORWARD_SHA256,
 }
 DESTINATION_SHA256 = "41a6bcda74817721ca274095fec574e7a588d0a9e4ba983d2c03f00ecf6a04c0"
-GTM_CAPTURE_SHA256 = "be44e31eaf01516ffb6277a1f3d721cf38e96115f163b051d68315807a232877"
 TEST_CAPTURE_SHA256 = "20666277a989f2632a4f3278319b857becb29b460a40ed86d781c1b056ac9aa5"
 PAGE_ID = 26751
 INDIA_PAGE_ID = 26865

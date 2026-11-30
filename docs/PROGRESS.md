@@ -1,3 +1,9 @@
+## Native GTM and paused-child release evidence · 30 November 2026
+
+Fresh native exports confirmed that GTM version 1 is live with zero tags and triggers. Workspace 2 still has one reviewed bootstrap and one Page View trigger. Its content matches the earlier export apart from the export time and workspace fingerprint. The bootstrap matches the prior inert rehearsal. The exact 0.2.31 package retains 51 of 59 members from the reviewed 0.2.29 package and changes seven form templates and the version declarations. The publication check correctly holds the current empty version. The fresh site-only Hostinger export matched all 30 files in the retained Enquiries 0.2.12 rollback.
+
+The business v2 release check now verifies actual native GTM publication and binds every selected route to the same observed live version. The paused-child CSV check compares proposed names and saved IDs against current native views. Both file shape and native identity checks leave import approval open. Local checks passed 258 off-plan and 93 measurement tests. No page, tag, ad group or campaign was published or enabled. [GTM proof procedure](../tools/offplan-lead-first/measurement-release/README.md#native-gtm-publication-in-the-combined-review) · [Paused child procedure](../tools/offplan-lead-first/native-paused/README.md)
+
 ## Authenticated off-plan release audit · 30 November 2026
 
 The current Real Estate Ads view showed all 24 campaigns across all statuses. Twenty-one are paused and three are removed. The five off-plan parent budgets total AED2,500 average per day. The UAE parent has two paused ad groups. The Germany, France, India and Taiwan parents have no ad groups.

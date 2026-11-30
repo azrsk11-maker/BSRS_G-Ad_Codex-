@@ -2,8 +2,11 @@
 
 from datetime import datetime, timezone
 from hashlib import sha256
+import json
 from pathlib import Path
+import sys
 import unittest
+from unittest.mock import patch
 
 from check_ads_settings_readback import read_plan
 from check_current_offplan_release import measurement_documents, section
@@ -11,6 +14,13 @@ from release_review_common import (
     FORWARD_SHA256, FORWARD_VERSION, PHONE_RELEASE, RECOVERY_SHA256, R7_RELEASE, REGIONAL_ADVERTISING_POLICIES,
 )
 import release_review_hosted as review
+
+sys.path.insert(0, str(Path(__file__).with_name("measurement-release")))
+try:
+    from check_gtm_publication import OBSERVATION_SCOPE
+    from test_check_gtm_exports import ACCOUNT_ID, CONTAINER_ID, CONTAINER_PATH, UI, synthetic_export
+finally:
+    sys.path.pop(0)
 
 
 NOW = datetime(2026, 11, 29, 20, 0, tzinfo=timezone.utc)
@@ -215,12 +225,58 @@ def hosted(documents, pins, ads, *, release=R7_RELEASE):
     return review.verify_hosted_evidence(documents, pins, ads, not_before=EARLIEST, now=NOW, release=release)
 
 
-def measurement(documents, pins, ads, *, release=R7_RELEASE):
+def measurement(documents, pins, ads, *, release=R7_RELEASE, fixture=True):
     return review.verify_measurement_evidence(documents, pins, ads, hosted(documents, pins, ads, release=release),
-                                              not_before=EARLIEST, now=NOW, release=release)
+                                              not_before=EARLIEST, now=NOW, release=release, fixture=fixture)
+
+
+def gtm_publication_fixture(observed_at, *, published=True):
+    """Build only synthetic GTM inputs for local verification."""
+    export = synthetic_export(draft=published)
+    version_id = "2" if published else "1"
+    if published:
+        version_path = f"{CONTAINER_PATH}/versions/{version_id}"
+        export["containerVersion"].update(
+            containerVersionId=version_id, path=version_path,
+            tagManagerUrl=f"{UI}/versions/{version_path}?apiLink=version", name="Reviewed bootstrap",
+        )
+    identity = {"account_id": ACCOUNT_ID, "container_id": CONTAINER_ID, "public_id": "GTM-NW8WXKRF"}
+    observation = {
+        **identity, "scope": OBSERVATION_SCOPE, "observed_at_utc": observed_at, "live_version_id": version_id,
+        "live_export_sha256": sha256(json.dumps(export, sort_keys=True).encode("utf-8")).hexdigest(),
+    }
+    capture = {
+        **identity, "scope": "OFFPLAN_GTM_NATIVE_EXPORT_CAPTURE", "live_version_id": "1", "draft_workspace_id": "2",
+        "live_export_sha256": "a" * 64, "draft_export_sha256": "b" * 64, "candidate_zip_sha256": "c" * 64,
+    }
+    return dict(zip(review.GTM_PUBLICATION_DOCUMENTS, (export, observation, capture), strict=True))
 
 
 class HostedReviewTests(unittest.TestCase):
+    def test_business_phone_routes_share_one_verified_gtm_observation(self):
+        selected = (UAE, IN, *REGIONAL_ADVERTISING_POLICIES)
+        documents, pins, ads = fixture(*selected, release=PHONE_RELEASE)
+        inputs = gtm_publication_fixture("2026-11-29T19:43:00Z")
+        documents.update(inputs)
+        pins.update({key: sha256(json.dumps(value, sort_keys=True).encode("utf-8")).hexdigest()
+                     for key, value in inputs.items()})
+        export, observation, capture = review.GTM_PUBLICATION_DOCUMENTS
+        route_documents = (review.MEASUREMENT_DOCUMENTS[1:], review.INDIA_MEASUREMENT_DOCUMENTS,
+                           *review.REGIONAL_MEASUREMENT_DOCUMENTS.values())
+        for config, _ in route_documents:
+            documents[config]["gtm"]["source_evidence_sha256"] = pins[observation]
+        with patch.object(review, "GTM_CAPTURE_SHA256", pins[capture]):
+            result = measurement(documents, pins, ads, release=PHONE_RELEASE, fixture=False)
+            self.assertEqual(set(result["configured_routes"]), set(selected))
+            self.assertEqual(result["native_gtm_publication"]["live_version_id"], "2")
+            india_gtm = documents["india_provider_configuration"]["gtm"]
+            india_gtm["source_evidence_sha256"] = pins[export]
+            with self.assertRaisesRegex(ValueError, "same verified live GTM observation"):
+                measurement(documents, pins, ads, release=PHONE_RELEASE, fixture=False)
+            india_gtm.update(source_evidence_sha256=pins[observation], observed_at_utc="2026-11-29T19:44:00Z")
+            with self.assertRaisesRegex(ValueError, "same verified live GTM observation"):
+                measurement(documents, pins, ads, release=PHONE_RELEASE, fixture=False)
+
     def test_phone_release_matches_its_exact_pair_and_supported_provider_routes(self):
         documents, pins, ads = fixture(UAE, IN, release=PHONE_RELEASE)
         public = hosted(documents, pins, ads, release=PHONE_RELEASE)
@@ -382,7 +438,7 @@ class HostedReviewTests(unittest.TestCase):
     def test_phone_profile_requires_distinct_configurations_for_all_five_english_routes(self):
         selected = (UAE, IN, *REGIONAL_ADVERTISING_POLICIES)
         documents, pins, ads = fixture(*selected, release=PHONE_RELEASE)
-        needed = measurement_documents(ads, release=PHONE_RELEASE)
+        needed = measurement_documents(ads, release=PHONE_RELEASE, fixture=True)
 
         def evaluate():
             return measurement(documents, pins, ads, release=PHONE_RELEASE)
