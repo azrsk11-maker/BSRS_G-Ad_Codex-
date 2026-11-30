@@ -1,17 +1,27 @@
 """Exercise the offline projection with synthetic Chrome DevTools records."""
 
+from contextlib import redirect_stderr, redirect_stdout
 from hashlib import sha256
+from io import StringIO
 import json
 from pathlib import Path
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
 import inspect_granted_ads_har as check
+from release_review_common import R7_RELEASE
+from release_review_hosted import REGIONAL_MEASUREMENT_DOCUMENTS
+from test_release_review_hosted import fixture as hosted_fixture
 
 
 POLICY = "sandbox allow-scripts; default-src 'none'; frame-src 'none'"
+SYNTHETIC_ADS_TAG_ID = "AW-9999999999"
+DE = "/off-plan-dubai-en-de/"
+FR = "/off-plan-dubai-en-fr/"
+TW = "/off-plan-dubai-en-tw/"
 
 
 def request(url, time, *, resource="document", method="GET", headers=()):
@@ -23,14 +33,16 @@ def request(url, time, *, resource="document", method="GET", headers=()):
     }
 
 
-def fixture(path=check.UAE):
+def fixture(path=check.UAE, *, page_id=None, runtime_path=None):
+    if path in check.ENDPOINTS:
+        page_id, runtime_path = check.ENDPOINTS[path]
     created = {
         "schema": check.SCHEMA, "scope": "fixture", "landing_url": check.SITE + path,
-        "page_id": check.ENDPOINTS[path][0], "configuration_sha256": "a" * 64,
-        "gtm_public_id": "GTM-PROBEONLY", "ads_tag_id": "AW-9999999999",
+        "page_id": page_id, "configuration_sha256": "a" * 64,
+        "gtm_public_id": "GTM-PROBEONLY", "ads_tag_id": SYNTHETIC_ADS_TAG_ID,
         "grant_observed_at_utc": "2026-11-30T00:00:02Z", "observed_at_utc": "2026-11-30T00:00:09Z",
     }
-    runtime = check.SITE + check.ENDPOINTS[path][1] + "?purpose=advertising&scope=off-plan"
+    runtime = check.SITE + runtime_path + "?purpose=advertising&scope=off-plan"
     entries = [
         request(created["landing_url"], 0),
         request(runtime, 2, headers=(("Content-Security-Policy", POLICY),)),
@@ -41,9 +53,31 @@ def fixture(path=check.UAE):
     return {"log": {"creator": {"name": "WebInspector"}, "version": "1.2", "entries": entries}}, created, entries
 
 
+def document_bytes(document):
+    return json.dumps(document).encode("utf-8")
+
+
+def regional_fixture(path=DE):
+    documents, _, _ = hosted_fixture(DE, FR, TW, release=check.PHONE_RELEASE)
+    configuration_name, receipt_name = REGIONAL_MEASUREMENT_DOCUMENTS[path]
+    configuration, receipt = documents[configuration_name], documents[receipt_name]
+    configuration_pin = sha256(document_bytes(configuration)).hexdigest()
+    receipt["configuration_sha256"] = configuration_pin
+    har, descriptor, entries = fixture(
+        path, page_id=configuration["wordpress"]["page_id"],
+        runtime_path="/wp-json/bsre/v1/offplan-country/" + path.strip("/") + "/ad-runtime",
+    )
+    descriptor.update(schema=check.REGIONAL_SCHEMA, profile="phone-pattern", gtm_public_id=check.GTM_PUBLIC_ID,
+                      configuration_sha256=configuration_pin,
+                      configuration_receipt_sha256=sha256(document_bytes(receipt)).hexdigest())
+    entries[2]["request"]["url"] = check.ADS_SCRIPT_ORIGIN + "/gtm.js?id=" + descriptor["gtm_public_id"]
+    return har, descriptor, entries, {"configuration": configuration, "configuration_receipt": receipt}
+
+
+@patch.object(check, "ADS_TAG_ID_SHA256", sha256(SYNTHETIC_ADS_TAG_ID.encode("ascii")).hexdigest())
 class GrantedAdsHarTests(unittest.TestCase):
-    def project(self, har, descriptor):
-        return check.inspect(har, descriptor, "c" * 64, "d" * 64)
+    def project(self, har, descriptor, **provider):
+        return check.inspect(har, descriptor, "c" * 64, "d" * 64, **provider)
 
     def test_canonical_and_india_project_only_redacted_network_fields(self):
         for path in (check.UAE, check.INDIA):
@@ -62,6 +96,105 @@ class GrantedAdsHarTests(unittest.TestCase):
                 encoded = json.dumps(result)
                 for raw in (descriptor["gtm_public_id"], descriptor["ads_tag_id"], POLICY, "synthetic-private-consent"):
                     self.assertNotIn(raw, encoded)
+
+    def test_regional_english_projects_each_exact_route_and_keeps_fixture_status(self):
+        for path in (DE, FR, TW):
+            with self.subTest(path=path):
+                har, descriptor, entries, provider = regional_fixture(path)
+                entries[4]["request"]["url"] = check.SITE + "/wp-json/bsre/v1/offplan-country/" + path.strip("/") + "/ad-choice"
+                result = self.project(har, descriptor, **provider)
+                self.assertEqual(result["status"], "SYNTHETIC_FIXTURE_ONLY")
+                fields = result["network_fields"]
+                self.assertEqual(fields["landing_url"], check.SITE + path)
+                self.assertEqual(fields["page_id"], descriptor["page_id"])
+                self.assertEqual(fields["configuration_sha256"], descriptor["configuration_sha256"])
+                self.assertEqual(fields["runtime_csp_sha256"], sha256(POLICY.encode()).hexdigest())
+                self.assertTrue(result["independent_browser_review_required"])
+                self.assertFalse(result["conversion_absence_verified"])
+                self.assertFalse(result["provider_health_verified"])
+                self.assertFalse(result["launch_authorized"])
+                self.assertNotIn(descriptor["configuration_receipt_sha256"], json.dumps(result))
+
+    def test_regional_requires_the_phone_profile_and_both_provider_documents(self):
+        har, descriptor, _, provider = regional_fixture()
+        for changes in ({"profile": "r7"}, {"configuration_receipt_sha256": ""},
+                        {"landing_url": check.SITE + "/off-plan-dubai-de-de/"},
+                        {"landing_url": check.SITE + "/off-plan-dubai-en-xx/"},
+                        {"landing_url": check.SITE + check.INDIA},
+                        {"page_id": check.INDIA_PAGE_ID}, {"page_id": 0}):
+            with self.subTest(changes=changes), self.assertRaises(ValueError):
+                self.project(har, descriptor | changes, **provider)
+        for missing in provider:
+            with self.subTest(missing=missing), self.assertRaises(ValueError):
+                self.project(har, descriptor, **{key: value for key, value in provider.items() if key != missing})
+        legacy = {key: value for key, value in descriptor.items() if key in check.REVIEW_FIELDS}
+        with self.assertRaises(ValueError):
+            self.project(har, legacy | {"schema": check.SCHEMA})
+
+    def test_regional_configuration_and_receipt_must_match_route_policy_and_hash(self):
+        for document, field, value in (
+            ("configuration_receipt", "route_path", FR),
+            ("configuration_receipt", "configuration_sha256", "f" * 64),
+            ("configuration_receipt", "hosted_route_receipt_sha256", None),
+            ("configuration_receipt", "ads_destinations_sha256", None),
+            ("configuration_receipt", "configuration_evidence_matched", False),
+            ("configuration_receipt", "provider_independently_checked", True),
+            ("ads", "destination_sha256", "f" * 64),
+            ("wordpress", "url", check.SITE + FR),
+            ("wordpress", "page_id", 30001),
+            ("wordpress", "country_notice_version", "bsre-en-fr-offplan-ads-review-v1"),
+            ("wordpress", "archive_sha256", check.PHONE_RELEASE.recovery_sha256),
+            ("wordpress", "archive_sha256", R7_RELEASE.forward_sha256),
+            ("wordpress", "advertising_enabled", False),
+            ("wordpress", "provenance", "UNAUTHENTICATED"),
+            ("wordpress", "observed_at_utc", "2026-11-30T00:00:03Z"),
+        ):
+            with self.subTest(document=document, field=field, value=value):
+                har, descriptor, _, provider = regional_fixture()
+                target = provider["configuration_receipt"] if document == "configuration_receipt" else provider["configuration"][document]
+                if value is None:
+                    del target[field]
+                else:
+                    target[field] = value
+                with self.assertRaises(ValueError):
+                    self.project(har, descriptor, **provider)
+
+    def test_regional_requires_exact_tag_ids_even_when_the_har_and_descriptor_agree(self):
+        for field, index, path, wrong_id in (
+            ("gtm_public_id", 2, "/gtm.js", "GTM-WRONG"),
+            ("ads_tag_id", 3, "/gtag/js", "AW-8888888888"),
+        ):
+            with self.subTest(field=field):
+                har, descriptor, entries, provider = regional_fixture()
+                descriptor[field] = wrong_id
+                entries[index]["request"]["url"] = check.ADS_SCRIPT_ORIGIN + path + "?id=" + wrong_id
+                with self.assertRaisesRegex(ValueError, "exact regional GTM and Ads tag identities"):
+                    self.project(har, descriptor, **provider)
+
+    def test_regional_capture_rejects_mixed_landings_and_runtime_requests(self):
+        har, descriptor, entries, provider = regional_fixture()
+        runtime_url = entries[1]["request"]["url"]
+        for url in (
+            check.SITE + FR,
+            check.SITE + TW.removesuffix("/"),
+            check.SITE + "/off-plan-dubai-zh-hant-tw/",
+            check.SITE + "/off-plan-dubai-en-xx/",
+            check.SITE + check.UAE,
+            check.SITE + check.INDIA,
+            check.SITE + check.ENDPOINTS[check.UAE][1] + "?purpose=advertising&scope=off-plan",
+            runtime_url.replace(DE.strip("/"), FR.strip("/")),
+            runtime_url.replace(DE.strip("/"), "off-plan-dubai-de-de"),
+            runtime_url + "&gclid=",
+            check.SITE + DE + "?gclid=",
+            check.SITE + "/?rest_route=%2Fbsre%2Fv1%2Foffplan-country%2Foff-plan-dubai-en-tw%2Fad-runtime",
+        ):
+            with self.subTest(url=url):
+                entries.append(request(url, 3))
+                try:
+                    with self.assertRaises(ValueError):
+                        self.project(har, descriptor, **provider)
+                finally:
+                    entries.pop()
 
     def test_holds_missing_duplicate_wrong_tag_and_wrong_frame(self):
         for change in ("missing", "duplicate", "tag", "stage", "route", "csp"):
@@ -142,6 +275,36 @@ class GrantedAdsHarTests(unittest.TestCase):
             invalid = subprocess.run(entrypoint + [sha256(dupe).hexdigest()] + review_args, capture_output=True, check=False)
             self.assertNotEqual(invalid.returncode, 0)
             self.assertNotIn(b"synthetic-sensitive", invalid.stderr)
+
+    def test_regional_cli_hashes_both_provider_files(self):
+        har, descriptor, _, provider = regional_fixture()
+        with TemporaryDirectory() as directory:
+            folder = Path(directory)
+            har_path, review_path = folder / "local.har", folder / "review.json"
+            har_body, review_body = document_bytes(har), document_bytes(descriptor)
+            har_path.write_bytes(har_body)
+            review_path.write_bytes(review_body)
+            cmd = [str(Path(check.__file__)), str(har_path), sha256(har_body).hexdigest(),
+                   str(review_path), sha256(review_body).hexdigest()]
+            provider_files = []
+            for name, document in provider.items():
+                path = folder / f"{name}.json"
+                body = document_bytes(document)
+                path.write_bytes(body)
+                provider_files.append((path, body))
+                cmd.extend((f"--provider-{name.replace('_', '-')}", str(path)))
+            with patch.object(sys, "argv", cmd):
+                with redirect_stdout(StringIO()) as output:
+                    check.main()
+                self.assertEqual(json.loads(output.getvalue())["status"], "SYNTHETIC_FIXTURE_ONLY")
+                for path, body in provider_files:
+                    with self.subTest(path=path.name):
+                        path.write_bytes(body + b" ")
+                        with redirect_stderr(StringIO()) as error, self.assertRaises(SystemExit) as failure:
+                            check.main()
+                        self.assertEqual(failure.exception.code, 1)
+                        self.assertIn("HAR evidence held", error.getvalue())
+                        path.write_bytes(body)
 
 
 if __name__ == "__main__":

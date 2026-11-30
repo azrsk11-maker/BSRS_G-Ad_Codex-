@@ -18,7 +18,7 @@ from release_review_common import PHONE_RELEASE, R7_RELEASE, REGIONAL_ADVERTISIN
 
 sys.path.insert(0, str(Path(__file__).with_name("measurement-release")))
 try:
-    from check_gtm_exports import MAX_JSON_BYTES as MAX_GTM_JSON_BYTES
+    from check_gtm_exports import MAX_JSON_BYTES as MAX_GTM_JSON_BYTES, PUBLIC_ID as GTM_PUBLIC_ID
     from check_gtm_publication import GTM_CAPTURE_SHA256, verify_publication_documents
 finally:
     sys.path.pop(0)

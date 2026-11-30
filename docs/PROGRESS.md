@@ -1,3 +1,9 @@
+## Regional conversion network evidence · 30 November 2026
+
+The offline HAR inspector now supports the 0.2.31 English routes for Germany, France and Taiwan. It checks the exact native page, reviewed provider configuration and archive policy, and verified Ads and GTM tag identities. The existing UAE and India evidence format remains supported. Frame, consent, console and conversion observations still require separate review. [Network evidence procedure](../tools/offplan-lead-first/README.md#current-off-plan-release-review)
+
+A direct public read found the UAE form online and all four proposed international English routes returning 404. The live UAE phone pattern failed to compile in HTML Unicode-sets mode while the reviewed correction compiled. The linked notice still lacks an optional-measurement disclosure. The reads executed no page scripts and sent no forms or conversions.
+
 ## Delivery reconciliation and Ads group handoff · 30 November 2026
 
 The 0.2.31 delivery review now checks both the lead and transaction fingerprints against the same signed receipt in the private Lead Sheet and Marketing Inbox. The historical R7 evidence format remains v1. The one approved and previously reconciled TEST remains excluded. The offline Ads group reconciler verifies the exact paused additions and unchanged prior rows, then writes only the observed saved IDs to a private downstream scope. Provider Preview and a separate group-creation decision remain open. All 268 off-plan tests passed. [Hosted delivery procedure](../tools/offplan-lead-first/README.md#current-off-plan-release-review) · [Native child procedure](../tools/offplan-lead-first/native-paused/README.md)
