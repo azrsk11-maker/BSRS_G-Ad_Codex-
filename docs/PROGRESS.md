@@ -1,3 +1,7 @@
+## Read-only localized privacy capture · 30 November 2026
+
+The v3 review now has native and anonymous notice collectors and a join command. The native collector uses the reviewed read-only WordPress bootstrap and returns only the selected published notice records. The anonymous collector reads the approved forms and notice HTML. The join binds their exact digests and chronology to the hosted form IDs and verifies the exact articles. The functions create no publication or Ads permissions. [Private capture procedure](../tools/offplan-lead-first/README.md#collect-v3-published-privacy-evidence)
+
 ## Hosted evidence contract for 0.2.35 · 30 November 2026
 
 The v3 current release review recognizes exact 0.2.35 forward and 0.2.36 recovery. It retains the strict phone, same-receipt delivery, GTM and locale checks, adds exact native and public localized notice evidence, and accepts the supported English provider routes with the appropriate reviewed scope. A selected route without a supported provider binding holds release. The local v9 technical proof includes nine retained receipts. A stock first upgrade and restore preserved the legacy site and all four Enquiries tables. Current hosted and owner evidence remain open. [Evidence contract](../tools/offplan-lead-first/README.md#current-off-plan-release-review)
