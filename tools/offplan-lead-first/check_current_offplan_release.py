@@ -17,6 +17,7 @@ from release_review_ads import ADS_DOCUMENTS, check_budget_assignments, planned_
 from release_review_authority import AUTHORITY_DOCUMENTS, verify_authority_evidence
 from release_review_common import (
     FORWARD_SHA256, FORWARD_VERSION, PHONE_RELEASE, R7_RELEASE, RECOVERY_SHA256, RECOVERY_VERSION,
+    STRICT_RELEASES, WITHDRAWAL_REVIEW_RELEASE,
 )
 from release_review_discovery import DISCOVERY_DOCUMENT, verify_discovery_evidence
 from release_review_hosted import (
@@ -32,11 +33,22 @@ REPORT_SCHEMA = "bsre.offplan.current-release-report.v1"
 PHONE_REVIEW_SCHEMA = "bsre.offplan.current-release-review.v2"
 PHONE_REPORT_SCHEMA = "bsre.offplan.current-release-report.v2"
 PHONE_PROFILE = "phone-pattern"
+WITHDRAWAL_REVIEW_SCHEMA = "bsre.offplan.current-release-review.v3"
+WITHDRAWAL_REPORT_SCHEMA = "bsre.offplan.current-release-report.v3"
+WITHDRAWAL_PROFILE = "german-withdrawal"
+SUCCESSOR_PROFILES = {
+    PHONE_REVIEW_SCHEMA: (PHONE_PROFILE, PHONE_REPORT_SCHEMA, PHONE_RELEASE),
+    WITHDRAWAL_REVIEW_SCHEMA: (WITHDRAWAL_PROFILE, WITHDRAWAL_REPORT_SCHEMA, WITHDRAWAL_REVIEW_RELEASE),
+}
 R7_SHA256 = "26fcfdfd55b2a675a3a569a2ba2a60c02a825ee5f35e7fd374d1934481d90807"
 PHONE_PREFLIGHT_SHA256 = "83a6800f3193e8c5fa4ebb5eb249e580591640325c0d8a423346e09c9a869aa2"
+WITHDRAWAL_PREFLIGHT_SHA256 = "3c8b636e06cf7ee6705dc0abe6a525fb8d631f198f4e16e39cbd9bc2821eff55"
 PHONE_TECHNICAL_EVIDENCE = {
     "archive_replay", "forward_native", "recovery_native", "scoped_recovery", "first_upgrade_restore",
     "excluded_test",
+}
+WITHDRAWAL_TECHNICAL_EVIDENCE = PHONE_TECHNICAL_EVIDENCE | {
+    "forward_chrome_withdrawal", "recovery_chrome_withdrawal", "chrome_peer_invalidation",
 }
 TECHNICAL_DOCUMENT = "technical_preflight"
 POSTLAUNCH_DOCUMENTS = ("ads_serving", "ads_serving_destinations", "provider_paid_receipt", "provider_paid_evidence")
@@ -111,8 +123,9 @@ def read_manifest(path, approved_review_sha256, now):
     review = read_pinned(path, approved_review_sha256)
     base_fields = {"schema", "scope", "not_before_utc", "documents"}
     require(isinstance(review, dict))
-    if review.get("schema") == PHONE_REVIEW_SCHEMA:
-        require(exact_fields(review, base_fields | {"profile"}) and review["profile"] == PHONE_PROFILE)
+    if review.get("schema") in SUCCESSOR_PROFILES:
+        require(exact_fields(review, base_fields | {"profile"})
+                and review["profile"] == SUCCESSOR_PROFILES[review["schema"]][0])
         allowed_documents = DOCUMENTS | set(GTM_PUBLICATION_DOCUMENTS)
     else:
         require(exact_fields(review, base_fields) and review["schema"] == REVIEW_SCHEMA)
@@ -137,25 +150,31 @@ def read_documents(directory, pins):
 
 
 def verify_technical(document, pin, fixture, *, release=R7_RELEASE):
-    phone = release == PHONE_RELEASE
-    expected_pin = PHONE_PREFLIGHT_SHA256 if phone else R7_SHA256
-    version = "v8" if phone else "v7"
+    if release == WITHDRAWAL_REVIEW_RELEASE:
+        version, expected_pin, members = "v9", WITHDRAWAL_PREFLIGHT_SHA256, 62
+        evidence = WITHDRAWAL_TECHNICAL_EVIDENCE
+    elif release == PHONE_RELEASE:
+        version, expected_pin, members = "v8", PHONE_PREFLIGHT_SHA256, 59
+        evidence = PHONE_TECHNICAL_EVIDENCE
+    else:
+        version, expected_pin, members = "v7", R7_SHA256, 59
+        evidence = None
     require(fixture or pin == expected_pin)
     require(document["schema"] == f"bsre.private.offplan-current-release-preflight.{version}"
             and document["status"] == "HOLD" and document["launch_ready"] is False
             and document["production_change_authorized"] is False)
-    if phone:
+    if evidence is not None:
         require(exact_fields(document, {
             "schema", "status", "launch_ready", "production_change_authorized", "archives",
             "delivery_test", "evidence_sha256",
-        }) and exact_fields(document["evidence_sha256"], PHONE_TECHNICAL_EVIDENCE)
+        }) and exact_fields(document["evidence_sha256"], evidence)
             and all(digest(value) for value in document["evidence_sha256"].values())
             and exact_fields(document["archives"], {release.forward_version, release.recovery_version}))
     forward = document["archives"][release.forward_version]
     recovery = document["archives"][release.recovery_version]
     require(forward["sha256"] == release.forward_sha256 and recovery["sha256"] == release.recovery_sha256
             and recovery["base_archive_sha256"] == release.forward_sha256
-            and forward["members"] == recovery["members"] == 59)
+            and forward["members"] == recovery["members"] == members)
     test = document["delivery_test"]
     require(all(test[key] is False for key in ("conversion_sent", "eligible_for_measurement", "replayed_here"))
             and all(type(test[key]) is int and test[key] == 1 for key in ("matched_inbox_messages", "matched_sheet_rows")))
@@ -227,7 +246,7 @@ def verify_postlaunch(documents, pins, ads, now, *, route=UAE, release=R7_RELEAS
             and receipt["archive_sha256"] == release.forward_sha256 and receipt["replayed"] is False
             and any(row["country"] == country and all(row[key] == click[key] for key in ("campaign_id", "ad_group_id", "ad_id"))
                     and row["final_url"] == click["url"] for row in documents["ads_destination_review"]["ads"]))
-    if release == PHONE_RELEASE:
+    if release in STRICT_RELEASES:
         page_id = INDIA_PAGE_ID if india else CANONICAL_PAGE_ID
         transaction = receipt["transaction_id_sha256"]
         require(type(receipt["page_id"]) is int and receipt["page_id"] == page_id
@@ -255,7 +274,7 @@ def measurement_documents(ads, *, release=R7_RELEASE, fixture=False):
     documents = MEASUREMENT_DOCUMENTS if ads is None or UAE in routes else ("hosted_measurement_checks",)
     if INDIA in routes:
         documents += INDIA_MEASUREMENT_DOCUMENTS
-    if release == PHONE_RELEASE:
+    if release in STRICT_RELEASES:
         if not fixture:
             documents += GTM_PUBLICATION_DOCUMENTS
         for path, route_documents in REGIONAL_MEASUREMENT_DOCUMENTS.items():
@@ -288,7 +307,7 @@ def verify_keyword_urls(documents, pins, *, not_before, now, release=R7_RELEASE)
         keyword_review=documents[keyword_review_name], keyword_review_sha256=pins[keyword_review_name], now=now,
     )
     require(result["account_auto_tagging_enabled"] is True)
-    if release == PHONE_RELEASE:
+    if release in STRICT_RELEASES:
         require(result.get("reviewed_positive_keyword_locales_matched") is True)
     return result
 
@@ -308,7 +327,7 @@ def verify_archived_postlaunch(documents, pins, ads, *, not_before, now, route, 
     )
     require(route in configuration["configured_routes"] and not configuration["provider_binding_holds"])
     verify_provider_health(documents, pins, ads, configuration, not_before=not_before, now=serving_window)
-    if release == PHONE_RELEASE and not fixture:
+    if release in STRICT_RELEASES and not fixture:
         paid_name = (INDIA_POSTLAUNCH_DOCUMENTS if route == INDIA else POSTLAUNCH_DOCUMENTS)[-1]
         require(documents[paid_name]["provider"]["live_gtm_version"]
                 == configuration["native_gtm_publication"]["live_version_id"])
@@ -350,9 +369,10 @@ def check_release(manifest_path, approved_review_sha256, *, now=None):
 
     pins = manifest["documents"]
     fixture = manifest["scope"] == "fixture"
-    release = PHONE_RELEASE if manifest["schema"] == PHONE_REVIEW_SCHEMA else R7_RELEASE
-    if release == PHONE_RELEASE:
-        report.update(schema=PHONE_REPORT_SCHEMA, profile=PHONE_PROFILE)
+    release = R7_RELEASE
+    if manifest["schema"] in SUCCESSOR_PROFILES:
+        profile, schema, release = SUCCESSOR_PROFILES[manifest["schema"]]
+        report.update(schema=schema, profile=profile)
     time_window = {"not_before": not_before, "now": now}
     gates = report["prelaunch"]
     gates["technical_archives"] = section(documents, (TECHNICAL_DOCUMENT,),

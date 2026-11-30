@@ -10,12 +10,12 @@ import sys
 
 from check_gtm_exports import VerificationError, read_json, require
 from check_gtm_publication import GTM_CAPTURE_SHA256, verify_publication
-from compose_country_review import LOCALIZED_FORWARD_SHA256, PHONE_FORWARD_SHA256
+from compose_country_review import LOCALIZED_FORWARD_SHA256
 
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 try:
-    from release_review_common import REGIONAL_ADVERTISING_POLICIES
+    from release_review_common import REGIONAL_ADVERTISING_POLICIES, STRICT_RELEASES, WITHDRAWAL_REVIEW_RELEASE
 finally:
     sys.path.pop(0)
 
@@ -27,11 +27,11 @@ AGGREGATE_PROVENANCE = "AUTHENTICATED_GOOGLE_ADS_AGGREGATE_ACTION_REPORT"
 AGGREGATE_HOLD = "Ads aggregate action reporting cannot establish transaction-level attribution or deduplication"
 LAUNCH = Path(__file__).resolve().parents[1] / "launch.json"
 FORWARD_SHA256 = "d48af0e98eaed162500cdf90ed498daa7751c6b75af4470b63facb2ab192c384"
-PHONE_FORWARD_VERSION = "0.2.31"
+REGIONAL_FORWARD_RELEASES = {pair.forward_version: pair for pair in STRICT_RELEASES}
 FORWARD_PACKAGES = {
     "0.2.26": FORWARD_SHA256,
     "0.2.29": LOCALIZED_FORWARD_SHA256,
-    PHONE_FORWARD_VERSION: PHONE_FORWARD_SHA256,
+    **{version: pair.forward_sha256 for version, pair in REGIONAL_FORWARD_RELEASES.items()},
 }
 DESTINATION_SHA256 = "41a6bcda74817721ca274095fec574e7a588d0a9e4ba983d2c03f00ecf6a04c0"
 TEST_CAPTURE_SHA256 = "20666277a989f2632a4f3278319b857becb29b460a40ed86d781c1b056ac9aa5"
@@ -90,7 +90,7 @@ def reviewed_scope():
     }
 
 
-def reviewed_route_scope(release_review, approved_sha256, now, *, path, postlaunch):
+def reviewed_route_scope(release_review, approved_sha256, now, *, path, forward_version, postlaunch):
     """Verify a separately approved paused Ads packet for the exact regional or India English route."""
     regional = path in REGIONAL_ADVERTISING_POLICIES
     require(release_review is not None and digest(approved_sha256),
@@ -109,6 +109,8 @@ def reviewed_route_scope(release_review, approved_sha256, now, *, path, postlaun
         manifest, not_before = release.read_manifest(release_review, approved_sha256, now)
         pins = manifest["documents"]
         expected_schema = release.PHONE_REVIEW_SCHEMA if regional else release.REVIEW_SCHEMA
+        if forward_version == WITHDRAWAL_REVIEW_RELEASE.forward_version:
+            expected_schema = release.WITHDRAWAL_REVIEW_SCHEMA
         expected_documents = set(ADS_DOCUMENTS) | ({"hosted_route_receipt"} if regional else set())
         require(manifest["schema"] == expected_schema and manifest["scope"] == "business"
                 and pins.keys() == expected_documents,
@@ -120,7 +122,7 @@ def reviewed_route_scope(release_review, approved_sha256, now, *, path, postlaun
         ads = verify_ads(documents, pins, not_before=not_before, now=now)
         if regional:
             public, _, _ = _check_existing_route_receipt(documents["hosted_route_receipt"], ads["routes"],
-                                                        not_before, now, release.PHONE_RELEASE)
+                                                        not_before, now, REGIONAL_FORWARD_RELEASES[forward_version])
     except VerificationError:
         raise
     except (OSError, *release.INVALID):
@@ -259,15 +261,15 @@ def review(configuration, configuration_sha256, *, gtm_export=None, gtm_observat
         regional = route in REGIONAL_ADVERTISING_POLICIES
         require(forward_version in FORWARD_PACKAGES, "Select an exact reviewed forward package version")
         require(route in (CANONICAL_ROUTE, INDIA_ROUTE) or regional, "Select a supported provider evidence route")
-        require(route != INDIA_ROUTE or forward_version in ("0.2.29", PHONE_FORWARD_VERSION),
-                f"India English requires exact forward version 0.2.29 or {PHONE_FORWARD_VERSION}")
+        require(route != INDIA_ROUTE or forward_version == "0.2.29" or forward_version in REGIONAL_FORWARD_RELEASES,
+                "India English requires exact forward version 0.2.29, 0.2.31 or 0.2.35")
         require(route != CANONICAL_ROUTE or (release_review is None and release_review_sha256 is None),
                 "The private Ads review is only used for the separately bound English routes")
         require(route != INDIA_ROUTE or (paid_receipt is None) == (paid_sha256 is None),
                 "India paid receipt evidence and its SHA-256 must be supplied together")
-        require(not regional or (forward_version == PHONE_FORWARD_VERSION and paid_receipt is None
+        require(not regional or (forward_version in REGIONAL_FORWARD_RELEASES and paid_receipt is None
                                  and paid_sha256 is None),
-                "Regional English routes require the exact phone forward profile and prelaunch configuration only")
+                "Regional English routes require a reviewed forward profile and prelaunch configuration only")
         forward_sha256 = FORWARD_PACKAGES[forward_version]
         now = datetime.now(timezone.utc)
         config = pinned(configuration, configuration_sha256, "Configuration")
@@ -278,6 +280,7 @@ def review(configuration, configuration_sha256, *, gtm_export=None, gtm_observat
         if route == INDIA_ROUTE or regional:
             path = route if regional else INDIA_PATH
             scope, binding = reviewed_route_scope(release_review, release_review_sha256, now, path=path,
+                                                  forward_version=forward_version,
                                                   postlaunch=paid_receipt is not None)
         else:
             scope = reviewed_scope()

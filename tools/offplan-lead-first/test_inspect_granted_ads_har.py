@@ -57,17 +57,18 @@ def document_bytes(document):
     return json.dumps(document).encode("utf-8")
 
 
-def regional_fixture(path=DE):
+def regional_fixture(path=DE, *, profile=check.PHONE_PROFILE):
     documents, _, _ = hosted_fixture(DE, FR, TW, release=check.PHONE_RELEASE)
     configuration_name, receipt_name = REGIONAL_MEASUREMENT_DOCUMENTS[path]
     configuration, receipt = documents[configuration_name], documents[receipt_name]
+    configuration["wordpress"]["archive_sha256"] = check.REGIONAL_PROFILES[profile].forward_sha256
     configuration_pin = sha256(document_bytes(configuration)).hexdigest()
     receipt["configuration_sha256"] = configuration_pin
     har, descriptor, entries = fixture(
         path, page_id=configuration["wordpress"]["page_id"],
         runtime_path="/wp-json/bsre/v1/offplan-country/" + path.strip("/") + "/ad-runtime",
     )
-    descriptor.update(schema=check.REGIONAL_SCHEMA, profile="phone-pattern", gtm_public_id=check.GTM_PUBLIC_ID,
+    descriptor.update(schema=check.REGIONAL_SCHEMA, profile=profile, gtm_public_id=check.GTM_PUBLIC_ID,
                       configuration_sha256=configuration_pin,
                       configuration_receipt_sha256=sha256(document_bytes(receipt)).hexdigest())
     entries[2]["request"]["url"] = check.ADS_SCRIPT_ORIGIN + "/gtm.js?id=" + descriptor["gtm_public_id"]
@@ -115,7 +116,7 @@ class GrantedAdsHarTests(unittest.TestCase):
                 self.assertFalse(result["launch_authorized"])
                 self.assertNotIn(descriptor["configuration_receipt_sha256"], json.dumps(result))
 
-    def test_regional_requires_the_phone_profile_and_both_provider_documents(self):
+    def test_regional_requires_a_reviewed_profile_and_both_provider_documents(self):
         har, descriptor, _, provider = regional_fixture()
         for changes in ({"profile": "r7"}, {"configuration_receipt_sha256": ""},
                         {"landing_url": check.SITE + "/off-plan-dubai-de-de/"},
@@ -130,6 +131,26 @@ class GrantedAdsHarTests(unittest.TestCase):
         legacy = {key: value for key, value in descriptor.items() if key in check.REVIEW_FIELDS}
         with self.assertRaises(ValueError):
             self.project(har, legacy | {"schema": check.SCHEMA})
+
+    def test_withdrawal_profile_binds_exact_regional_english_archive_and_policy(self):
+        for path in (DE, FR, TW):
+            with self.subTest(path=path):
+                har, descriptor, _, provider = regional_fixture(path, profile=check.WITHDRAWAL_PROFILE)
+                result = self.project(har, descriptor, **provider)
+                self.assertEqual(result["status"], "SYNTHETIC_FIXTURE_ONLY")
+                self.assertEqual(result["network_fields"]["landing_url"], check.SITE + path)
+                self.assertFalse(result["launch_authorized"])
+
+                with self.assertRaisesRegex(ValueError, "reviewed page, archive or advertising policy"):
+                    self.project(har, descriptor | {"profile": check.PHONE_PROFILE}, **provider)
+                wordpress = provider["configuration"]["wordpress"]
+                wordpress["archive_sha256"] = check.WITHDRAWAL_REVIEW_RELEASE.recovery_sha256
+                with self.assertRaisesRegex(ValueError, "reviewed page, archive or advertising policy"):
+                    self.project(har, descriptor, **provider)
+                wordpress["archive_sha256"] = check.WITHDRAWAL_REVIEW_RELEASE.forward_sha256
+                wordpress["country_notice_version"] = "bsre-de-offplan-ads-local-notice-v2"
+                with self.assertRaisesRegex(ValueError, "reviewed page, archive or advertising policy"):
+                    self.project(har, descriptor, **provider)
 
     def test_regional_configuration_and_receipt_must_match_route_policy_and_hash(self):
         for document, field, value in (
@@ -277,7 +298,7 @@ class GrantedAdsHarTests(unittest.TestCase):
             self.assertNotIn(b"synthetic-sensitive", invalid.stderr)
 
     def test_regional_cli_hashes_both_provider_files(self):
-        har, descriptor, _, provider = regional_fixture()
+        har, descriptor, _, provider = regional_fixture(profile=check.WITHDRAWAL_PROFILE)
         with TemporaryDirectory() as directory:
             folder = Path(directory)
             har_path, review_path = folder / "local.har", folder / "review.json"

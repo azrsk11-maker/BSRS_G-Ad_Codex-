@@ -70,18 +70,40 @@ class HostedCaptureTests(TestCase):
         self.assertEqual(result["routes"][check.INDIA]["http_status"], 404)
 
     def test_successor_observes_phone_from_response_on_every_route(self):
-        opener = Opener(PHONE_INPUT)
-        phone = check.PHONE_RELEASE
-        opener.first_party = [url.replace(VERSION, phone.forward_version) for url in opener.first_party]
-        self.review.update(forward_archive_sha256=phone.forward_sha256,
-                           public_routes={path: opener.first_party for path in self.review["public_routes"]})
-        result = capture.collect(self.review, opener)
-        self.assertEqual(result["schema"], check.PHONE_CAPTURE_SCHEMA)
         expected = [[{"pattern": PHONE_PATTERN, "required": True, "usable": True}]]
-        self.assertEqual(result["routes"][check.UAE]["phone_fields_by_form"], expected)
-        self.assertEqual(result["routes"][DE]["phone_fields_by_form"], expected)
-        self.assertEqual(result["routes"][check.INDIA]["phone_fields_by_form"], [])
-        self.assertEqual(set(result["routes"][DE]["asset_sha256_by_url"]), set(opener.first_party))
+        for release in (check.PHONE_RELEASE, check.WITHDRAWAL_REVIEW_RELEASE):
+            with self.subTest(version=release.forward_version):
+                opener = Opener(PHONE_INPUT)
+                opener.first_party = [url.replace(VERSION, release.forward_version) for url in opener.first_party]
+                review = self.review | {
+                    "forward_archive_sha256": release.forward_sha256,
+                    "public_routes": {path: opener.first_party for path in self.review["public_routes"]},
+                }
+                result = capture.collect(review, opener)
+                self.assertEqual(result["schema"], check.PHONE_CAPTURE_SCHEMA)
+                self.assertEqual(result["routes"][check.UAE]["phone_fields_by_form"], expected)
+                self.assertEqual(result["routes"][DE]["phone_fields_by_form"], expected)
+                self.assertEqual(result["routes"][check.INDIA]["phone_fields_by_form"], [])
+                self.assertEqual(set(result["routes"][DE]["asset_sha256_by_url"]), set(opener.first_party))
+
+    def test_withdrawal_crossed_identity_holds_before_any_requests(self):
+        release = check.WITHDRAWAL_REVIEW_RELEASE
+        for archive, version, message in (
+            (release.forward_sha256, VERSION, "Phone forward version or archive differs"),
+            (ARCHIVE, release.forward_version, "Phone forward version or archive differs"),
+            (release.recovery_sha256, release.forward_version, "Withdrawal recovery"),
+            (ARCHIVE, release.recovery_version, "Withdrawal recovery"),
+        ):
+            with self.subTest(archive=archive, version=version):
+                opener = Opener(PHONE_INPUT)
+                urls = [url.replace(VERSION, version) for url in opener.first_party]
+                review = self.review | {
+                    "forward_archive_sha256": archive,
+                    "public_routes": {path: urls for path in self.review["public_routes"]},
+                }
+                with self.assertRaisesRegex(ValueError, message):
+                    capture.collect(review, opener)
+                self.assertFalse(opener.urls)
 
     def test_rejects_ambiguous_or_external_asset_review_before_requests(self):
         opener = Opener()

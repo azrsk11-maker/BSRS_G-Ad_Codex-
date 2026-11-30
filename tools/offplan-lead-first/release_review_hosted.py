@@ -13,8 +13,9 @@ from urllib.parse import urlsplit
 from check_ads_settings_readback import read_plan, require
 from check_hosted_native_routes import LOCALES, OTHER_GATES, SITE, UAE, INDIA, VIEW, digest
 from check_uae_activation_scope import timestamp as hosted_timestamp
+from localized_privacy_evidence import LOCALIZED_PRIVACY_ROUTES, verify_localized_privacy
 from privacy_evidence_markup import verify_form_link, verify_notice
-from release_review_common import PHONE_RELEASE, R7_RELEASE, REGIONAL_ADVERTISING_POLICIES
+from release_review_common import R7_RELEASE, REGIONAL_ADVERTISING_POLICIES, STRICT_RELEASES, WITHDRAWAL_REVIEW_RELEASE
 
 sys.path.insert(0, str(Path(__file__).with_name("measurement-release")))
 try:
@@ -47,6 +48,8 @@ DELIVERY_SOURCES = {
 }
 APPROVED_PRIVACY_SCHEMA = "bsre.offplan.approved-privacy-review.v1"
 PRIVACY_SCHEMA = "bsre.offplan.published-privacy-evidence.v2"
+WITHDRAWAL_PRIVACY_APPROVAL = "bsre.offplan.approved-privacy-review.v2"
+WITHDRAWAL_PRIVACY_SCHEMA = "bsre.offplan.published-privacy-evidence.v3"
 MEASUREMENT_SCHEMA = "bsre.offplan.hosted-measurement-checks.v2"
 CONFIG_SCHEMA = "bsre.offplan.provider-configuration.v1"
 CANONICAL_PAGE_ID = 26751
@@ -165,7 +168,7 @@ def _same_ids(actual, expected):
 
 
 def _check_existing_route_receipt(receipt, selected, earliest, latest, release):
-    phone_fields = {"phone_pattern_verified"} if release == PHONE_RELEASE else set()
+    phone_fields = {"phone_pattern_verified"} if release in STRICT_RELEASES else set()
     _fields(receipt, {"status", "scope", "forward_archive_sha256", "version", "native_capture_utc",
                       "web_capture_utc", "public_routes", "held_routes"} | OTHER_GATES.keys() | phone_fields,
             "hosted route reconciliation")
@@ -194,7 +197,7 @@ def _check_existing_route_receipt(receipt, selected, earliest, latest, release):
 
 def _delivery(delivery, selected, public, *, release, scope_sha256, route_receipt_sha256, cutover_at,
               cutover_observed, latest):
-    phone = release == PHONE_RELEASE
+    phone = release in STRICT_RELEASES
     schema = PHONE_DELIVERY_SCHEMA if phone else DELIVERY_SCHEMA
     checked_at = _observation(delivery, {
         "schema", "scope_sha256", "hosted_route_receipt_sha256", "mode", "destination_before_sha256",
@@ -255,11 +258,15 @@ def _published_privacy(documents, pins, public, scope, earliest, latest, release
     approval = _document(documents, pins, "approved_privacy")
     data = _document(documents, pins, "published_privacy")
     common_fields = {"schema", "site_origin", "scope_sha256", "forward_archive_sha256"}
+    successor = release == WITHDRAWAL_REVIEW_RELEASE
+    native_fields = {"native_notice_readbacks"} if successor else set()
+    approval_schema = WITHDRAWAL_PRIVACY_APPROVAL if successor else APPROVED_PRIVACY_SCHEMA
+    public_schema = WITHDRAWAL_PRIVACY_SCHEMA if successor else PRIVACY_SCHEMA
     _fields(approval, common_fields | {"routes"}, "approved privacy review")
     checked_at = _observation(data, common_fields | {"hosted_route_receipt_sha256", "approved_privacy_sha256",
-                                                    "view", "form_responses", "notice_responses"},
+                                                    "view", "form_responses", "notice_responses"} | native_fields,
                               "AUTHENTICATED_WORDPRESS_AND_PUBLIC_DISCLOSURE_READBACK", earliest, latest)
-    require(approval["schema"] == APPROVED_PRIVACY_SCHEMA and data["schema"] == PRIVACY_SCHEMA
+    require(approval["schema"] == approval_schema and data["schema"] == public_schema
             and data["approved_privacy_sha256"] == pins["approved_privacy"]
             and data["hosted_route_receipt_sha256"] == pins["hosted_route_receipt"]
             and all(row["site_origin"] == SITE and row["scope_sha256"] == scope
@@ -270,18 +277,34 @@ def _published_privacy(documents, pins, public, scope, earliest, latest, release
     approved_routes = _fields(approval["routes"], public.keys(), "approved privacy route scope")
     forms = _fields(data["form_responses"], public.keys(), "public form response scope")
     notices = set()
+    localized_urls = {}
+    notice_ids = set(public.values()) | PROTECTED_PAGE_IDS | {26761}
     for path, route in approved_routes.items():
+        if successor and path in LOCALIZED_PRIVACY_ROUTES:
+            require(isinstance(route, dict) and type(route.get("page_id")) is int and route["page_id"] == public[path]
+                    and _privacy_url(route.get("privacy_url")) and type(route.get("notice_page_id")) is int
+                    and route["notice_page_id"] > 0 and route["notice_page_id"] not in notice_ids,
+                    "Expected a distinct approved localized notice ID and the exact form page")
+            notice_ids.add(route["notice_page_id"])
+            localized_urls[path] = route["privacy_url"]
+            continue
         _fields(route, ROUTE_PRIVACY_FIELDS, "approved privacy route")
         require(type(route["page_id"]) is int and route["page_id"] == public[path]
                 and route["locale"] == LOCALES[path] and _privacy_url(route["privacy_url"])
-                and (path != UAE or route["privacy_url"] == CANONICAL_PRIVACY_URL)
+                and (path != UAE and not successor or route["privacy_url"] == CANONICAL_PRIVACY_URL)
+                and (not successor or route["fragment_locale"] == "en")
                 and isinstance(route["fragment_locale"], str) and digest(route["fragment_sha256"])
                 and type(route["preference_validity_days"]) is int and route["preference_validity_days"] == 180
                 and all(route[key] is True for key in APPROVED_PRIVACY_DISCLOSURES),
                 "Approved privacy wording and notice identity are required for each exact hosted route")
         notices.add((route["privacy_url"], route["fragment_locale"], route["fragment_sha256"]))
         verify_form_link(forms[path], SITE + path, route["locale"], route["privacy_url"])
-    responses = _fields(data["notice_responses"], {url for url, _, _ in notices}, "public notice response scope")
+    responses = _fields(data["notice_responses"], {url for url, _, _ in notices} | set(localized_urls.values()),
+                        "public notice response scope")
+    if successor:
+        native_notices = _fields(data["native_notice_readbacks"], set(localized_urls.values()), "native notice readback scope")
+        for path, url in localized_urls.items():
+            verify_localized_privacy(path, approved_routes[path], forms[path], responses[url], native_notices[url])
     for url, locale, fragment_sha256 in sorted(notices):
         verify_notice(responses[url], url, locale, fragment_sha256)
     return checked_at
@@ -505,15 +528,20 @@ def verify_measurement_evidence(documents, pins, ads, hosted, *, not_before, now
     for path, row in checks["routes"].items():
         _fields(row, {"page_id", "granted_ads_transport"} | NO_EVENT_COUNTERS | BROWSER_CHECKS,
                 "hosted measurement observation")
+        applicable = BROWSER_CHECKS
+        if release == WITHDRAWAL_REVIEW_RELEASE and path in LOCALIZED_PRIVACY_ROUTES:
+            if LOCALIZED_PRIVACY_ROUTES[path].variant == "INTAKE_ONLY":
+                require(row["withdrawal_retired_runtime"] is False, "An intake-only route has no Ads runtime to retire")
+                applicable = BROWSER_CHECKS - {"withdrawal_retired_runtime"}
         require(type(row["page_id"]) is int and row["page_id"] == hosted["public_routes"][path]
                 and all(type(row[key]) is int and row[key] == 0 for key in NO_EVENT_COUNTERS)
-                and all(row[key] is True for key in BROWSER_CHECKS),
+                and all(row[key] is True for key in applicable),
                 "Hosted default denial, withdrawal and privacy require observed no-conversion evidence on every selected route")
     configured = {}
     cutover_at = max(earliest, _utc(hosted.get("cutover_observed_at_utc")))
     gtm_publication = None
     supported_routes = (UAE, INDIA)
-    if release == PHONE_RELEASE:
+    if release in STRICT_RELEASES:
         supported_routes += tuple(REGIONAL_MEASUREMENT_DOCUMENTS)
         if not fixture:
             gtm_publication = _gtm_publication(documents, pins, cutover_at, observed)
@@ -525,6 +553,9 @@ def verify_measurement_evidence(documents, pins, ads, hosted, *, not_before, now
     evidence_digests = {checks["source_evidence_sha256"]}
     for path, row in checks["routes"].items():
         configuration = configured.get(path, {})
+        if release == WITHDRAWAL_REVIEW_RELEASE and not configuration:
+            require(row["granted_ads_transport"] is None, "Unsupported successor route must remain held")
+            continue
         configured_at = _utc(configuration["observed_at_utc"]) if configuration else privacy_at
         capture_digest = _verify_granted_ads_transport(
             row["granted_ads_transport"], path, row["page_id"], configuration, max(privacy_at, configured_at), observed,

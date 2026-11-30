@@ -14,6 +14,10 @@ import check_provider_receipt as checker
 import test_check_provider_receipt as provider_fixture
 
 
+PHONE_SCOPE = ("bsre.offplan.current-release-review.v2", "phone-pattern")
+WITHDRAWAL_SCOPE = ("bsre.offplan.current-release-review.v3", "german-withdrawal")
+
+
 @contextmanager
 def fixed_now(day=27):
     class FixtureClock(datetime):
@@ -37,7 +41,7 @@ class IndiaProviderTests(unittest.TestCase):
         self.synthetic_ads_evidence = evidence
         self.documents = evidence("IN")
 
-    def packet(self, documents=None, *, scope="business", phone_profile=False):
+    def packet(self, documents=None, *, scope="business", profile=None):
         # A synthetic fixture emulates the layout of a separately approved packet.
         # The checker never treats a fixture-scope production input as approval.
         documents = self.documents if documents is None else documents
@@ -50,8 +54,8 @@ class IndiaProviderTests(unittest.TestCase):
             "schema": "bsre.offplan.current-release-review.v1", "scope": scope,
             "not_before_utc": "2026-11-27T19:00:00Z", "documents": pins,
         }
-        if phone_profile:
-            manifest.update(schema="bsre.offplan.current-release-review.v2", profile="phone-pattern")
+        if profile:
+            manifest.update(schema=profile[0], profile=profile[1])
         manifest_pin = provider_fixture.put_json(self.manifest, manifest)
         binding = {}
         if all(key in pins for key in ("ads_scope", "ads_staged", "ads_destination_review", "ads_destinations")):
@@ -164,6 +168,34 @@ class IndiaProviderTests(unittest.TestCase):
         self.providers.assert_held(result)
         self.assertEqual(result["reason"], "Select an exact reviewed forward package version")
 
+    def test_india_withdrawal_forward_requires_approved_v3_and_pins_paid_receipt(self):
+        release = checker.WITHDRAWAL_REVIEW_RELEASE
+        config = self.configuration()
+        config["wordpress"]["archive_sha256"] = release.forward_sha256
+        with fixed_now():
+            manifest_pin, binding = self.packet(profile=WITHDRAWAL_SCOPE)
+            args = self.inputs(manifest_pin, config=config) | {"forward_version": release.forward_version}
+            result = checker.review(**args)
+            self.providers.assert_held(result, configured=True)
+            self.assertEqual({key: result[key] for key in binding}, binding)
+            self.providers.assert_held(checker.review(**(args | {"release_review_sha256": "0" * 64})))
+
+            paid = self.paid(binding)
+            paid["receipt"]["archive_sha256"] = release.forward_sha256
+            paid_args = self.inputs(manifest_pin, config=config, paid=paid) | {"forward_version": release.forward_version}
+            matched = checker.review(**paid_args)
+            self.assertEqual(matched["status"], "MATCHED_GENUINE_PAID_RECEIPT_EVIDENCE")
+            self.assertFalse(matched["activation_authorized"])
+            paid["receipt"]["archive_sha256"] = release.recovery_sha256
+            changed = self.inputs(manifest_pin, config=config, paid=paid) | {"forward_version": release.forward_version}
+            self.providers.assert_held(checker.review(**changed), configured=True)
+
+            for profile, scope in ((None, "business"), (PHONE_SCOPE, "business"), (WITHDRAWAL_SCOPE, "fixture")):
+                with self.subTest(profile=profile, scope=scope):
+                    manifest_pin, _ = self.packet(scope=scope, profile=profile)
+                    args = self.inputs(manifest_pin, config=config) | {"forward_version": release.forward_version}
+                    self.providers.assert_held(checker.review(**args))
+
     def test_regional_phone_configuration_uses_the_exact_reviewed_ads_and_hosted_route(self):
         with patch.object(sys, "path", [str(checker.LAUNCH.parent), *sys.path]):
             from test_release_review_hosted import PHONE_RELEASE, fixture
@@ -177,7 +209,7 @@ class IndiaProviderTests(unittest.TestCase):
                 hosted = fixture(*paths, release=PHONE_RELEASE)[0]["hosted_route_receipt"]
                 hosted.update(native_capture_utc="2026-11-27 19:04:00 UTC",
                               web_capture_utc="2026-11-27 19:05:00 UTC")
-                manifest_pin, binding = self.packet(ads | {"hosted_route_receipt": hosted}, phone_profile=True)
+                manifest_pin, binding = self.packet(ads | {"hosted_route_receipt": hosted}, profile=PHONE_SCOPE)
 
                 config = self.configuration()
                 config["wordpress"].update(url=site + path,
@@ -212,6 +244,38 @@ class IndiaProviderTests(unittest.TestCase):
                 self.providers.assert_held(checker.review(**(args | {"route": "/off-plan-dubai-fr-fr/"})))
                 (self.folder / "hosted_route_receipt.json").write_bytes(b"{}")
                 self.providers.assert_held(checker.review(**args))
+
+    def test_regional_withdrawal_forward_requires_approved_v3_and_exact_hosted_route(self):
+        with patch.object(sys, "path", [str(checker.LAUNCH.parent), *sys.path]):
+            from test_release_review_hosted import PHONE_RELEASE, fixture
+
+        release = checker.WITHDRAWAL_REVIEW_RELEASE
+        site = checker.reviewed_scope()["url"].removesuffix("/enquire/off-plan/")
+        for path, (country, policy_version) in checker.REGIONAL_ADVERTISING_POLICIES.items():
+            with self.subTest(path=path), fixed_now():
+                ads = self.synthetic_ads_evidence(country)
+                paths = tuple(dict.fromkeys(row["final_url"].removeprefix(site)
+                                            for row in ads["ads_destination_review"]["ads"]))
+                phone = fixture(*paths, release=PHONE_RELEASE)[0]["hosted_route_receipt"]
+                phone.update(native_capture_utc="2026-11-27 19:04:00 UTC",
+                             web_capture_utc="2026-11-27 19:05:00 UTC")
+                hosted = phone | {"forward_archive_sha256": release.forward_sha256, "version": release.forward_version}
+                config = self.configuration()
+                config["wordpress"].update(url=site + path, page_id=hosted["public_routes"][path],
+                                           archive_sha256=release.forward_sha256, country_notice_version=policy_version)
+                manifest_pin, _ = self.packet(ads | {"hosted_route_receipt": hosted}, profile=WITHDRAWAL_SCOPE)
+                args = self.inputs(manifest_pin, config=config) | {"route": path, "forward_version": release.forward_version}
+                result = checker.review(**args)
+                self.providers.assert_held(result, configured=True)
+                self.assertEqual(result["route_path"], path)
+                self.assertEqual(result["hosted_route_receipt_sha256"],
+                                 sha256((self.folder / "hosted_route_receipt.json").read_bytes()).hexdigest())
+                self.providers.assert_held(checker.review(**(args | {"paid_sha256": "1" * 64})))
+                for local in ("/off-plan-dubai-de-de/", "/off-plan-dubai-fr-fr/", "/off-plan-dubai-zh-hant-tw/"):
+                    self.providers.assert_held(checker.review(**(args | {"route": local})))
+                for profile, receipt in ((PHONE_SCOPE, hosted), (WITHDRAWAL_SCOPE, phone)):
+                    wrong_pin, _ = self.packet(ads | {"hosted_route_receipt": receipt}, profile=profile)
+                    self.providers.assert_held(checker.review(**(args | {"release_review_sha256": wrong_pin})))
 
     def test_mixed_stage_scope_and_later_day_paid_receipt_remain_bound_to_india_ad(self):
         documents = self.synthetic_ads_evidence("AE", "IN")

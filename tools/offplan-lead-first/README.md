@@ -27,6 +27,12 @@ The manifest has schema `bsre.offplan.current-release-review.v1`, scope `busines
 
 For the exact 0.2.31 forward and 0.2.32 recovery pair, use schema `bsre.offplan.current-release-review.v2` and add `"profile": "phone-pattern"` inside the independently hash-pinned manifest. Supply the separately pinned v8 technical preflight and current hosted, provider and authority documents for the same pair. The anonymous route checker verifies the required phone rule rendered in each selected published form. Recheck the hosted version and exact recovery separately at cutover. The v1 manifest and its R7 replay keep their original inputs. India Ads-only evidence continues to use its existing v1 manifest.
 
+For the exact 0.2.35 forward and 0.2.36 recovery pair, use schema `bsre.offplan.current-release-review.v3` with `"profile": "german-withdrawal"` and the pinned v9 technical preflight. Use fresh hosted and provider evidence for 0.2.35. The existing strict phone, lead-and-transaction matching, native GTM, locale and consent checks still apply. The v9 proof also binds the initial upgrade and restore, scoped recovery and three Chrome withdrawal receipts.
+
+The v3 manifest uses `bsre.offplan.approved-privacy-review.v2` and `bsre.offplan.published-privacy-evidence.v3`. For each published German, French or Traditional Chinese route, the reviewed entry includes `page_id`, `locale`, `privacy_url`, `notice_page_id`, `notice_block_sha256` and `notice_variant`. The published document adds `native_notice_readbacks`, keyed by exact notice URL, with the published root WordPress page identity and raw editor block. Reconcile the exact visible public article and the form link with `hreflang`. Use the canonical English disclosure on the other routes. The intake-only French and Traditional Chinese pages have no Ads runtime to retire.
+
+The 0.2.35 provider checker supports UAE, India English and the Germany, France and Taiwan English routes. India and regional English require their separately pinned v3 scope packet. Use `german-withdrawal` for the matching regional HAR descriptor. A selected route outside this provider scope remains held. The recovery package stays outside the forward evidence scope. Publication and activation decisions remain separate.
+
 | Section | Reviewed receipt names and purpose |
 | --- | --- |
 | Review packages | `technical_preflight` is the exact retained R7 receipt for the two archives and the earlier reconciled, excluded TEST. |

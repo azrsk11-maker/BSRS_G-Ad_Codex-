@@ -1,6 +1,10 @@
+## Hosted evidence contract for 0.2.35 · 30 November 2026
+
+The v3 current release review recognizes exact 0.2.35 forward and 0.2.36 recovery. It retains the strict phone, same-receipt delivery, GTM and locale checks, adds exact native and public localized notice evidence, and accepts the supported English provider routes with the appropriate reviewed scope. A selected route without a supported provider binding holds release. The local v9 technical proof includes nine retained receipts. A stock first upgrade and restore preserved the legacy site and all four Enquiries tables. Current hosted and owner evidence remain open. [Evidence contract](../tools/offplan-lead-first/README.md#current-off-plan-release-review)
+
 ## Private review kit for German withdrawal · 30 November 2026
 
-The v3 kit pins the 0.2.35 forward, 0.2.36 recovery, dated preimage, optional discovery companion and the four notice review items. Direct derivation from 0.2.35 reproduces the retained 0.2.36 bytes exactly. Earlier kit profiles remain available under their own digests. Current hosted and provider evidence checks retain their existing version scope. [Review guide](../tools/offplan-lead-first/wordpress-withdrawal-review-kit.md)
+The v3 kit pins the 0.2.35 forward, 0.2.36 recovery, dated preimage, optional discovery companion and the four notice review items. Direct derivation from 0.2.35 reproduces the retained 0.2.36 bytes exactly. Earlier kit profiles remain available under their own digests. [Review guide](../tools/offplan-lead-first/wordpress-withdrawal-review-kit.md)
 
 ## German withdrawal during a measurement or intake hold · 30 November 2026
 
