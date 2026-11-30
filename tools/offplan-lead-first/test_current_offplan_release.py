@@ -95,7 +95,7 @@ class CurrentOffplanReleaseTests(TestCase):
         hosted["published_privacy"]["approved_privacy_sha256"] = self.write("approved_privacy", hosted["approved_privacy"])
         return hosted_pin
 
-    def add_keyword_urls(self, documents, pins):
+    def add_keyword_urls(self, documents, pins, *, release=checker.R7_RELEASE):
         capture_key, review_key = checker.KEYWORD_URL_DOCUMENTS
         scope = documents["ads_scope"]
         capture = {
@@ -105,8 +105,10 @@ class CurrentOffplanReleaseTests(TestCase):
             "customer": {"tracking_url_template": "", "final_url_suffix": "", "auto_tagging_enabled": True},
             "campaigns": {}, "groups": {}, "ads": {}, "positive_keyword_views": {},
         }
+        phone = release == checker.PHONE_RELEASE
         review = {
-            "schema": url_options.KEYWORD_REVIEW_SCHEMA, "account_id": scope["account_id"],
+            "schema": url_options.LOCALE_KEYWORD_REVIEW_SCHEMA if phone else url_options.KEYWORD_REVIEW_SCHEMA,
+            "account_id": scope["account_id"],
             "scope_sha256": pins["ads_scope"], "groups": {},
         }
         for index, row in enumerate(documents["ads_destination_review"]["ads"], start=1):
@@ -117,6 +119,8 @@ class CurrentOffplanReleaseTests(TestCase):
             criterion_id = str(990000000100 + index)
             criterion = dict(text="synthetic off-plan query", match_type="EXACT", status="Paused")
             review["groups"][group] = {"campaign_id": campaign, "criteria": {criterion_id: criterion}}
+            if phone:
+                review["groups"][group]["locale"] = row["locale"]
             capture["positive_keyword_views"][group] = {
                 "campaign_id": campaign, "ad_group_id": group, "criterion_type": "KEYWORD", "negative": False,
                 "statuses": url_options.AD_STATUSES.copy(), "other_filters": [], "total": 1,
@@ -196,7 +200,7 @@ class CurrentOffplanReleaseTests(TestCase):
         self.now = checker.instant(utc("19:50:00"))
         inputs = staged_evidence("AE")
         _, pins = self.make_review(inputs)
-        self.add_keyword_urls(inputs, pins)
+        self.add_keyword_urls(inputs, pins, release=release)
         ads = verify_ads_evidence(inputs, pins, not_before=checker.instant(utc("19:00:00")), now=self.now)
         hosted, _, _ = hosted_fixture(checker.UAE, release=release)
         hosted = json.loads(json.dumps(hosted).replace("2026-11-29", "2026-11-27"))
@@ -325,6 +329,19 @@ class CurrentOffplanReleaseTests(TestCase):
         self.assertTrue(all(gate["status"] == "MATCHED" for gate in result["prelaunch"].values()))
         self.assertFalse(result["prelaunch_evidence_matched"])
         self.assert_no_authority(result)
+
+        old_urls = deepcopy(inputs)
+        review_name = checker.KEYWORD_URL_DOCUMENTS[1]
+        capture_name = checker.KEYWORD_URL_DOCUMENTS[0]
+        old_keywords = old_urls[review_name]
+        old_keywords["schema"] = url_options.KEYWORD_REVIEW_SCHEMA
+        for placement in old_keywords["groups"].values():
+            del placement["locale"]
+        old_urls[capture_name]["keyword_review_sha256"] = self.write(review_name, old_keywords)
+        without_locales, _ = self.make_review(old_urls, release=release)
+        gates = self.report(without_locales)["prelaunch"]
+        self.assertEqual(gates["paused_ads"]["status"], "MATCHED")
+        self.assertEqual(gates["keyword_urls"]["status"], "HOLD")
 
         legacy, _ = self.make_review(inputs)
         gates = self.report(legacy)["prelaunch"]
@@ -458,7 +475,7 @@ class CurrentOffplanReleaseTests(TestCase):
             with self.subTest(countries=countries, release=release.forward_version):
                 docs = staged_evidence(*countries)
                 _, pins = self.make_review(docs, release=release)
-                self.add_keyword_urls(docs, pins)
+                self.add_keyword_urls(docs, pins, release=release)
                 hosted, _, _ = hosted_fixture(*routes, release=release)
                 hosted = json.loads(json.dumps(hosted).replace("2026-11-29", "2026-11-27"))
                 hosted_pin = self.bind_hosted(hosted, pins["ads_scope"])

@@ -51,10 +51,12 @@ class OffplanUrlOptionTest(TestCase):
                             configured_sha256=pin(configured), review_sha256=pin(self.review),
                             scope_sha256=pin(self.scope), now=self.now, **kwargs)
 
-    def keyword_review_inputs(self):
+    def keyword_review_inputs(self, *, locales=False):
         capture = deepcopy(self.capture)
-        keyword_review = {"schema": check.KEYWORD_REVIEW_SCHEMA, "account_id": capture["account_id"],
+        schema = check.LOCALE_KEYWORD_REVIEW_SCHEMA if locales else check.KEYWORD_REVIEW_SCHEMA
+        keyword_review = {"schema": schema, "account_id": capture["account_id"],
                           "scope_sha256": pin(self.scope), "groups": {}}
+        ad_locales = {row["ad_group_id"]: row["locale"] for row in self.review["ads"]}
         for group, view in capture["positive_keyword_views"].items():
             view["rows"]["123"].update(text="synthetic property search", match_type="EXACT")
             view["rows"]["124"].update(text="synthetic retired search", match_type="BROAD")
@@ -62,8 +64,35 @@ class OffplanUrlOptionTest(TestCase):
                 "campaign_id": view["campaign_id"],
                 "criteria": {"123": {"text": "synthetic property search", "match_type": "EXACT", "status": "Paused"}},
             }
+            if locales:
+                keyword_review["groups"][group]["locale"] = ad_locales[group]
         capture.update(schema=check.SCHEMA_V2, keyword_review_sha256=pin(keyword_review))
         return capture, keyword_review
+
+    def test_locale_review_matches_exact_english_and_german_routes(self):
+        capture, keywords = self.keyword_review_inputs(locales=True)
+        result = self.verify(capture, keyword_review=keywords, keyword_review_sha256=pin(keywords))
+        self.assertIs(result["reviewed_positive_keyword_locales_matched"], True)
+        german = next(placement for placement in keywords["groups"].values() if placement["locale"] == "de-DE")
+        german["locale"] = "en-DE"
+        capture["keyword_review_sha256"] = pin(keywords)
+        with self.assertRaisesRegex(ValueError, "keyword group locale"):
+            self.verify(capture, keyword_review=keywords, keyword_review_sha256=pin(keywords))
+
+    def test_locale_review_holds_a_group_with_mixed_ad_languages(self):
+        english, german = self.review["ads"][1:]
+        mixed = dict(english, ad_id="990000000099", ad_group_id=german["ad_group_id"])
+        self.review["ads"].append(mixed)
+        configured = dict(self.configured, review_sha256=pin(self.review),
+                          reviewed_ads_matched=len(self.review["ads"]))
+        self.capture["configured_sha256"] = pin(configured)
+        self.capture["ads"][mixed["ad_id"]] = deepcopy(self.capture["ads"][german["ad_id"]])
+        capture, legacy = self.keyword_review_inputs()
+        result = self.verify(capture, configured, keyword_review=legacy, keyword_review_sha256=pin(legacy))
+        self.assertNotIn("reviewed_positive_keyword_locales_matched", result)
+        capture, keywords = self.keyword_review_inputs(locales=True)
+        with self.assertRaisesRegex(ValueError, "keyword group locale"):
+            self.verify(capture, configured, keyword_review=keywords, keyword_review_sha256=pin(keywords))
 
     def test_matches_blank_options_with_native_auto_tagging_recorded_separately(self):
         result = self.verify()

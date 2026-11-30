@@ -264,7 +264,7 @@ def verify_archived_stage(documents, pins, *, not_before, now):
     return verify_ads_evidence(documents, pins, not_before=not_before, now=staged_at)
 
 
-def verify_keyword_urls(documents, pins, *, not_before, now):
+def verify_keyword_urls(documents, pins, *, not_before, now, release=R7_RELEASE):
     capture_name, keyword_review_name = KEYWORD_URL_DOCUMENTS
     capture = documents[capture_name]
     configured = documents["ads_destinations"]
@@ -277,6 +277,8 @@ def verify_keyword_urls(documents, pins, *, not_before, now):
         keyword_review=documents[keyword_review_name], keyword_review_sha256=pins[keyword_review_name], now=now,
     )
     require(result["account_auto_tagging_enabled"] is True)
+    if release == PHONE_RELEASE:
+        require(result.get("reviewed_positive_keyword_locales_matched") is True)
     return result
 
 
@@ -287,7 +289,7 @@ def verify_archived_postlaunch(documents, pins, ads, *, not_before, now, route, 
     discovery_at = instant(documents[DISCOVERY_DOCUMENT]["observed_at_utc"])
     require(max(staged_at, keyword_options_at, discovery_at) < serving_window <= now
             and staged_at.astimezone(DUBAI).date() == serving_window.astimezone(DUBAI).date())
-    verify_keyword_urls(documents, pins, not_before=not_before, now=serving_window)
+    verify_keyword_urls(documents, pins, not_before=not_before, now=serving_window, release=release)
     hosted = verify_hosted_evidence(documents, pins, ads, not_before=not_before, now=serving_window, release=release)
     verify_discovery_evidence(documents, pins, ads, hosted, not_before=not_before, now=serving_window, release=release)
     configuration = verify_measurement_evidence(
@@ -343,7 +345,7 @@ def check_release(manifest_path, approved_review_sha256, *, now=None):
     gates["paused_ads"] = section(documents, ADS_DOCUMENTS, lambda: verify_ads_evidence(documents, pins, **time_window))
     ads = gates["paused_ads"].get("evidence")
     gates["keyword_urls"] = section(documents, KEYWORD_URL_DOCUMENTS,
-        lambda: verify_keyword_urls(documents, pins, **time_window), prerequisite=ads is not None)
+        lambda: verify_keyword_urls(documents, pins, **time_window, release=release), prerequisite=ads is not None)
     gates["hosted_routes"] = section(documents, HOSTED_DOCUMENTS,
         lambda: verify_hosted_evidence(documents, pins, ads, **time_window, release=release),
         prerequisite=ads is not None)

@@ -14,6 +14,7 @@ from check_offplan_ad_destinations import AD_STATUSES, capture_time, check_revie
 SCHEMA = "bsre.offplan.static-url-options-readback.v1"
 SCHEMA_V2 = "bsre.offplan.static-url-options-readback.v2"
 KEYWORD_REVIEW_SCHEMA = "bsre.offplan.positive-keyword-review.v1"
+LOCALE_KEYWORD_REVIEW_SCHEMA = "bsre.offplan.positive-keyword-review.v2"
 SOURCE = "AUTHENTICATED_GOOGLE_ADS_URL_OPTIONS"
 OPTIONS = {"tracking_url_template": "", "final_url_suffix": "", "url_custom_parameters": []}
 KEYWORD_URLS = {"final_urls": [], "final_mobile_urls": []}
@@ -26,19 +27,31 @@ def check_options(row, identity_fields, level, options=OPTIONS):
         require(row[field] == expected, f"{level} has a configured or unobserved {field}")
 
 
-def check_keyword_review(keyword_review, account, scope_pin, groups):
+def check_keyword_review(keyword_review, account, scope_pin, groups, *, reviewed_ads=None):
     exact_fields(keyword_review, {"schema", "account_id", "scope_sha256", "groups"},
                  "Expected an exact positive keyword review")
-    require(keyword_review["schema"] == KEYWORD_REVIEW_SCHEMA and keyword_review["account_id"] == account
+    require(keyword_review["schema"] in (KEYWORD_REVIEW_SCHEMA, LOCALE_KEYWORD_REVIEW_SCHEMA)
+            and keyword_review["account_id"] == account
             and valid_digest(scope_pin) and keyword_review["scope_sha256"] == scope_pin,
             "Positive keyword review account or scope binding differs")
     placements = keyword_review["groups"]
     require(isinstance(placements, dict) and placements.keys() == groups.keys(),
             "Positive keyword review must cover exactly the selected groups")
+    locale_bound = keyword_review["schema"] == LOCALE_KEYWORD_REVIEW_SCHEMA
+    placement_fields = {"campaign_id", "criteria"}
+    if locale_bound:
+        require(isinstance(reviewed_ads, dict), "Locale review requires the exact reviewed ad destinations")
+        placement_fields.add("locale")
+        ad_locales = {group: set() for group in groups}
+        for ad in reviewed_ads.values():
+            ad_locales[ad["ad_group_id"]].add(ad["locale"])
     reviewed = {}
     for group, placement in placements.items():
-        exact_fields(placement, {"campaign_id", "criteria"}, "Incomplete positive keyword review placement")
+        exact_fields(placement, placement_fields, "Incomplete positive keyword review placement")
         require(placement["campaign_id"] == groups[group][1], "Positive keyword review campaign differs")
+        if locale_bound:
+            require(isinstance(placement["locale"], str) and ad_locales[group] == {placement["locale"]},
+                    "The reviewed keyword group locale must match all its ads and destinations")
         criteria = placement["criteria"]
         require(isinstance(criteria, dict) and bool(criteria) and all(valid_group_id(key) for key in criteria),
                 "Each selected group requires a nonempty reviewed positive keyword roster")
@@ -101,7 +114,8 @@ def verify(capture, configured, review, scope, not_before, *, capture_sha256, co
     if version_two:
         require(capture["keyword_review_sha256"] == pins["keyword_review_sha256"],
                 "Positive keyword review SHA-256 differs from the capture binding")
-        reviewed_keywords = check_keyword_review(keyword_review, account, pins["scope_sha256"], groups)
+        reviewed_keywords = check_keyword_review(keyword_review, account, pins["scope_sha256"], groups,
+                                                 reviewed_ads=reviewed)
     now = now if now is not None else datetime.now(timezone.utc)
     require(configured.get("not_before_utc") == not_before, "Configured ad readback has a different verification window")
     start, ad_time, first, last = map(capture_time, (
@@ -166,6 +180,8 @@ def verify(capture, configured, review, scope, not_before, *, capture_sha256, co
               "hosted_measurement_verified": False, "launch_authorized": False}
     if version_two:
         report["reviewed_positive_keyword_roster_matched"] = True
+        if keyword_review["schema"] == LOCALE_KEYWORD_REVIEW_SCHEMA:
+            report["reviewed_positive_keyword_locales_matched"] = True
     return report
 
 
