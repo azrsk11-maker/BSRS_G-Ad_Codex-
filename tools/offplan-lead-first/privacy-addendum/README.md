@@ -39,4 +39,19 @@ The German, French and Traditional Chinese drafts translate the page 26761 edito
 python3 -B tools/offplan-lead-first/privacy-addendum/preview_localized_notices.py --out /path/to/private/review
 ```
 
-The command verifies the exact draft pins and builds one WordPress Custom HTML block per locale. The [review manifest](LOCALIZED_NOTICE_REVIEW.json) applies to the three drafts above. Other destinations keep their existing review paths. Enquiries 0.2.31 still links localized forms to the English notice. Publication and use in the forms require language and privacy sign-off, verified native notice IDs and URLs, and a separate scoped change to bind each form and its consent panel to the approved notice.
+The command verifies the exact draft pins and builds one WordPress Custom HTML block per locale. The [review manifest](LOCALIZED_NOTICE_REVIEW.json) applies to the three drafts above. Other destinations keep their existing review paths.
+
+### Review the native binding candidate
+
+The private `localized-privacy-0233` archive profile builds from the pinned Enquiries 0.2.31 review package. It adds `BSRE_OFFPLAN_LOCAL_PRIVACY_PAGE_IDS`, a server configuration map from the enquiry paths in the table to approved native notice IDs. Each optional entry must identify a published root WordPress page using the default template, without a password, at the exact expected same-origin permalink. Its raw saved block must match the composed draft bytes. The intended notice slugs are `property-enquiry-privacy-notice-de-de`, `property-enquiry-privacy-notice-fr-fr` and `property-enquiry-privacy-notice-zh-hant-tw`. No native IDs are assigned in Source.
+
+The German form and its optional Ads panel use the same verified notice. Prior German grant receipts use a different policy version. If the localized notice fails its checks, the intake form can use the English notice with its language label. The German panel stays off and the server rejects new positive choices. The existing revocation path remains available to an already open session. French and Traditional Chinese remain intake-only. The English routes keep their current notice scope.
+
+Use only private review output paths for the composer:
+
+```sh
+python3 -B tools/offplan-lead-first/measurement-release/compose_country_review.py \
+  path/to/exact-0.2.31.zip path/to/private-0.2.33-review.zip --profile localized-privacy-0233
+```
+
+Publication requires exact language and privacy approval, editor readback of the saved notice blocks and IDs, and hosted checks of the form links, German panel and consent behavior. The candidate does not register the notice pages, change live configuration or replace the existing rehearsal and release checks.

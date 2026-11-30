@@ -39,6 +39,7 @@ PROFILES = {
     "phone-pattern-0231": ("PHONE_PATTERN_0231_REVIEW.json", "OFFPLAN_PHONE_PATTERN_0231_REVIEW_ONLY", 59, 59),
     "phone-pattern-recovery-0232": ("PHONE_PATTERN_RECOVERY_0232_REVIEW.json", "OFFPLAN_PHONE_PATTERN_RECOVERY_0232_REVIEW_ONLY", 59, 59),
     "phone-pattern-direct-recovery-0232": ("PHONE_PATTERN_RECOVERY_0232_REVIEW.json", "OFFPLAN_PHONE_PATTERN_DIRECT_RECOVERY_0232_REVIEW_ONLY", 59, 59),
+    "localized-privacy-0233": ("LOCALIZED_PRIVACY_0233_REVIEW.json", "OFFPLAN_LOCALIZED_PRIVACY_0233_REVIEW_ONLY", 59, 60),
 }
 DIRECT_LOCALIZED_RECOVERY = "localized-whatsapp-direct-recovery-0230"
 LOCALIZED_FORWARD_SHA256 = "6588819c1b559a9ce2686f01dc38da3f85aaebb6ae8a9f644110174cba6283c7"
@@ -55,6 +56,11 @@ def read_profile(profile):
     if profile == DIRECT_PHONE_RECOVERY:
         return direct_recovery(review, scope, "phone-pattern-0231", PHONE_FORWARD_SHA256,
                                read_profile(DIRECT_LOCALIZED_RECOVERY), "0.2.30", "0.2.32")
+    if profile == "localized-privacy-0233":
+        helper = (HERE.parent / "installed-localization/offplan-privacy-notice.php").read_bytes().decode("utf-8")
+        review["changes"]["includes/offplan-privacy-notice.php"] = {
+            "before": None, "edits": [{"offset": 0, "remove": 0, "lines": [helper]}],
+        }
     return review
 
 
