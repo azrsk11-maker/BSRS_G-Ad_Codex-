@@ -8,13 +8,14 @@ from zipfile import ZipFile
 import check_hosted_native_routes as check
 import check_native_draft_batch as batch
 from normalize_hosted_offplan_markup import inspect_markup
-from test_native_draft_batch import capture
+from test_native_draft_batch import COUNTRY_PATHS, COUNTRY_SCOPE, SCOPE_PIN, capture
 from test_native_draft_readback import NOW, page
 from test_normalize_hosted_offplan_markup import NATIVE_FORM, PHONE_INPUT, PHONE_PATTERN
 
 
 DE = "/off-plan-dubai-en-de/"
 AR = "/off-plan-dubai-ar-ae/"
+HI = "/off-plan-dubai-hi-in/"
 VERSION = "0.2.26"
 ARCHIVE = "a" * 64
 ASSET_HASHES = {"lead.js": "b" * 64, "assets.css": "c" * 64}
@@ -64,9 +65,29 @@ class HostedRouteTests(TestCase):
         self.review = {"schema": check.REVIEW_SCHEMA, "site_origin": check.SITE, "forward_archive_sha256": ARCHIVE,
                        "public_routes": {path: sorted(ASSET_URLS) for path in self.selected}}
 
-    def verify(self):
+    def verify(self, **scope):
         return check.verify(self.inventory, self.staged, self.capture, self.review, VERSION, ASSET_HASHES,
-                            ARCHIVE, now=NOW)
+                            ARCHIVE, now=NOW, **scope)
+
+    def apply_country_scope(self):
+        drafts = [row for row in self.drafts if f"/{row['post_name']}/" in COUNTRY_PATHS]
+        scope = {"draft_scope": COUNTRY_SCOPE, "draft_scope_sha256": SCOPE_PIN}
+        self.staged = batch.review(capture("2026-11-28 20:03:00 UTC", self.existing), "1" * 64,
+                                   capture("2026-11-28 20:05:00 UTC", self.existing + drafts), "2" * 64,
+                                   now=NOW, **scope)
+        deferred = {AR.strip("/"), HI.strip("/")}
+        self.inventory["pages"] = [row for row in self.inventory["pages"] if row["post_name"] not in deferred]
+        self.inventory["view"]["row_count"] = len(self.inventory["pages"])
+        self.inventory["options"]["bsre_offplan_regional_intake_page_ids_v1"].clear()
+        for row in self.inventory["pages"]:
+            path = f"/{row['post_name']}/"
+            if path in COUNTRY_PATHS:
+                row.update(post_status="publish", public_permalink=check.SITE + path)
+                self.inventory["options"]["bsre_offplan_country_page_ids_v1"][path] = row["id"]
+        self.selected = {check.UAE, check.INDIA, *COUNTRY_PATHS}
+        self.review["public_routes"] = {path: sorted(ASSET_URLS) for path in self.selected}
+        self.capture["routes"] = {path: observation(path, path in self.selected) for path in check.LOCALES}
+        return scope
 
     def test_reconciles_only_exact_public_ids_and_leaves_other_gates_false(self):
         receipt = self.verify()
@@ -76,6 +97,53 @@ class HostedRouteTests(TestCase):
         for flag in check.OTHER_GATES:
             self.assertIs(receipt[flag], False)
         self.assertNotIn("phone_pattern_verified", receipt)
+
+    def test_reconciles_six_staged_country_routes_with_both_other_aliases_held(self):
+        scope = self.apply_country_scope()
+        receipt = self.verify(**scope)
+        self.assertEqual(receipt["public_routes"], {check.UAE: 26751, check.INDIA: 26865,
+                                                    **dict(zip(COUNTRY_PATHS, range(32000, 32006)))})
+        self.assertEqual(receipt["held_routes"], [AR, HI])
+        for flag in check.OTHER_GATES:
+            self.assertIs(receipt[flag], False)
+
+    def test_scoped_hosted_readback_requires_the_same_review_and_receipt(self):
+        historical = self.staged
+        scope = self.apply_country_scope()
+        scoped = self.staged
+        with self.assertRaisesRegex(ValueError, "requires its pinned draft scope"):
+            self.verify()
+        with self.assertRaisesRegex(ValueError, "does not match the pinned draft scope"):
+            self.verify(**(scope | {"draft_scope_sha256": "d" * 64}))
+        with self.assertRaisesRegex(ValueError, "scope schema, site or hash"):
+            self.verify(**(scope | {"draft_scope": COUNTRY_SCOPE | {"site_origin": "https://other.example"}}))
+        for rows in (scoped["drafts"][:-1], scoped["drafts"][:-1] + historical["drafts"][-1:], historical["drafts"]):
+            self.staged = scoped | {"drafts": rows}
+            with self.assertRaisesRegex(ValueError, "paths or IDs differ"):
+                self.verify(**scope)
+        self.staged = scoped | {"site_origin": "https://other.example"}
+        with self.assertRaisesRegex(ValueError, "pinned, earlier draft batch"):
+            self.verify(**scope)
+        self.staged = scoped | {"publication_authorized": True}
+        with self.assertRaisesRegex(ValueError, "does not match the pinned draft scope"):
+            self.verify(**scope)
+        self.staged = historical
+        with self.assertRaisesRegex(ValueError, "scoped draft batch receipt"):
+            self.verify(**scope)
+        self.staged = None
+        with self.assertRaisesRegex(ValueError, "requires its earlier draft batch"):
+            self.verify(**scope)
+
+    def test_scope_does_not_admit_an_unstaged_public_route_or_draft(self):
+        scope = self.apply_country_scope()
+        self.review["public_routes"][AR] = sorted(ASSET_URLS)
+        with self.assertRaisesRegex(ValueError, "lacks its staged native CMS ID"):
+            self.verify(**scope)
+        del self.review["public_routes"][AR]
+        self.inventory["pages"].append(page(33001, AR.strip("/"), "draft"))
+        self.inventory["view"]["row_count"] += 1
+        with self.assertRaisesRegex(ValueError, "Native route occupancy differs"):
+            self.verify(**scope)
 
     def test_successor_requires_corrected_required_phone_in_each_published_form(self):
         phone = check.PHONE_RELEASE

@@ -10,6 +10,7 @@ from urllib.parse import urlsplit
 from zipfile import BadZipFile, ZipFile
 
 from check_ads_settings_readback import pinned_capture, require
+import check_native_draft_batch as batch
 import check_native_draft_readback as native
 from check_uae_activation_scope import timestamp
 from normalize_hosted_offplan_markup import CORRECTED_PHONE_PATTERN
@@ -59,29 +60,40 @@ def load_release_assets(path, expected):
     return versions[0], assets
 
 
-def ids_from_batch(staged, captured):
+def ids_from_batch(staged, captured, *, draft_scope=None, draft_scope_sha256=None):
+    expected_paths = set(batch.reviewed_draft_paths(draft_scope, draft_scope_sha256))
     if staged is None:
+        require(draft_scope is None, "A reviewed draft scope requires its earlier draft batch")
         return {}
-    require(staged["status"] == "NATIVE_DRAFT_BATCH_RECONCILED"
+    require(isinstance(staged, dict) and staged["status"] == "NATIVE_DRAFT_BATCH_RECONCILED"
             and staged["scope"] == "NATIVE_PAGE_INVENTORY_ONLY" and staged["site_origin"] == SITE
             and timestamp(staged["before_captured_at_utc"]) < timestamp(staged["after_captured_at_utc"]) < captured
             and digest(staged["before_capture_sha256"]) and digest(staged["after_capture_sha256"]),
             "Expected a pinned, earlier draft batch reconciliation")
+    if draft_scope is None:
+        require("schema" not in staged and "draft_scope_sha256" not in staged,
+                "A scoped draft batch requires its pinned draft scope")
+    else:
+        native.exact_fields(staged, batch.SCOPED_RECEIPT_FIELDS, "Expected the scoped draft batch receipt")
+        require(staged["schema"] == batch.SCOPED_RECEIPT_SCHEMA
+                and staged["draft_scope_sha256"] == draft_scope_sha256.lower()
+                and all(staged[key] is False for key in batch.UNVERIFIED),
+                "Draft batch does not match the pinned draft scope")
     rows = staged["drafts"]
     result = {row["path"]: row["cms_page_id"] for row in rows}
-    require(len(rows) == len(result) == len(set(result.values())) == len(native.NEW_SLUGS)
-            and result.keys() == (LOCALES.keys() - {UAE, INDIA})
+    require(len(rows) == len(result) == len(expected_paths) and result.keys() == expected_paths
             and all(type(value) is int and value > 0 and value not in (26750, 26751, 26865)
-                    for value in result.values()), "Draft batch paths or IDs differ")
+                    for value in result.values())
+            and len(set(result.values())) == len(result), "Draft batch paths or IDs differ")
     return result
 
 
-def verify_native(inventory, staged, selected, now):
+def verify_native(inventory, staged, selected, now, *, draft_scope=None, draft_scope_sha256=None):
     pages = native.verify_inventory(inventory, now)
     options = inventory["options"]
     native.verify_protected(pages, options, india_published=INDIA in selected)
     captured = timestamp(inventory["captured_at_utc"])
-    draft_ids = ids_from_batch(staged, captured)
+    draft_ids = ids_from_batch(staged, captured, draft_scope=draft_scope, draft_scope_sha256=draft_scope_sha256)
     ids = {UAE: 26751, INDIA: 26865, **draft_ids}
     require(selected <= ids.keys(), "A selected route lacks its staged native CMS ID")
 
@@ -137,7 +149,8 @@ def verify_phone_field(forms, path):
             and field["usable"] is True, error)
 
 
-def verify(inventory, staged, capture, review, version, archive_assets, archive_sha256, *, now=None):
+def verify(inventory, staged, capture, review, version, archive_assets, archive_sha256, *,
+           draft_scope=None, draft_scope_sha256=None, now=None):
     now = now if now is not None else datetime.now(timezone.utc)
     native.exact_fields(review, {"schema", "site_origin", "forward_archive_sha256", "public_routes"},
                         "Expected the pinned hosted route review")
@@ -149,7 +162,8 @@ def verify(inventory, staged, capture, review, version, archive_assets, archive_
     public = review["public_routes"]
     require(isinstance(public, dict) and UAE in public and public.keys() <= LOCALES.keys(),
             "Review must cover the canonical page and only owned off-plan routes")
-    ids, captured = verify_native(inventory, staged, set(public), now)
+    ids, captured = verify_native(inventory, staged, set(public), now,
+                                 draft_scope=draft_scope, draft_scope_sha256=draft_scope_sha256)
 
     native.exact_fields(capture, {"schema", "site_origin", "captured_at_utc", "view", "routes"},
                         "Expected anonymous hosted route evidence")
@@ -204,13 +218,19 @@ def main():
         parser.add_argument(name, type=Path)
         parser.add_argument(f"{name}_sha256")
     parser.add_argument("--draft-batch", nargs=2, metavar=("PATH", "SHA256"))
+    parser.add_argument("--draft-scope", nargs=2, metavar=("PATH", "SHA256"))
     args = parser.parse_args()
     try:
         inventory, capture, review = (pinned_capture(getattr(args, name), getattr(args, f"{name}_sha256"))
                                       for name in ("inventory", "capture", "review"))
-        batch = pinned_capture(Path(args.draft_batch[0]), args.draft_batch[1]) if args.draft_batch else None
+        staged = pinned_capture(Path(args.draft_batch[0]), args.draft_batch[1]) if args.draft_batch else None
+        scope, scope_sha256 = None, None
+        if args.draft_scope:
+            scope_path, scope_sha256 = args.draft_scope
+            scope = pinned_capture(Path(scope_path), scope_sha256)
         version, assets = load_release_assets(args.archive, args.archive_sha256)
-        result = verify(inventory, batch, capture, review, version, assets, args.archive_sha256)
+        result = verify(inventory, staged, capture, review, version, assets, args.archive_sha256,
+                        draft_scope=scope, draft_scope_sha256=scope_sha256)
     except (OSError, TypeError, ValueError, KeyError, BadZipFile, RecursionError) as error:
         result = {"status": "HOLD", "reason": str(error) if type(error) is ValueError
                   else "Hosted route evidence is unavailable", **OTHER_GATES}
