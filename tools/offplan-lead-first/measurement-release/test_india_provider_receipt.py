@@ -37,7 +37,7 @@ class IndiaProviderTests(unittest.TestCase):
         self.synthetic_ads_evidence = evidence
         self.documents = evidence("IN")
 
-    def packet(self, documents=None, *, scope="business"):
+    def packet(self, documents=None, *, scope="business", phone_profile=False):
         # A synthetic fixture emulates the layout of a separately approved packet.
         # The checker never treats a fixture-scope production input as approval.
         documents = self.documents if documents is None else documents
@@ -46,10 +46,13 @@ class IndiaProviderTests(unittest.TestCase):
             raw = json.dumps(doc, sort_keys=True).encode("utf-8")
             (self.folder / (name + ".json")).write_bytes(raw)
             pins[name] = sha256(raw).hexdigest()
-        manifest_pin = provider_fixture.put_json(self.manifest, {
+        manifest = {
             "schema": "bsre.offplan.current-release-review.v1", "scope": scope,
             "not_before_utc": "2026-11-27T19:00:00Z", "documents": pins,
-        })
+        }
+        if phone_profile:
+            manifest.update(schema="bsre.offplan.current-release-review.v2", profile="phone-pattern")
+        manifest_pin = provider_fixture.put_json(self.manifest, manifest)
         binding = {}
         if all(key in pins for key in ("ads_scope", "ads_staged", "ads_destination_review", "ads_destinations")):
             binding = {
@@ -160,6 +163,55 @@ class IndiaProviderTests(unittest.TestCase):
             result = checker.review(**(self.inputs(manifest_pin) | {"forward_version": "0.2.32"}))
         self.providers.assert_held(result)
         self.assertEqual(result["reason"], "Select an exact reviewed forward package version")
+
+    def test_regional_phone_configuration_uses_the_exact_reviewed_ads_and_hosted_route(self):
+        with patch.object(sys, "path", [str(checker.LAUNCH.parent), *sys.path]):
+            from test_release_review_hosted import PHONE_RELEASE, fixture
+
+        for path, (country, policy_version) in checker.REGIONAL_ADVERTISING_POLICIES.items():
+            with self.subTest(path=path), fixed_now():
+                ads = self.synthetic_ads_evidence(country)
+                site = checker.reviewed_scope()["url"].removesuffix("/enquire/off-plan/")
+                paths = tuple(dict.fromkeys(row["final_url"].removeprefix(site)
+                                            for row in ads["ads_destination_review"]["ads"]))
+                hosted = fixture(*paths, release=PHONE_RELEASE)[0]["hosted_route_receipt"]
+                hosted.update(native_capture_utc="2026-11-27 19:04:00 UTC",
+                              web_capture_utc="2026-11-27 19:05:00 UTC")
+                manifest_pin, binding = self.packet(ads | {"hosted_route_receipt": hosted}, phone_profile=True)
+
+                config = self.configuration()
+                config["wordpress"].update(url=site + path,
+                                           page_id=hosted["public_routes"][path], archive_sha256=PHONE_RELEASE.forward_sha256,
+                                           country_notice_version=policy_version)
+                args = self.inputs(manifest_pin, config=config) | {"route": path, "forward_version": "0.2.31"}
+                result = checker.review(**args)
+                self.assertTrue(result["configuration_evidence_matched"], result)
+                self.assertEqual(result["status"], "HOLD")
+                self.assertFalse(result["activation_authorized"])
+                self.assertFalse(result["launch_ready"])
+                self.assertFalse(result["paid_attribution_evidence_matched"])
+                self.assertEqual(result["route_path"], path)
+                self.assertEqual(result["scope_sha256"], binding["scope_sha256"])
+                self.assertEqual(result["hosted_route_receipt_sha256"],
+                                 sha256((self.folder / "hosted_route_receipt.json").read_bytes()).hexdigest())
+
+                for key, bad in (("country_notice_version", None),
+                                 ("country_notice_version", "bsre-en-in-offplan-ads-review-v1"),
+                                 ("page_id", checker.PAGE_ID), ("url", checker.reviewed_scope()["url"])):
+                    bad_config = deepcopy(config)
+                    if bad is None:
+                        bad_config["wordpress"].pop(key)
+                    else:
+                        bad_config["wordpress"][key] = bad
+                    changed = self.inputs(manifest_pin, config=bad_config) | {"route": path, "forward_version": "0.2.31"}
+                    self.providers.assert_held(checker.review(**changed))
+
+                args = self.inputs(manifest_pin, config=config) | {"route": path, "forward_version": "0.2.31"}
+                self.providers.assert_held(checker.review(**(args | {"paid_receipt": self.providers.paid_path})))
+                self.providers.assert_held(checker.review(**(args | {"forward_version": "0.2.29"})))
+                self.providers.assert_held(checker.review(**(args | {"route": "/off-plan-dubai-fr-fr/"})))
+                (self.folder / "hosted_route_receipt.json").write_bytes(b"{}")
+                self.providers.assert_held(checker.review(**args))
 
     def test_mixed_stage_scope_and_later_day_paid_receipt_remain_bound_to_india_ad(self):
         documents = self.synthetic_ads_evidence("AE", "IN")

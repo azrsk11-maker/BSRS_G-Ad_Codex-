@@ -14,7 +14,12 @@ from qualification_time import when
 
 SCHEMA = "bsre-qualified-source-review-v1"
 GROUPS = ("ADS_ATTRIBUTED", "OTHER_SOURCE", "UNKNOWN_SOURCE")
-CAMPAIGNS = {"24372566774", "24367388382", "24378494092", "24378494098"}
+# The saved international off-plan IDs come from ../offplan-lead-first/native-paused/APPLIED.json.
+# Membership only scopes staff-reviewed attribution reports.
+CAMPAIGNS = {
+    "24372566774", "24367388382", "24378494092", "24378494098",
+    "24546407422", "24546407401", "24540258368", "24546407404",
+}
 # Historical attribution is reportable; none of these IDs may ever be enabled.
 # Exact IDs are retained in ../legacy-campaign-baseline.json (13 paused/3 removed).
 LEGACY_CAMPAIGNS = {"24150698534", "24155034442", "24155057422", "24155553763",

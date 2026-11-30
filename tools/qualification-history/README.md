@@ -13,6 +13,8 @@ Optional `--from-day` and `--to-day` accept inclusive Dubai dates in `YYYY-MM-DD
 
 Optional `--source-review C:/private/source-review.json` accepts the existing `bsre-qualified-source-review-v1` contract in `qualification_sources.py`. Its SHA-256 binding must match the exact ledger file bytes. Without reviewed source evidence, source counts remain `UNKNOWN_SOURCE`. Click IDs alone never establish Ads attribution.
 
+Staff-reviewed native attribution can use the five exact paused off-plan campaign IDs recorded in the [account inventory](../offplan-lead-first/native-paused/APPLIED.json). The original campaign IDs remain available for historical attribution. Reporting membership carries no serving or upload authority.
+
 The output also includes selected-window Dubai-day/source aggregates and, where the existing native source classifier accepts the evidence, day/native-campaign counts. Native campaign IDs are aggregate evidence only; no `BSRE-Cxxxx` mapping is inferred. Every earliest qualification is selected over full supplied history before the reporting window. Earliest ties outside the selected window also withhold whole-history completeness.
 
 ## Input contract
@@ -64,7 +66,7 @@ Fixture aggregates remain labelled `fixture_only:true`; their raw staff-attested
 
 ## Provenance and verification
 
-[source-provenance.json](source-provenance.json) records SHA-256 hashes of the owner-supplied historical validator, source classifier and schema, plus the derived files. `qualification_sources.py` and the schema are byte-for-byte copies. `qualification_core.py` retains the original business core, removes its write/export CLI and adds a reporting wrapper. The private native Apps Script producer and its identifiers are excluded.
+[source-provenance.json](source-provenance.json) records SHA-256 hashes of the owner-supplied historical validator, source classifier and schema, plus the derived files. The outcome schema retains its original bytes. `qualification_sources.py` uses the shared timestamp parser and includes the saved international off-plan campaign IDs for reporting. `qualification_core.py` retains the original business core, removes its write/export CLI and adds a reporting wrapper. The private native Apps Script producer and its identifiers are excluded.
 
 Run the focused synthetic tests from the repository root.
 

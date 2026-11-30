@@ -12,12 +12,16 @@ from check_ads_settings_readback import read_plan, require
 from check_hosted_native_routes import LOCALES, OTHER_GATES, SITE, UAE, INDIA, VIEW, digest
 from check_uae_activation_scope import timestamp as hosted_timestamp
 from privacy_evidence_markup import verify_form_link, verify_notice
-from release_review_common import PHONE_RELEASE, R7_RELEASE
+from release_review_common import PHONE_RELEASE, R7_RELEASE, REGIONAL_ADVERTISING_POLICIES
 
 
 HOSTED_DOCUMENTS = ("hosted_route_receipt", "hosted_cutover", "candidate_delivery", "approved_privacy", "published_privacy")
 MEASUREMENT_DOCUMENTS = ("hosted_measurement_checks", "provider_configuration", "provider_configuration_receipt")
 INDIA_MEASUREMENT_DOCUMENTS = ("india_provider_configuration", "india_provider_configuration_receipt")
+REGIONAL_MEASUREMENT_DOCUMENTS = {
+    path: (f"{country.lower()}_provider_configuration", f"{country.lower()}_provider_configuration_receipt")
+    for path, (country, _) in REGIONAL_ADVERTISING_POLICIES.items()
+}
 
 CUTOVER_SCHEMA = "bsre.offplan.hosted-cutover-evidence.v3"
 PREIMAGE_VERSION = "0.2.12"
@@ -49,7 +53,7 @@ PROVIDER_RECEIPT_FIELDS = {
     "status", "configuration_evidence_matched", "paid_attribution_evidence_matched",
     "provider_independently_checked", "launch_ready", "activation_authorized", "configuration_sha256", "reason",
 }
-INDIA_RECEIPT_ADS_BINDINGS = {
+ROUTE_RECEIPT_ADS_BINDINGS = {
     "scope_sha256": ("scope_sha256", "ads_scope"),
     "ads_staged_sha256": ("staged_sha256", "ads_staged"),
     "ads_destination_review_sha256": ("destination_review_sha256", "ads_destination_review"),
@@ -337,19 +341,30 @@ def verify_hosted_evidence(documents, pins, ads, *, not_before, now, release=R7_
     }
 
 
-def _provider_configuration(documents, pins, ads, path, earliest, latest, release):
+def _provider_configuration(documents, pins, ads, hosted, path, earliest, latest, release):
+    page_id = hosted["public_routes"][path]
+    wp_fields = {"url", "page_id", "archive_sha256", "advertising_enabled"}
+    policy_version = None
     if path == INDIA:
-        names, page_id = INDIA_MEASUREMENT_DOCUMENTS, INDIA_PAGE_ID
+        names = INDIA_MEASUREMENT_DOCUMENTS
         subject, market = "India English", "India English"
-        extra = {"route_path": INDIA}
-        for field, (ads_field, name) in INDIA_RECEIPT_ADS_BINDINGS.items():
-            require(digest(pins.get(name)) and ads.get(ads_field) == pins[name],
-                    "Expected the pinned India English Ads scope and destination readback")
-            extra[field] = pins[name]
+    elif path in REGIONAL_MEASUREMENT_DOCUMENTS:
+        country, policy_version = REGIONAL_ADVERTISING_POLICIES[path]
+        names = REGIONAL_MEASUREMENT_DOCUMENTS[path]
+        subject = market = f"{country} English"
+        wp_fields.add("country_notice_version")
     else:
-        names, page_id = MEASUREMENT_DOCUMENTS[1:], CANONICAL_PAGE_ID
+        names = MEASUREMENT_DOCUMENTS[1:]
         subject, market = "Canonical", "UAE"
-        extra = {}
+    extra = {}
+    if path != UAE:
+        extra["route_path"] = path
+        for field, (ads_field, name) in ROUTE_RECEIPT_ADS_BINDINGS.items():
+            require(digest(pins.get(name)) and ads.get(ads_field) == pins[name],
+                    f"Expected the pinned {subject} Ads scope and destination readback")
+            extra[field] = pins[name]
+    if policy_version is not None:
+        extra["hosted_route_receipt_sha256"] = pins["hosted_route_receipt"]
     configuration_name, receipt_name = names
     configuration = _document(documents, pins, configuration_name)
     result = _document(documents, pins, receipt_name)
@@ -361,12 +376,11 @@ def _provider_configuration(documents, pins, ads, path, earliest, latest, releas
                     "provider_independently_checked", "launch_ready", "activation_authorized")),
             "Expected the existing matched configuration receipt without postlaunch paid evidence")
     require(all(result[key] == value for key, value in extra.items()),
-            "India provider configuration receipt differs from the exact Ads scope or destination readback")
+            f"{subject} provider configuration receipt differs from the exact Ads scope or destination readback")
     _fields(configuration, {"schema", "wordpress", "ads", "gtm"}, f"{subject.lower()} provider configuration")
     require(configuration["schema"] == CONFIG_SCHEMA, f"{subject} provider configuration schema differs")
     wp, ads_config, gtm = (configuration[key] for key in ("wordpress", "ads", "gtm"))
-    wp_at = _observation(wp, {"url", "page_id", "archive_sha256", "advertising_enabled"},
-                         "AUTHENTICATED_HOST_AND_WORDPRESS_READBACK", earliest, latest)
+    wp_at = _observation(wp, wp_fields, "AUTHENTICATED_HOST_AND_WORDPRESS_READBACK", earliest, latest)
     ads_fields = {"account", "action_id", "optimization", "count", "fallback_aed", "duplicate_ga4_import",
                   "destination_sha256", "auto_tagging", "website_source", "account_level_goal"}
     ads_at = _observation(ads_config, ads_fields, "AUTHENTICATED_GOOGLE_ADS_CONFIGURATION", earliest, latest)
@@ -376,6 +390,9 @@ def _provider_configuration(documents, pins, ads, path, earliest, latest, releas
     require(wp["url"] == SITE + path and type(wp["page_id"]) is int and wp["page_id"] == page_id
             and wp["archive_sha256"] == release.forward_sha256 and wp["advertising_enabled"] is True,
             f"{subject} provider configuration differs from the exact hosted {market} page or archive")
+    if policy_version is not None:
+        require(wp["country_notice_version"] == policy_version,
+                f"{subject} WordPress advertising policy differs from the exact forward archive")
     plan, _ = read_plan()
     policy = plan["accepted_conversion_policy"]
     require(ads_config["account"] == ads.get("account_id") == plan["account_id"]
@@ -457,10 +474,14 @@ def verify_measurement_evidence(documents, pins, ads, hosted, *, not_before, now
                 and all(row[key] is True for key in BROWSER_CHECKS),
                 "Hosted default denial, withdrawal and privacy require observed no-conversion evidence on every selected route")
     configured = {}
-    for path in (UAE, INDIA):
+    supported_routes = (UAE, INDIA)
+    if release == PHONE_RELEASE:
+        supported_routes += tuple(REGIONAL_MEASUREMENT_DOCUMENTS)
+    for path in supported_routes:
         if path in selected:
             configured[path] = _provider_configuration(
-                documents, pins, ads, path, max(earliest, _utc(hosted.get("cutover_observed_at_utc"))), latest, release,
+                documents, pins, ads, hosted, path, max(earliest, _utc(hosted.get("cutover_observed_at_utc"))),
+                latest, release,
             )
     evidence_digests = {checks["source_evidence_sha256"]}
     for path, row in checks["routes"].items():

@@ -339,6 +339,56 @@ class AuditHistoryTests(unittest.TestCase):
         self.assertEqual(result["provided_history_by_source"]["UNKNOWN_SOURCE"], 1)
         self.assertEqual(result["source_review_hold_counts"]["ADS_ACCOUNT_OR_CAMPAIGN_NOT_ALLOWLISTED"], 1)
 
+    def test_saved_offplan_campaigns_require_native_attestation_for_reporting(self):
+        ledger = ledger_fixture()
+        ledger["fixture_only"] = True
+        ledger["intake"][0]["accepted_at_utc"] = "2026-11-28T07:00:00Z"
+        ledger["records"][0].update(
+            occurred_at_utc="2026-11-28T08:00:00Z",
+            occurred_at_dubai="2026-11-28T12:00:00+04:00",
+            recorded_at_utc="2026-11-28T08:10:00Z",
+        )
+        now = datetime(2026, 11, 30, 12, tzinfo=timezone.utc)
+        digest = hashlib.sha256(json.dumps(ledger).encode()).hexdigest()
+        source = source_fixture(ledger, digest)
+        attestation = source["records"][0]
+        attestation.update(source_group="ADS_ATTRIBUTED", customer_id="573-038-4686",
+                           reviewed_at_utc="2026-11-29T10:00:00Z")
+
+        for market, campaign_id in (
+            ("AE", "24372566774"),
+            ("DE", "24546407422"),
+            ("FR", "24546407401"),
+            ("IN", "24540258368"),
+            ("TW", "24546407404"),
+            ("historical brand", "24378494098"),
+            ("legacy", "24150698534"),
+        ):
+            with self.subTest(market=market):
+                attestation.update(campaign_id=campaign_id, evidence_kind="GOOGLE_ADS_NATIVE_RECONCILIATION")
+                result = audit.audit_history(ledger, now, source_review=source, ledger_sha256=digest)
+                self.assertEqual(result["provided_history_by_source"],
+                                 {"ADS_ATTRIBUTED": 1, "OTHER_SOURCE": 0, "UNKNOWN_SOURCE": 0})
+                self.assertEqual(result["provided_history_ads_by_day_and_native_campaign"],
+                                 {"2026-11-28": {campaign_id: 1}})
+                self.assertEqual(result["source_review_hold_counts"], {})
+                self.assertIsNone(result["history"]["staff_attested_first_qualification_total"])
+                self.assertFalse(result["source_evidence_truth_independently_verified"])
+                self.assertFalse(result["upload_supported"])
+
+        for campaign_id, customer_id, evidence_kind, hold in (
+            ("99999999999", "573-038-4686", "GOOGLE_ADS_NATIVE_RECONCILIATION", "ADS_ACCOUNT_OR_CAMPAIGN_NOT_ALLOWLISTED"),
+            ("24546407422", "000-000-0000", "GOOGLE_ADS_NATIVE_RECONCILIATION", "ADS_ACCOUNT_OR_CAMPAIGN_NOT_ALLOWLISTED"),
+            ("24546407422", "573-038-4686", "CLICK_MARKER_ONLY", "ADS_NATIVE_RECONCILIATION_NOT_ATTESTED"),
+        ):
+            with self.subTest(campaign_id=campaign_id, customer_id=customer_id, evidence_kind=evidence_kind):
+                attestation.update(campaign_id=campaign_id, customer_id=customer_id, evidence_kind=evidence_kind)
+                result = audit.audit_history(ledger, now, source_review=source, ledger_sha256=digest)
+                self.assertEqual(result["provided_history_by_source"]["UNKNOWN_SOURCE"], 1)
+                self.assertEqual(result["counts"]["unambiguous_first_qualifications_in_supplied_window"], 1)
+                self.assertEqual(result["provided_history_ads_by_day_and_native_campaign"], {})
+                self.assertEqual(result["source_review_hold_counts"], {hold: 1})
+
     def test_row_bounds_and_boolean_envelope(self):
         ledger = ledger_fixture()
         with patch.object(audit, "MAX_ROWS", 0):

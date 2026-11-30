@@ -13,6 +13,13 @@ from check_gtm_publication import verify_publication
 from compose_country_review import LOCALIZED_FORWARD_SHA256, PHONE_FORWARD_SHA256
 
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+try:
+    from release_review_common import REGIONAL_ADVERTISING_POLICIES
+finally:
+    sys.path.pop(0)
+
+
 CONFIG_SCHEMA = "bsre.offplan.provider-configuration.v1"
 PAID_SCHEMA = "bsre.offplan.genuine-paid-receipt.v1"
 AGGREGATE_SCHEMA = "bsre.offplan.ads-action-aggregate.v1"
@@ -84,52 +91,66 @@ def reviewed_scope():
     }
 
 
-def reviewed_india_scope(release_review, approved_sha256, now, *, postlaunch):
-    """Verify only the independently reviewed India Ads packet and read its exact ad identities."""
+def reviewed_route_scope(release_review, approved_sha256, now, *, path, postlaunch):
+    """Verify a separately approved paused Ads packet for the exact regional or India English route."""
+    regional = path in REGIONAL_ADVERTISING_POLICIES
     require(release_review is not None and digest(approved_sha256),
+            "Regional English requires a separately reviewed Ads and hosted manifest and SHA-256" if regional else
             "India English requires a separately reviewed private Ads manifest and SHA-256")
     # This command also runs directly from the nested measurement directory.
     sys.path.insert(0, str(LAUNCH.parent))
     try:
         import check_current_offplan_release as release
         from release_review_ads import ADS_DOCUMENTS, verify_ads_evidence
+        from release_review_hosted import _check_existing_route_receipt
     finally:
         sys.path.pop(0)
 
     try:
         manifest, not_before = release.read_manifest(release_review, approved_sha256, now)
         pins = manifest["documents"]
-        require(manifest["schema"] == release.REVIEW_SCHEMA and manifest["scope"] == "business"
-                and pins.keys() == set(ADS_DOCUMENTS),
+        expected_schema = release.PHONE_REVIEW_SCHEMA if regional else release.REVIEW_SCHEMA
+        expected_documents = set(ADS_DOCUMENTS) | ({"hosted_route_receipt"} if regional else set())
+        require(manifest["schema"] == expected_schema and manifest["scope"] == "business"
+                and pins.keys() == expected_documents,
+                "Regional English requires a business-scope manifest with exact Ads and hosted evidence" if regional else
                 "India English requires a business-scope Ads-only review manifest")
         documents, failures = release.read_documents(release_review.parent, pins)
         require(not failures, "India Ads review documents are missing or have changed")
         verify_ads = release.verify_archived_stage if postlaunch else verify_ads_evidence
         ads = verify_ads(documents, pins, not_before=not_before, now=now)
+        if regional:
+            public, _, _ = _check_existing_route_receipt(documents["hosted_route_receipt"], ads["routes"],
+                                                        not_before, now, release.PHONE_RELEASE)
     except VerificationError:
         raise
     except (OSError, *release.INVALID):
-        raise VerificationError("India staged Ads review did not match the pinned scope and destination evidence") from None
+        raise VerificationError("Staged Ads or hosted review did not match the pinned route evidence") from None
 
     scope = reviewed_scope()
-    require(ads["account_id"] == scope["account"] and "IN" in ads["selected_markets"]
-            and ads["routes"].get(INDIA_PATH) == {"country": "IN", "locale": "en-IN"},
-            "The reviewed Ads packet must select India and include its exact English route")
-    url = release.SITE + INDIA_PATH
-    parent = documents["ads_scope"]["markets"]["IN"]["campaign_id"]
+    country, notice_version = REGIONAL_ADVERTISING_POLICIES[path] if regional else ("IN", None)
+    locale = f"en-{country}"
+    require(ads["account_id"] == scope["account"] and country in ads["selected_markets"]
+            and ads["routes"].get(path) == {"country": country, "locale": locale},
+            f"The reviewed Ads packet must select {country if regional else 'India'} and include its exact English route")
+    url = release.SITE + path
+    parent = documents["ads_scope"]["markets"][country]["campaign_id"]
     approved_ads = frozenset((row["campaign_id"], row["ad_group_id"], row["ad_id"])
                              for row in documents["ads_destination_review"]["ads"]
-                             if row["country"] == "IN" and row["locale"] == "en-IN"
+                             if row["country"] == country and row["locale"] == locale
                              and row["final_url"] == url and row["campaign_id"] == parent)
-    require(approved_ads, "No reviewed India English ad matches the applied parent and exact route")
+    require(approved_ads, "No reviewed English ad matches the applied parent and exact route")
     binding = {
-        "route_path": INDIA_PATH, "scope_sha256": pins["ads_scope"], "ads_staged_sha256": pins["ads_staged"],
+        "route_path": path, "scope_sha256": pins["ads_scope"], "ads_staged_sha256": pins["ads_staged"],
         "ads_destination_review_sha256": pins["ads_destination_review"], "ads_destinations_sha256": pins["ads_destinations"],
     }
+    if regional:
+        binding["hosted_route_receipt_sha256"] = pins["hosted_route_receipt"]
+        scope["country_notice_version"] = notice_version
     for key in ("campaign_id", "ad_group_id", "ad_id"):
         del scope[key]
     return scope | {
-        "url": url, "page_id": INDIA_PAGE_ID, "approved_ads": approved_ads,
+        "url": url, "page_id": public[path] if regional else INDIA_PAGE_ID, "approved_ads": approved_ads,
         "configuration_not_before": not_before, "ads_observed_at": release.instant(ads["latest_readback_utc"]),
     }, binding
 
@@ -137,8 +158,10 @@ def reviewed_india_scope(release_review, approved_sha256, now, *, postlaunch):
 def verify_configuration(data, scope, now, gtm_export, gtm_observation, gtm_capture, *, forward_sha256):
     fields(data, {"schema", "wordpress", "ads", "gtm"}, "configuration")
     wordpress, ads, gtm = (data[key] for key in ("wordpress", "ads", "gtm"))
-    wp_time = observe(wordpress, {"url", "page_id", "archive_sha256", "advertising_enabled"},
-                      "AUTHENTICATED_HOST_AND_WORDPRESS_READBACK", now)
+    wp_fields = {"url", "page_id", "archive_sha256", "advertising_enabled"}
+    if "country_notice_version" in scope:
+        wp_fields.add("country_notice_version")
+    wp_time = observe(wordpress, wp_fields, "AUTHENTICATED_HOST_AND_WORDPRESS_READBACK", now)
     ads_keys = {"account", "action_id", "optimization", "count", "fallback_aed", "duplicate_ga4_import"}
     ads_time = observe(ads, ads_keys | {"destination_sha256", "auto_tagging", "website_source", "account_level_goal"},
                        "AUTHENTICATED_GOOGLE_ADS_CONFIGURATION", now)
@@ -147,9 +170,12 @@ def verify_configuration(data, scope, now, gtm_export, gtm_observation, gtm_capt
     require(wordpress["url"] == scope["url"] and wordpress["page_id"] == scope.get("page_id", PAGE_ID)
             and wordpress["archive_sha256"] == forward_sha256 and wordpress["advertising_enabled"] is True,
             "Exact deployed canonical page, forward package or advertising setting was not established")
+    if "country_notice_version" in scope:
+        require(wordpress["country_notice_version"] == scope["country_notice_version"],
+                "The regional advertising policy differs from the exact forward archive")
     if "configuration_not_before" in scope:
         require(type(wordpress["page_id"]) is int and scope["configuration_not_before"] <= min(wp_time, ads_time, gtm_time),
-                "India provider observations must cover the exact page within the reviewed window")
+                "Provider observations must cover the exact page within the reviewed window")
     require(all(ads[key] == scope[key] for key in ads_keys)
             and type(ads["fallback_aed"]) is int and ads["duplicate_ga4_import"] is False
             and ads["destination_sha256"] == DESTINATION_SHA256 and ads["website_source"] is True
@@ -231,14 +257,18 @@ def review(configuration, configuration_sha256, *, gtm_export=None, gtm_observat
     result = {"status": "HOLD", "configuration_evidence_matched": False, "paid_attribution_evidence_matched": False,
               "provider_independently_checked": False, "launch_ready": False, "activation_authorized": False}
     try:
+        regional = route in REGIONAL_ADVERTISING_POLICIES
         require(forward_version in FORWARD_PACKAGES, "Select an exact reviewed forward package version")
-        require(route in (CANONICAL_ROUTE, INDIA_ROUTE), "Select a supported provider evidence route")
+        require(route in (CANONICAL_ROUTE, INDIA_ROUTE) or regional, "Select a supported provider evidence route")
         require(route != INDIA_ROUTE or forward_version in ("0.2.29", PHONE_FORWARD_VERSION),
                 f"India English requires exact forward version 0.2.29 or {PHONE_FORWARD_VERSION}")
         require(route != CANONICAL_ROUTE or (release_review is None and release_review_sha256 is None),
-                "The private India Ads review is only used for the India English route")
+                "The private Ads review is only used for the separately bound English routes")
         require(route != INDIA_ROUTE or (paid_receipt is None) == (paid_sha256 is None),
                 "India paid receipt evidence and its SHA-256 must be supplied together")
+        require(not regional or (forward_version == PHONE_FORWARD_VERSION and paid_receipt is None
+                                 and paid_sha256 is None),
+                "Regional English routes require the exact phone forward profile and prelaunch configuration only")
         forward_sha256 = FORWARD_PACKAGES[forward_version]
         now = datetime.now(timezone.utc)
         config = pinned(configuration, configuration_sha256, "Configuration")
@@ -246,8 +276,9 @@ def review(configuration, configuration_sha256, *, gtm_export=None, gtm_observat
         require(all(path is not None for path in (gtm_export, gtm_observation, gtm_capture)),
                 "Current GTM export, live observation and original capture are required")
         binding = None
-        if route == INDIA_ROUTE:
-            scope, binding = reviewed_india_scope(release_review, release_review_sha256, now,
+        if route == INDIA_ROUTE or regional:
+            path = route if regional else INDIA_PATH
+            scope, binding = reviewed_route_scope(release_review, release_review_sha256, now, path=path,
                                                   postlaunch=paid_receipt is not None)
         else:
             scope = reviewed_scope()
@@ -292,7 +323,8 @@ def main():
     parser.add_argument("--paid-sha256")
     parser.add_argument("--excluded-test-capture", type=Path)
     parser.add_argument("--forward-version", choices=FORWARD_PACKAGES, default="0.2.26")
-    parser.add_argument("--route", choices=(CANONICAL_ROUTE, INDIA_ROUTE), default=CANONICAL_ROUTE)
+    parser.add_argument("--route", choices=(CANONICAL_ROUTE, INDIA_ROUTE, *REGIONAL_ADVERTISING_POLICIES),
+                        default=CANONICAL_ROUTE)
     parser.add_argument("--release-review", type=Path)
     parser.add_argument("--release-review-sha256")
     result = review(**vars(parser.parse_args()))

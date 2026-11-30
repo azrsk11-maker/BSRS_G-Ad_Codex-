@@ -6,7 +6,10 @@ from pathlib import Path
 import unittest
 
 from check_ads_settings_readback import read_plan
-from release_review_common import FORWARD_SHA256, FORWARD_VERSION, PHONE_RELEASE, RECOVERY_SHA256, R7_RELEASE
+from check_current_offplan_release import measurement_documents, section
+from release_review_common import (
+    FORWARD_SHA256, FORWARD_VERSION, PHONE_RELEASE, RECOVERY_SHA256, R7_RELEASE, REGIONAL_ADVERTISING_POLICIES,
+)
 import release_review_hosted as review
 
 
@@ -89,7 +92,12 @@ def fixture(*selected, release=R7_RELEASE):
     ads = {"account_id": plan["account_id"], "scope_sha256": "f" * 64, "routes": routes,
            "selected_markets": sorted({route["country"] for route in routes.values()}),
            "selected_average_daily_budget_aed": 1000}
-    if IN in selected:
+    regional = {
+        path: names for path, names in review.REGIONAL_MEASUREMENT_DOCUMENTS.items()
+        if release == PHONE_RELEASE and path in selected
+    }
+    pins.update({name: sha256(name.encode()).hexdigest() for names in regional.values() for name in names})
+    if IN in selected or regional:
         pins.update(ads_scope=ads["scope_sha256"], ads_staged="a" * 64, ads_destination_review="b" * 64,
                     ads_destinations="c" * 64)
         ads.update(staged_sha256=pins["ads_staged"], destination_review_sha256=pins["ads_destination_review"],
@@ -151,7 +159,7 @@ def fixture(*selected, release=R7_RELEASE):
         },
     }
     documents.update(privacy_documents(public, shared, pins["approved_privacy"], release))
-    configuration_names = {UAE: "provider_configuration", IN: "india_provider_configuration"}
+    route_documents = {UAE: review.MEASUREMENT_DOCUMENTS[1:], IN: review.INDIA_MEASUREMENT_DOCUMENTS} | regional
     documents["hosted_measurement_checks"] = {
         **observed("INDEPENDENT_HOSTED_BROWSER_MEASUREMENT_READBACK", 45, "f"),
         **shared, "schema": review.MEASUREMENT_SCHEMA, "account_id": ads["account_id"],
@@ -159,17 +167,17 @@ def fixture(*selected, release=R7_RELEASE):
         "provider_configuration_sha256": pins["provider_configuration"] if UAE in selected else None,
         "ads_paused": True, "routes": {
             path: {"page_id": public[path],
-                   "granted_ads_transport": granted_ads_transport(path, public[path], pins.get(configuration_names.get(path))),
+                   "granted_ads_transport": granted_ads_transport(path, public[path],
+                                                                 pins.get(route_documents.get(path, (None,))[0])),
                    **dict.fromkeys(review.NO_EVENT_COUNTERS, 0), **dict.fromkeys(review.BROWSER_CHECKS, True)}
             for path in selected
         },
     }
     if IN in selected:
         documents["hosted_measurement_checks"]["india_provider_configuration_sha256"] = pins["india_provider_configuration"]
-    for path in (UAE, IN):
+    for path, (name, receipt_name) in route_documents.items():
         if path not in selected:
             continue
-        name, receipt_name = review.MEASUREMENT_DOCUMENTS[1:] if path == UAE else review.INDIA_MEASUREMENT_DOCUMENTS
         documents[name] = {
             "schema": review.CONFIG_SCHEMA,
             "wordpress": {
@@ -191,12 +199,15 @@ def fixture(*selected, release=R7_RELEASE):
             "provider_independently_checked": False, "launch_ready": False, "activation_authorized": False,
             "configuration_sha256": pins[name], "reason": "Genuine paid receipt evidence is unavailable",
         }
-        if path == IN:
+        if path != UAE:
             documents[receipt_name].update(
-                route_path=IN, scope_sha256=pins["ads_scope"], ads_staged_sha256=pins["ads_staged"],
+                route_path=path, scope_sha256=pins["ads_scope"], ads_staged_sha256=pins["ads_staged"],
                 ads_destination_review_sha256=pins["ads_destination_review"],
                 ads_destinations_sha256=pins["ads_destinations"],
             )
+        if path in regional:
+            documents[name]["wordpress"]["country_notice_version"] = REGIONAL_ADVERTISING_POLICIES[path][1]
+            documents[receipt_name]["hosted_route_receipt_sha256"] = pins["hosted_route_receipt"]
     return documents, pins, ads
 
 
@@ -367,6 +378,60 @@ class HostedReviewTests(unittest.TestCase):
         result = measurement(documents, pins, ads)
         self.assertEqual(result["configured_routes"], {})
         self.assertEqual(result["provider_binding_holds"], [FR])
+
+    def test_phone_profile_requires_distinct_configurations_for_all_five_english_routes(self):
+        selected = (UAE, IN, *REGIONAL_ADVERTISING_POLICIES)
+        documents, pins, ads = fixture(*selected, release=PHONE_RELEASE)
+        needed = measurement_documents(ads, release=PHONE_RELEASE)
+
+        def evaluate():
+            return measurement(documents, pins, ads, release=PHONE_RELEASE)
+
+        result = section(documents, needed, evaluate)
+        self.assertEqual(result["status"], "MATCHED")
+        configuration = result["evidence"]
+        self.assertEqual(set(configuration["configured_routes"]), set(selected))
+        self.assertEqual(configuration["provider_binding_holds"], [])
+        self.assertEqual(configuration["genuine_paid_attribution_status"], "SEPARATE_POSTLAUNCH")
+        for path, (name, receipt) in review.REGIONAL_MEASUREMENT_DOCUMENTS.items():
+            self.assertEqual(configuration["configured_routes"][path]["configuration_sha256"], pins[name])
+            self.assertEqual(configuration["configured_routes"][path]["configuration_receipt_sha256"], pins[receipt])
+            for missing in (name, receipt):
+                with self.subTest(missing=missing):
+                    saved = documents.pop(missing)
+                    self.assertEqual(section(documents, needed, evaluate),
+                                     {"status": "HOLD", "reason": "REVIEWED_INPUT_REQUIRED", "missing": [missing]})
+                    documents[missing] = saved
+
+    def test_phone_profile_rejects_crossed_regional_evidence_and_missing_policy(self):
+        de, fr, tw = REGIONAL_ADVERTISING_POLICIES
+        name, receipt = review.REGIONAL_MEASUREMENT_DOCUMENTS[fr]
+        de_name, de_receipt = review.REGIONAL_MEASUREMENT_DOCUMENTS[de]
+        for field, key, value in (
+            ("wordpress", "country_notice_version", None),
+            ("wordpress", "country_notice_version", REGIONAL_ADVERTISING_POLICIES[tw][1]),
+            ("wordpress", "page_id", review.CANONICAL_PAGE_ID),
+            ("receipt", "route_path", de),
+            ("receipt", "configuration_sha256", de_name),
+            ("receipt", "hosted_route_receipt_sha256", "0" * 64),
+            ("transport", "landing_url", review.SITE + tw),
+            ("transport", "configuration_sha256", de_name),
+        ):
+            with self.subTest(field=field, key=key, value=value):
+                documents, pins, ads = fixture(UAE, de, fr, tw, release=PHONE_RELEASE)
+                rows = {"wordpress": documents[name]["wordpress"], "receipt": documents[receipt],
+                        "transport": documents["hosted_measurement_checks"]["routes"][fr]["granted_ads_transport"]}
+                row = rows[field]
+                if value is None:
+                    row.pop(key)
+                else:
+                    row[key] = pins.get(value, value)
+                with self.assertRaises(ValueError):
+                    measurement(documents, pins, ads, release=PHONE_RELEASE)
+        documents, pins, ads = fixture(de, fr, release=PHONE_RELEASE)
+        documents[receipt] = documents[de_receipt].copy()
+        with self.assertRaises(ValueError):
+            measurement(documents, pins, ads, release=PHONE_RELEASE)
 
     def test_india_only_uses_its_own_current_receipt_and_legacy_uae_pin_is_null(self):
         documents, pins, ads = fixture(IN)

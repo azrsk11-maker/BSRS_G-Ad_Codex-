@@ -21,7 +21,7 @@ from release_review_common import (
 from release_review_discovery import DISCOVERY_DOCUMENT, verify_discovery_evidence
 from release_review_hosted import (
     CANONICAL_PAGE_ID, EXCLUDED_TEST_TRANSACTION_SHA256, HOSTED_DOCUMENTS, INDIA_MEASUREMENT_DOCUMENTS,
-    INDIA_PAGE_ID, MEASUREMENT_DOCUMENTS,
+    INDIA_PAGE_ID, MEASUREMENT_DOCUMENTS, REGIONAL_MEASUREMENT_DOCUMENTS,
     verify_hosted_evidence, verify_measurement_evidence,
 )
 from release_review_provider_health import PROVIDER_HEALTH_DOCUMENT, verify_provider_health
@@ -45,7 +45,9 @@ SERVING_BUDGET_DOCUMENT = "ads_serving_budget_assignments"
 KEYWORD_URL_DOCUMENTS = ("ads_url_options_capture", "ads_keyword_review")
 DOCUMENTS = (
     {TECHNICAL_DOCUMENT, PROVIDER_HEALTH_DOCUMENT, DISCOVERY_DOCUMENT} | set(ADS_DOCUMENTS) | set(HOSTED_DOCUMENTS) |
-    set(MEASUREMENT_DOCUMENTS) | set(INDIA_MEASUREMENT_DOCUMENTS) | set(AUTHORITY_DOCUMENTS) |
+    set(MEASUREMENT_DOCUMENTS) | set(INDIA_MEASUREMENT_DOCUMENTS) |
+    {name for route_documents in REGIONAL_MEASUREMENT_DOCUMENTS.values() for name in route_documents} |
+    set(AUTHORITY_DOCUMENTS) |
     set(POSTLAUNCH_DOCUMENTS) | set(INDIA_POSTLAUNCH_DOCUMENTS) | set(KEYWORD_URL_DOCUMENTS) | {SERVING_BUDGET_DOCUMENT}
 )
 MAX_DOCUMENT_BYTES = 2_000_000
@@ -245,12 +247,18 @@ def verify_postlaunch(documents, pins, ads, now, *, route=UAE, release=R7_RELEAS
     return {"supported_route": route, "genuine_paid_receipt_matched": True}
 
 
-def measurement_documents(ads):
+def measurement_documents(ads, *, release=R7_RELEASE):
     if ads is None:
         return MEASUREMENT_DOCUMENTS
     routes = ads["routes"]
     documents = MEASUREMENT_DOCUMENTS if UAE in routes else ("hosted_measurement_checks",)
-    return documents + INDIA_MEASUREMENT_DOCUMENTS if INDIA in routes else documents
+    if INDIA in routes:
+        documents += INDIA_MEASUREMENT_DOCUMENTS
+    if release == PHONE_RELEASE:
+        for path, route_documents in REGIONAL_MEASUREMENT_DOCUMENTS.items():
+            if path in routes:
+                documents += route_documents
+    return documents
 
 
 def verify_archived_stage(documents, pins, *, not_before, now):
@@ -353,7 +361,7 @@ def check_release(manifest_path, approved_review_sha256, *, now=None):
     gates["public_discovery"] = section(documents, (DISCOVERY_DOCUMENT,),
         lambda: verify_discovery_evidence(documents, pins, ads, hosted, **time_window, release=release),
         prerequisite=hosted is not None)
-    gates["measurement_configuration"] = section(documents, measurement_documents(ads),
+    gates["measurement_configuration"] = section(documents, measurement_documents(ads, release=release),
         lambda: verify_measurement_evidence(documents, pins, ads, hosted, **time_window, release=release),
         prerequisite=ads is not None and hosted is not None)
     measurement = gates["measurement_configuration"]

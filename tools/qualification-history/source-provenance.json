@@ -13,8 +13,8 @@
       "original_relative_path": "work/v2-implementation/outcomes/qualification_sources.py",
       "original_sha256": "678d50f2b622d8bb16a5a3d10f03ce419d0558d8790d893b4b275bdca248fbcd",
       "derived_relative_path": "qualification_sources.py",
-      "derived_sha256": "b4ff6d61a06839a62cf132ae634653b9104c1eeee71339c67d5c9462fcf552f4",
-      "derivation": "Retain the source review rules and use the shared exact-precision timestamp parser."
+      "derived_sha256": "9519809b08ad9029b4dca7bb0075bb5d1939579a73b9db9e0e8f47a554d376a4",
+      "derivation": "Retain the source review rules, use the shared exact-precision timestamp parser and include the four saved international off-plan campaign IDs from tools/offplan-lead-first/native-paused/APPLIED.json in attribution reporting."
     },
     {
       "original_relative_path": "work/v2-implementation/outcomes/schema/outcome-register-schema.json",
