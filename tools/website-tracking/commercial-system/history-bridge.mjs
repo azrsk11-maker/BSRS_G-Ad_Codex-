@@ -12,7 +12,7 @@ const ROOT=fileURLToPath(new URL('../../../',import.meta.url));
 export const HISTORY_COMPONENTS=Object.freeze({
   'audit_history.py':'baa02a595f7d9d39af22575e8b2c985d403c6ffd770a190db2871ce5f8c5f6b9',
   'qualification_core.py':'7f06fa8f3e8e1afeb60b7fe9863adeb400941a277ed7d90b7cb45ea18991a240',
-  'qualification_sources.py':'b4ff6d61a06839a62cf132ae634653b9104c1eeee71339c67d5c9462fcf552f4',
+  'qualification_sources.py':'9519809b08ad9029b4dca7bb0075bb5d1939579a73b9db9e0e8f47a554d376a4',
   'qualification_time.py':'7cc13e001a8c0abc71ad2bcc10fe67e372ebbf9976bfdb6bf7d304cfd92f7d6e',
   'schema/outcome-register-schema.json':'bf477cc0cc4a161775abd702777898c6046d5dfcf0f2ae0e86fe078a3a63d9df',
 });

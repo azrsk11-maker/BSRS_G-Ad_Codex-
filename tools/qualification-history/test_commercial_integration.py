@@ -136,6 +136,26 @@ class CommercialIntegrationTests(unittest.TestCase):
         self.assertNotIn("SYNTHETIC-PERSON", json.dumps(result))
         self.assertNotIn("SYNTHETIC-LEAD", json.dumps(result))
 
+    def test_saved_in_campaign_is_reported_without_finance_mapping(self):
+        ledger, source = inputs_fixture()
+        row = ledger["records"][-1]
+        row.update(occurred_at_utc="2026-11-28T08:00:00Z", occurred_at_dubai="2026-11-28T12:00:00+04:00",
+                   recorded_at_utc="2026-11-28T08:10:00Z")
+        ledger["intake"][-1]["accepted_at_utc"] = "2026-11-28T07:00:00Z"
+        source["records"].append({**source["records"][0], "outcome_id": row["outcome_id"], "lead_id": row["lead_id"],
+                                  "campaign_id": "24540258368", "reviewed_at_utc": "2026-11-29T10:00:00Z"})
+        self.prepare(ledger, source, observed_at_utc="2026-11-30T11:00:00Z", valid_until_utc="2026-11-30T13:00:00Z")
+        result = self.run_node(history_overrides={"now_utc": "2026-11-30T12:00:00Z"})
+        self.assertEqual(result["totals"]["first_ever_qualified_people_by_source"], {"ads": 2, "other": 1, "unknown": 0})
+        evidence = result["qualification_evidence"]
+        self.assertEqual(evidence["native_campaign_counts"], {"24372566774": 1, "24540258368": 1})
+        self.assertFalse(evidence["source_truth_independently_verified"])
+        self.assertFalse(evidence["google_upload_supported"])
+        campaigns = {row["campaign_key"]: row for row in result["campaigns"]}
+        self.assertEqual(campaigns["ADS_UNMAPPED"]["first_ever_qualified_people"], 2)
+        self.assertIsNone(campaigns["ADS_UNMAPPED"]["observed_period_spend_per_first_qualification_aed"])
+        self.assertNotIn("24540258368", campaigns)
+
     def test_business_counts_do_not_depend_on_advertising_permissions_or_export_state(self):
         ledger, source = inputs_fixture()
         for row in ledger["records"]:
