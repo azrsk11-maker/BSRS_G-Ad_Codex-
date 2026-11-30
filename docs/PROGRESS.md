@@ -1,3 +1,7 @@
+## Scoped native WordPress draft review · 30 November 2026
+
+The regional first batch can now use an independently pinned scope of planned aliases. The draft checker matches the exact selected additions and preserves the existing native rows. The hosted checker matches the same scope and saved CMS IDs. The historical eight-draft check remains available. The six-route regional proposal leaves the existing India and UAE identities in place. Draft creation, reviewed planning slots, the actual publish-time permalinks and hosted acceptance remain open. [Native draft and hosted review procedure](../tools/offplan-lead-first/README.md#hosted-native-route-readback)
+
 ## Regional conversion network evidence · 30 November 2026
 
 The offline HAR inspector now supports the 0.2.31 English routes for Germany, France and Taiwan. It checks the exact native page, reviewed provider configuration and archive policy, and verified Ads and GTM tag identities. The existing UAE and India evidence format remains supported. Frame, consent, console and conversion observations still require separate review. [Network evidence procedure](../tools/offplan-lead-first/README.md#current-off-plan-release-review)
