@@ -1,3 +1,7 @@
+## Complete local-language privacy notice drafts · 30 November 2026
+
+The German, French and Traditional Chinese review drafts translate the full existing enquiry notice. Each adds a first-layer disclosure for its planned Enquiries 0.2.31 route. The German copy describes the optional Ads-only panel. French and Traditional Chinese describe intake with optional measurement off. The exact draft inputs are pinned and a local preview command composes each into a WordPress Custom HTML block. Language and privacy review, native notice bindings and hosted verification remain open. [Drafts and preview command](../tools/offplan-lead-first/privacy-addendum/README.md#review-complete-regional-notices)
+
 ## Scoped native WordPress draft review · 30 November 2026
 
 The regional first batch can now use an independently pinned scope of planned aliases. The draft checker matches the exact selected additions and preserves the existing native rows. The hosted checker matches the same scope and saved CMS IDs. The historical eight-draft check remains available. The six-route regional proposal leaves the existing India and UAE identities in place. Draft creation, reviewed planning slots, the actual publish-time permalinks and hosted acceptance remain open. [Native draft and hosted review procedure](../tools/offplan-lead-first/README.md#hosted-native-route-readback)

@@ -85,6 +85,7 @@ jobs:
         run: |
           python3 -B tools/offplan-lead-first/privacy-addendum/verify_drafts.py
           python3 -B tools/offplan-lead-first/privacy-addendum/test_preview_placement.py
+          python3 -B tools/offplan-lead-first/privacy-addendum/preview_localized_notices.py
       - name: Verify Planner parsing and multilingual negative review
         working-directory: tools/keyword-system
         run: python3 -B -m unittest test_planner_discovery test_keyword_audit test_negative_review_match -v
