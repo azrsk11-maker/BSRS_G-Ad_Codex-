@@ -5,6 +5,7 @@ from datetime import datetime, timezone
 import json
 import unittest
 
+from check_staffed_schedules import DAYS, ZONE
 from release_review_authority import (
     ADS_HOLD, AUTHORITY_DOCUMENTS, AUTHORITY_HOLD, AUTHORITY_SCHEMA, INDEPENDENT_HOLD, ISSUER_HOLD,
     MARKET_HOLD, MATCHED, OWNER_HOLD, SCOPE_HOLD, STAFFING_HOLD, TIME_HOLD, verify_authority_evidence,
@@ -19,19 +20,24 @@ NOT_BEFORE = datetime(2026, 11, 30, 6, tzinfo=timezone.utc)
 NOW = datetime(2026, 11, 30, 7, tzinfo=timezone.utc)
 
 
+def shift(start="10:00", end="19:00", responder="private:synthetic-responder"):
+    return {"start": start, "end": end, "responder_ref": responder, "coverage_ref": "private:synthetic-coverage"}
+
+
 def fixture():
     ads = {
         "account_id": "synthetic-account",
         "scope_sha256": "a" * 64,
         "selected_markets": ["AE", "DE"],
         "routes": {
-            AE_PATH: {"country": "AE", "locale": "en"},
+            AE_PATH: {"country": "AE", "locale": "en-AE"},
             DE_EN_PATH: {"country": "DE", "locale": "en-DE"},
             DE_LOCAL_PATH: {"country": "DE", "locale": "de-DE"},
         },
         "selected_average_daily_budget_aed": 1350,
     }
-    pins = {"authority": "b" * 64, "ads_staged": "c" * 64, "ads_destinations": "d" * 64}
+    pins = {"authority": "b" * 64, "ads_staged": "c" * 64,
+            "ads_destinations": "d" * 64, "ads_schedule": "f" * 64}
     authority = {
         **deepcopy(ads),
         "schema": AUTHORITY_SCHEMA,
@@ -53,11 +59,13 @@ def fixture():
         "staffing": {
             "coverage_by_route": {
                 path: {
-                    "responder_ref": "private:synthetic-responder",
-                    "coverage_ref": "private:synthetic-coverage",
+                    "locale": route["locale"],
+                    "weekly_coverage": {day: [shift()] for day in DAYS},
                 }
-                for path in ads["routes"]
+                for path, route in ads["routes"].items()
             },
+            "time_zone": ZONE,
+            "schedule_receipt_sha256": pins["ads_schedule"],
             "rehearsal_ref": "private:synthetic-rehearsal",
             "rehearsal_passed": True,
             "capacity_review_ref": "private:synthetic-capacity",
@@ -87,6 +95,7 @@ def fixture():
         "evidence_ref": "private:synthetic-permit",
         "rsa_and_destination_format_verified": True,
     }
+    ads["schedule_receipt_sha256"] = pins["ads_schedule"]
     documents = {"authority": authority, "ads_staged": {"settings_capture_sha256": "e" * 64}}
     return documents, pins, ads
 
@@ -157,6 +166,41 @@ class AuthorityEvidenceTests(unittest.TestCase):
         self.authority["staffing"]["rehearsal_passed"] = True
         del self.authority["staffing"]["coverage_by_route"][DE_LOCAL_PATH]
         self.held(STAFFING_HOLD)
+
+    def test_stale_schedule_or_wrong_time_zone_holds(self):
+        staffing = self.authority["staffing"]
+        staffing["schedule_receipt_sha256"] = "0" * 64
+        self.held(STAFFING_HOLD)
+        staffing["schedule_receipt_sha256"] = self.pins["ads_schedule"]
+        staffing["time_zone"] = "Europe/Berlin"
+        self.held(STAFFING_HOLD)
+
+    def test_v1_does_not_supply_current_staff_evidence(self):
+        self.authority["schema"] = "bsre.offplan.current-release-authority.v1"
+        self.held(AUTHORITY_HOLD)
+
+    def test_route_coverage_must_use_the_reviewed_locale_and_cover_all_days(self):
+        coverage = self.authority["staffing"]["coverage_by_route"][DE_LOCAL_PATH]
+        coverage["locale"] = "en-DE"
+        self.held(STAFFING_HOLD)
+        coverage["locale"] = "de-DE"
+        del coverage["weekly_coverage"]["Sunday"]
+        self.held(STAFFING_HOLD)
+
+    def test_gaps_or_invalid_shifts_hold(self):
+        week = self.authority["staffing"]["coverage_by_route"][DE_LOCAL_PATH]["weekly_coverage"]
+        for shifts in ([shift(end="10:15")],
+                       [shift("10:00", "14:00"), shift("14:01", "19:00")],
+                       [shift(start="9:45")],
+                       [shift(responder="")]):
+            with self.subTest(shifts=shifts):
+                week["Monday"] = shifts
+                self.held(STAFFING_HOLD)
+
+    def test_split_shifts_can_cover_full_day(self):
+        week = self.authority["staffing"]["coverage_by_route"][DE_LOCAL_PATH]["weekly_coverage"]
+        week["Sunday"] = [shift("14:00", "20:00", "private:synthetic-afternoon"), shift("09:00", "14:00")]
+        self.assertEqual(self.verify()["status"], MATCHED)
 
     def test_reviewed_market_disclosure_and_issuer_display_are_required(self):
         issuer = self.authority["market_reviews"]["AE"]["issuer"]
