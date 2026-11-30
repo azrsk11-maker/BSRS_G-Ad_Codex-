@@ -411,3 +411,9 @@ python -B tools/offplan-lead-first/measurement-release/compose_country_review.py
 The standalone and direct 0.2.32 outputs must match byte for byte. Expected SHA-256 values are `5316e41a4f6341296624e78b1320af3fb2f10060ae87774b58452b337dc522b8` for forward and `c3a32b7b664dfd1e0a3c35ac9cd0bebcce2699ffc104ef94733b1e28d61cbec7` for recovery. Use new private output paths outside Source. The combined hosted and action-time release checks retain their historical package pins. A successor production release requires authorized cutover, recovery and current live evidence.
 
 For the standalone provider review, select `--forward-version 0.2.31` and provide the exact authenticated configuration and GTM evidence. India English also requires its separately approved paused Ads manifest. After eligible campaigns serve, the genuine paid evidence must bind to that same archive, the approved native Ads action and the exact transaction. Supply the original excluded TEST capture for the exclusion check. Results retain false launch and activation flags.
+
+### Regional English provider review
+
+For Germany, France or Taiwan English, select `--forward-version 0.2.31` and the exact `--route` path `/off-plan-dubai-en-de/`, `/off-plan-dubai-en-fr/` or `/off-plan-dubai-en-tw/`. Supply an independently pinned business v2 review with the paused Ads inputs and `hosted_route_receipt`. The authenticated WordPress projection includes the hosted page ID and its `country_notice_version`. The separate GTM inputs prove publication for the approved configuration.
+
+The combined release check requires a route-specific SDK observation tied to those provider and hosted records. The HAR extraction helper currently covers UAE and India. The three regional review paths cover prelaunch evidence only.
