@@ -43,11 +43,14 @@ PROFILES = {
     "localized-privacy-recovery-0234": ("LOCALIZED_PRIVACY_RECOVERY_0234_REVIEW.json", "OFFPLAN_LOCALIZED_PRIVACY_RECOVERY_0234_REVIEW_ONLY", 60, 60),
     "german-withdrawal-0235": ("GERMAN_WITHDRAWAL_0235_REVIEW.json", "OFFPLAN_GERMAN_WITHDRAWAL_0235_REVIEW_ONLY", 60, 62),
     "german-withdrawal-recovery-0236": ("GERMAN_WITHDRAWAL_RECOVERY_0236_REVIEW.json", "OFFPLAN_GERMAN_WITHDRAWAL_RECOVERY_0236_REVIEW_ONLY", 60, 62),
+    "german-withdrawal-direct-recovery-0236": ("GERMAN_WITHDRAWAL_RECOVERY_0236_REVIEW.json", "OFFPLAN_GERMAN_WITHDRAWAL_DIRECT_RECOVERY_0236_REVIEW_ONLY", 62, 62),
 }
 DIRECT_LOCALIZED_RECOVERY = "localized-whatsapp-direct-recovery-0230"
 LOCALIZED_FORWARD_SHA256 = "6588819c1b559a9ce2686f01dc38da3f85aaebb6ae8a9f644110174cba6283c7"
 DIRECT_PHONE_RECOVERY = "phone-pattern-direct-recovery-0232"
 PHONE_FORWARD_SHA256 = "5316e41a4f6341296624e78b1320af3fb2f10060ae87774b58452b337dc522b8"
+DIRECT_GERMAN_WITHDRAWAL_RECOVERY = "german-withdrawal-direct-recovery-0236"
+GERMAN_WITHDRAWAL_FORWARD_SHA256 = "8d79dc4e8c3a2b831d40ce46690ce2e2339bc1803068d046402153ea203abbea"
 
 
 def read_profile(profile):
@@ -66,6 +69,9 @@ def read_profile(profile):
         }
     if profile == "localized-privacy-recovery-0234":
         return localized_privacy_recovery(review)
+    if profile == DIRECT_GERMAN_WITHDRAWAL_RECOVERY:
+        return direct_recovery(review, scope, "german-withdrawal-0235", GERMAN_WITHDRAWAL_FORWARD_SHA256,
+                               read_profile("localized-privacy-recovery-0234"), "0.2.34", "0.2.36")
     if profile in ("german-withdrawal-0235", "german-withdrawal-recovery-0236"):
         for member in ("includes/offplan-german-withdrawal.php", "assets/offplan-german-withdrawal.js"):
             helper = (HERE.parent / "installed-localization" / Path(member).name).read_bytes().decode("utf-8")
@@ -125,7 +131,8 @@ def direct_recovery(review, scope, forward_profile, forward_sha256, previous_rec
     }
     if any(change["before"] != forward[path] for path, change in changes.items()):
         raise ValueError("Recovery edits do not match the exact localized forward inventory")
-    return review | {"base_archive_sha256": forward_sha256, "changes": changes, "scope": scope}
+    return review | {"base_archive_sha256": forward_sha256, "base_member_count": len(forward),
+                     "changes": changes, "scope": scope}
 
 
 def apply_edits(previous, edits):

@@ -7,7 +7,7 @@ import json
 from pathlib import Path
 from zipfile import BadZipFile, ZIP_STORED, ZipFile, ZipInfo
 
-from release_review_common import FORWARD_SHA256, RECOVERY_SHA256
+from release_review_common import FORWARD_SHA256, RECOVERY_SHA256, WITHDRAWAL_REVIEW_RELEASE
 
 
 HERE = Path(__file__).resolve().parent
@@ -18,6 +18,7 @@ START = "START-HERE.md"
 MANIFEST = "MANIFEST.json"
 LEGACY_PROFILE = "r7"
 PHONE_PROFILE = "phone-pattern"
+WITHDRAWAL_PROFILE = "german-withdrawal"
 COMPONENTS = {
     "forward": ("forward/bsre-enquiries-0.2.29.zip", "FORWARD", FORWARD_SHA256),
     "recovery": ("recovery/bsre-enquiries-0.2.30.zip", "SCOPED_RECOVERY_FROM_FORWARD", RECOVERY_SHA256),
@@ -32,6 +33,22 @@ PHONE_COMPONENTS = COMPONENTS | {
     "recovery": ("recovery/bsre-enquiries-0.2.32.zip", "SCOPED_RECOVERY_FROM_FORWARD",
                  "c3a32b7b664dfd1e0a3c35ac9cd0bebcce2699ffc104ef94733b1e28d61cbec7"),
 }
+NOTICE_DRAFT_PINS = {
+    "de-DE": "e4d86d313ab44e089e188b36d1f8238eed41a0d67579ada60eb5f6fa4dc75c71",
+    "fr-FR": "214d352e7c9ff1333656a7944152e35984f093aea70da616d708d8f05744428a",
+    "zh-Hant-TW": "4acd571bef3605996b468f6d90faaeb15f4c5dc959c8a8dc0f3311c2918cc3c6",
+}
+NOTICE_DRAFT_COMPONENTS = {
+    f"notice-{locale}": (f"notice-review/PROPERTY-ENQUIRY-NOTICE.{locale}.draft.html",
+                        "UNPUBLISHED_LOCALIZED_NOTICE_REVIEW", pin)
+    for locale, pin in NOTICE_DRAFT_PINS.items()
+}
+WITHDRAWAL_COMPONENTS = COMPONENTS | {
+    "forward": (f"forward/bsre-enquiries-{WITHDRAWAL_REVIEW_RELEASE.forward_version}.zip", "FORWARD",
+                WITHDRAWAL_REVIEW_RELEASE.forward_sha256),
+    "recovery": (f"recovery/bsre-enquiries-{WITHDRAWAL_REVIEW_RELEASE.recovery_version}.zip", "SCOPED_RECOVERY_FROM_FORWARD",
+                 WITHDRAWAL_REVIEW_RELEASE.recovery_sha256),
+} | NOTICE_DRAFT_COMPONENTS
 
 
 def review_specification(profile):
@@ -39,6 +56,8 @@ def review_specification(profile):
         return COMPONENTS, "wordpress-review-kit.md", "bsre.offplan.wordpress-review-kit.v1"
     if profile == PHONE_PROFILE:
         return PHONE_COMPONENTS, "wordpress-phone-review-kit.md", "bsre.offplan.wordpress-review-kit.v2"
+    if profile == WITHDRAWAL_PROFILE:
+        return WITHDRAWAL_COMPONENTS, "wordpress-withdrawal-review-kit.md", "bsre.offplan.wordpress-review-kit.v3"
     raise ValueError("Unknown WordPress review profile")
 
 
@@ -57,7 +76,7 @@ def read_bounded(path):
 def archive_bytes(components, *, profile=LEGACY_PROFILE):
     roles, guide, schema = review_specification(profile)
     if components.keys() != roles.keys():
-        raise ValueError("The four WordPress review components are required")
+        raise ValueError("The exact WordPress review components are required")
     notice = (HERE / "privacy-addendum" / "NOTICE_ADDENDUM.en.html").read_bytes()
     if digest(notice) != NOTICE_SHA256:
         raise ValueError("The English notice is outside the pinned review")
@@ -68,7 +87,8 @@ def archive_bytes(components, *, profile=LEGACY_PROFILE):
     for key, (member, role, pin) in roles.items():
         body = components[key]
         if digest(body) != pin:
-            raise ValueError(f"The {key} archive does not match the pinned role")
+            kind = "draft" if key in NOTICE_DRAFT_COMPONENTS else "archive"
+            raise ValueError(f"The {key} {kind} does not match the pinned role")
         parts[member] = (body, role)
 
     manifest = {
@@ -115,15 +135,22 @@ def main():
     build.add_argument("kit", type=Path)
     for name in COMPONENTS:
         build.add_argument(f"--{name}", type=Path, required=True)
+    build.add_argument("--notice-drafts-dir", type=Path,
+                       help="Directory of the three exact WordPress article drafts for german-withdrawal")
     check = actions.add_parser("verify")
     check.add_argument("kit", type=Path)
     for action in (build, check):
-        action.add_argument("--profile", choices=(LEGACY_PROFILE, PHONE_PROFILE), default=LEGACY_PROFILE)
+        action.add_argument("--profile", choices=(LEGACY_PROFILE, PHONE_PROFILE, WITHDRAWAL_PROFILE), default=LEGACY_PROFILE)
     args = parser.parse_args()
     try:
         if args.operation == "build":
-            raw = archive_bytes({name: read_bounded(getattr(args, name)) for name in COMPONENTS},
-                                profile=args.profile)
+            if (args.profile == WITHDRAWAL_PROFILE) != (args.notice_drafts_dir is not None):
+                raise ValueError("--notice-drafts-dir is required only for the german-withdrawal profile")
+            components = {name: read_bounded(getattr(args, name)) for name in COMPONENTS}
+            if args.notice_drafts_dir:
+                for name, (member, _, _) in NOTICE_DRAFT_COMPONENTS.items():
+                    components[name] = read_bounded(args.notice_drafts_dir / Path(member).name)
+            raw = archive_bytes(components, profile=args.profile)
             verify(raw, profile=args.profile)
             with args.kit.open("xb") as output:
                 output.write(raw)

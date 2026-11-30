@@ -13,6 +13,8 @@ Keep the kit private and extract its components for independently authorized act
 
 For the 0.2.31 forward and 0.2.32 recovery pair, use `--profile phone-pattern` on both commands and the phone-corrected input ZIPs. This v2 kit has its own component names, digests and [review guide](wordpress-phone-review-kit.md). The default profile retains the v1 0.2.29 and 0.2.30 pair and discovery 0.1.2.
 
+For the 0.2.35 forward and 0.2.36 recovery pair, use `--profile german-withdrawal`. For `build`, add `--notice-drafts-dir` pointing to the three exact WordPress article outputs from the [localized notice composer](privacy-addendum/README.md#review-complete-regional-notices). The [v3 review guide](wordpress-withdrawal-review-kit.md) explains the role of each nested file and the remaining hosted checks.
+
 ## Current off-plan release review
 
 [`check_current_offplan_release.py`](check_current_offplan_release.py) joins separately reviewed receipts for the current 0.2.29 forward package, 0.2.30 direct recovery package and selected off-plan Search scope. Keep the JSON files in a private directory. The authenticated reviewer supplies the independent SHA-256 for the manifest and verifies the actual source evidence. Each manifest entry binds one named JSON file to its exact bytes.
