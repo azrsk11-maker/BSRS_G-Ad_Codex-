@@ -16,6 +16,8 @@ NOTICE_PATH = "notice-review/NOTICE_ADDENDUM.en.html"
 NOTICE_SHA256 = "14d16e50da914f2dcbaceddfa4ab93ae2bdc7a0cb38bede40f76213920352b90"
 START = "START-HERE.md"
 MANIFEST = "MANIFEST.json"
+LEGACY_PROFILE = "r7"
+PHONE_PROFILE = "phone-pattern"
 COMPONENTS = {
     "forward": ("forward/bsre-enquiries-0.2.29.zip", "FORWARD", FORWARD_SHA256),
     "recovery": ("recovery/bsre-enquiries-0.2.30.zip", "SCOPED_RECOVERY_FROM_FORWARD", RECOVERY_SHA256),
@@ -24,6 +26,20 @@ COMPONENTS = {
     "discovery": ("discovery/bsre-offplan-discovery-0.1.2.zip", "OPT_IN_DISCOVERY",
                   "20eb3848ae1b79093226de0aa888550ff2b0425c5f8b52a8c92de80c9de2dc92"),
 }
+PHONE_COMPONENTS = COMPONENTS | {
+    "forward": ("forward/bsre-enquiries-0.2.31.zip", "FORWARD",
+                "5316e41a4f6341296624e78b1320af3fb2f10060ae87774b58452b337dc522b8"),
+    "recovery": ("recovery/bsre-enquiries-0.2.32.zip", "SCOPED_RECOVERY_FROM_FORWARD",
+                 "c3a32b7b664dfd1e0a3c35ac9cd0bebcce2699ffc104ef94733b1e28d61cbec7"),
+}
+
+
+def review_specification(profile):
+    if profile == LEGACY_PROFILE:
+        return COMPONENTS, "wordpress-review-kit.md", "bsre.offplan.wordpress-review-kit.v1"
+    if profile == PHONE_PROFILE:
+        return PHONE_COMPONENTS, "wordpress-phone-review-kit.md", "bsre.offplan.wordpress-review-kit.v2"
+    raise ValueError("Unknown WordPress review profile")
 
 
 def digest(body):
@@ -38,24 +54,25 @@ def read_bounded(path):
     return body
 
 
-def archive_bytes(components):
-    if components.keys() != COMPONENTS.keys():
+def archive_bytes(components, *, profile=LEGACY_PROFILE):
+    roles, guide, schema = review_specification(profile)
+    if components.keys() != roles.keys():
         raise ValueError("The four WordPress review components are required")
     notice = (HERE / "privacy-addendum" / "NOTICE_ADDENDUM.en.html").read_bytes()
     if digest(notice) != NOTICE_SHA256:
         raise ValueError("The English notice is outside the pinned review")
     parts = {
-        START: ((HERE / "wordpress-review-kit.md").read_bytes(), "OPERATOR_REVIEW"),
+        START: ((HERE / guide).read_bytes(), "OPERATOR_REVIEW"),
         NOTICE_PATH: (notice, "UNPUBLISHED_NOTICE_REVIEW"),
     }
-    for key, (member, role, pin) in COMPONENTS.items():
+    for key, (member, role, pin) in roles.items():
         body = components[key]
         if digest(body) != pin:
             raise ValueError(f"The {key} archive does not match the pinned role")
         parts[member] = (body, role)
 
     manifest = {
-        "schema": "bsre.offplan.wordpress-review-kit.v1",
+        "schema": schema,
         "scope": "PRIVATE_WORDPRESS_RELEASE_REVIEW",
         "site": "https://blackswanrealestate.ae",
         "publication_authorized": False,
@@ -75,8 +92,9 @@ def archive_bytes(components):
     return buffer.getvalue()
 
 
-def verify(raw):
-    expected = {START, MANIFEST, NOTICE_PATH} | {member for member, _, _ in COMPONENTS.values()}
+def verify(raw, *, profile=LEGACY_PROFILE):
+    roles, _, _ = review_specification(profile)
+    expected = {START, MANIFEST, NOTICE_PATH} | {member for member, _, _ in roles.values()}
     if len(raw) > MAX_ARCHIVE_BYTES:
         raise ValueError("The review kit exceeds the byte bound")
     with ZipFile(BytesIO(raw)) as archive:
@@ -85,8 +103,8 @@ def verify(raw):
                 or any(entry.compress_type != ZIP_STORED or entry.flag_bits & 1 for entry in entries)
                 or sum(entry.file_size for entry in entries) > MAX_ARCHIVE_BYTES):
             raise ValueError("The kit contains an unexpected archive inventory")
-        components = {key: archive.read(member) for key, (member, _, _) in COMPONENTS.items()}
-    if archive_bytes(components) != raw:
+        components = {key: archive.read(member) for key, (member, _, _) in roles.items()}
+    if archive_bytes(components, profile=profile) != raw:
         raise ValueError("Kit bytes differ from the exact review package")
 
 
@@ -99,16 +117,19 @@ def main():
         build.add_argument(f"--{name}", type=Path, required=True)
     check = actions.add_parser("verify")
     check.add_argument("kit", type=Path)
+    for action in (build, check):
+        action.add_argument("--profile", choices=(LEGACY_PROFILE, PHONE_PROFILE), default=LEGACY_PROFILE)
     args = parser.parse_args()
     try:
         if args.operation == "build":
-            raw = archive_bytes({name: read_bounded(getattr(args, name)) for name in COMPONENTS})
-            verify(raw)
+            raw = archive_bytes({name: read_bounded(getattr(args, name)) for name in COMPONENTS},
+                                profile=args.profile)
+            verify(raw, profile=args.profile)
             with args.kit.open("xb") as output:
                 output.write(raw)
         else:
             raw = read_bounded(args.kit)
-            verify(raw)
+            verify(raw, profile=args.profile)
     except (ValueError, OSError, BadZipFile, RuntimeError) as error:
         parser.exit(1, f"{error}\n")
     print(json.dumps({"status": "REVIEW_ARTIFACTS_MATCHED", "sha256": digest(raw),

@@ -70,6 +70,35 @@ class WordPressReviewKitTests(unittest.TestCase):
             with self.subTest(forward=forward[-7:]), self.assertRaisesRegex(ValueError, "forward archive"):
                 kit.archive_bytes(dict(self.components, forward=forward))
 
+    def test_phone_profile_binds_its_own_versions_and_keeps_approval_false(self):
+        successors = self.components | {
+            key: zip_bytes([("synthetic.txt", f"New {key}\n".encode())])
+            for key in ("forward", "recovery")
+        }
+        pins = {
+            key: (member, role, sha256(successors[key]).hexdigest())
+            for key, (member, role, _) in kit.PHONE_COMPONENTS.items()
+        }
+        with patch.object(kit, "PHONE_COMPONENTS", pins):
+            raw = kit.archive_bytes(successors, profile=kit.PHONE_PROFILE)
+            kit.verify(raw, profile=kit.PHONE_PROFILE)
+            with self.assertRaisesRegex(ValueError, "archive inventory"):
+                kit.verify(raw)
+            with self.assertRaisesRegex(ValueError, "archive inventory"):
+                kit.verify(self.raw, profile=kit.PHONE_PROFILE)
+            with self.assertRaisesRegex(ValueError, "forward archive"):
+                kit.archive_bytes(self.components, profile=kit.PHONE_PROFILE)
+            with self.assertRaisesRegex(ValueError, "recovery archive"):
+                kit.archive_bytes(successors | {"recovery": self.components["recovery"]},
+                                  profile=kit.PHONE_PROFILE)
+        with ZipFile(BytesIO(raw)) as archive:
+            manifest = json.loads(archive.read(kit.MANIFEST))
+            self.assertEqual(manifest["schema"], "bsre.offplan.wordpress-review-kit.v2")
+            self.assertIs(manifest["publication_authorized"], False)
+            self.assertIs(manifest["ads_activation_authorized"], False)
+            for member in ("forward/bsre-enquiries-0.2.31.zip", "recovery/bsre-enquiries-0.2.32.zip"):
+                self.assertIn(member, manifest["files"])
+
     def test_verify_rejects_changed_or_crossed_component(self):
         member_name = self.pins["forward"][0]
         for replacement in (self.components["forward"] + b"changed", self.components["recovery"]):
