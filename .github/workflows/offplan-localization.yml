@@ -61,6 +61,8 @@ jobs:
           php -l tools/offplan-lead-first/capture_native_draft_inventory.php
           capture="$RUNNER_TEMP/bsre-synthetic-native-inventory.json"
           php tools/offplan-lead-first/capture_native_draft_inventory.test.php --emit-synthetic > "$capture"
+          php -l tools/offplan-lead-first/capture_native_privacy_notices.php
+          php tools/offplan-lead-first/capture_native_privacy_notices.test.php
           read -r pin _ < <(sha256sum "$capture")
           python3 -B tools/offplan-lead-first/check_native_draft_readback.py "$capture" "$pin"
       - name: Verify scoped paid page discovery exclusions

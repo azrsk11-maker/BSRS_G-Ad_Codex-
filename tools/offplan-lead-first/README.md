@@ -33,6 +33,22 @@ The v3 manifest uses `bsre.offplan.approved-privacy-review.v2` and `bsre.offplan
 
 The 0.2.35 provider checker supports UAE, India English and the Germany, France and Taiwan English routes. India and regional English require their separately pinned v3 scope packet. Use `german-withdrawal` for the matching regional HAR descriptor. A selected route outside this provider scope remains held. The recovery package stays outside the forward evidence scope. Publication and activation decisions remain separate.
 
+### Collect v3 published privacy evidence
+
+Use the independently reviewed `approved_privacy` and the current `hosted_route_receipt` after authorized publication. When the scope contains a localized notice, capture its exact editor page using the same reviewed read-only WordPress bootstrap and database prerequisites as the [native inventory](#native-wordpress-handover). The collector reads only explicit approved notice IDs that match WordPress configuration and the pinned text. Keep the capture and all hashes private.
+
+```sh
+wp --url=https://blackswanrealestate.ae --skip-plugins --skip-themes \
+  eval-file --use-include "$reviewed_notice_capture_script" "$approved_privacy" > "$native_notice_capture"
+python3 -B tools/offplan-lead-first/capture_published_offplan_privacy.py \
+  "$approved_privacy" "$approved_sha" "$hosted_route_receipt" "$hosted_sha" "$anonymous_capture"
+python3 -B tools/offplan-lead-first/assemble_published_offplan_privacy.py \
+  "$approved_privacy" "$approved_sha" "$hosted_route_receipt" "$hosted_sha" \
+  "$anonymous_capture" "$anonymous_sha" "$published_privacy" --native "$native_notice_capture" "$native_sha"
+```
+
+For English-only scope use the last two commands and omit `--native`. The public collector fetches only the exact reviewed form and notice URLs, once per unique notice. The assembler binds the independent captures in order and checks the exact form link and notice article before writing `published_privacy`. Capture success establishes matching readback evidence. It does not establish provider transport, publication approval or Ads eligibility.
+
 | Section | Reviewed receipt names and purpose |
 | --- | --- |
 | Review packages | `technical_preflight` is the exact retained R7 receipt for the two archives and the earlier reconciled, excluded TEST. |
