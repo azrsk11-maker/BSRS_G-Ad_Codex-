@@ -169,12 +169,24 @@ def base_source_view(source, paths, restored):
         yield view
 
 
-def prepare(source, head, feature_tree, history, node='node'):
-    reviewed = scope()
+def check_revision(budget, source, head, feature_tree):
     need(re.fullmatch('[a-f0-9]{40}', head or '') and re.fullmatch('[a-f0-9]{40}', feature_tree or ''), 'CURRENT_EXACT_HEAD_TREE_REQUIRED')
-    budget, old, frozen, baseline = historical(history, reviewed)
     need(budget.git(source, 'rev-parse', 'HEAD').decode().strip() == head
          and budget.git(source, 'rev-parse', head + '^{tree}').decode().strip() == feature_tree, 'CURRENT_SOURCE_HEAD_TREE')
+
+
+def recheck_bound_source(budget, source, head, feature_tree, binding):
+    need((head, feature_tree) == (binding['head'], binding['feature_tree']), 'CURRENT_RECHECK_REQUEST_CHANGED')
+    check_revision(budget, source, head, feature_tree)
+    expected = binding['source_pins']
+    need(same(budget.committed_pins(source, head, expected), expected), 'CURRENT_RECHECK_SOURCE_PINS_CHANGED')
+    return binding
+
+
+def prepare(source, head, feature_tree, history, node='node'):
+    reviewed = scope()
+    budget, old, frozen, baseline = historical(history, reviewed)
+    check_revision(budget, source, head, feature_tree)
     restored = source_deltas(source, reviewed)
     changed = budget.git(source, 'diff', '--name-status', '--no-renames', reviewed['baseline_head'], head).decode().splitlines()
     changed_paths = []
@@ -209,6 +221,7 @@ def prepare(source, head, feature_tree, history, node='node'):
 
 
 def audit(log, metadata, merge_tree, source, binding, history, node='node'):
+    source = Path(source).resolve()
     reviewed = scope()
     raw = read(log, 16 * 1024 * 1024)
     verify_log_metadata(raw, load(read(metadata)), binding)
@@ -224,10 +237,15 @@ def audit(log, metadata, merge_tree, source, binding, history, node='node'):
         historical_inverses.update({path: raw for path, raw in restored.items() if path not in budget.CI_PATHS})
         original_prepare, original_predecessor, original_inverse = budget.prepare, budget.predecessor, budget.inverse_files
         original_scan = old.scan
+
+        def recheck(current_source, head, tree):
+            need(Path(current_source).resolve() == source, 'CURRENT_RECHECK_SOURCE_CHANGED')
+            return recheck_bound_source(budget, source, head, tree, current)
+
         try:
-            # Every replacement is explicit: current committed binding, exact source
-            # inverses, and ONLY the two independently validated identity documents.
-            budget.prepare = lambda current_source, head, tree: prepare(current_source, head, tree, history, node)
+            # Full derivation still brackets the delegated audit. Its intermediate
+            # checks reread the exact committed blobs and their live worktree bytes.
+            budget.prepare = recheck
             budget.predecessor = lambda frozen_value: old
             budget.inverse_files = lambda current_source, frozen_value, expected: (historical_inverses, inputs_for(old, view))
             old.scan = lambda value: (lines, retained_records) if value == raw else original_scan(value)
