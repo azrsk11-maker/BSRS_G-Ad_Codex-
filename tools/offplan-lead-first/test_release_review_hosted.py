@@ -6,6 +6,7 @@ from pathlib import Path
 import unittest
 
 from check_ads_settings_readback import read_plan
+from release_review_common import FORWARD_SHA256, FORWARD_VERSION, PHONE_RELEASE, RECOVERY_SHA256, R7_RELEASE
 import release_review_hosted as review
 
 
@@ -29,7 +30,7 @@ def response(url, html):
     return {"final_url": url, "http_status": 200, "redirect_count": 0, "body_html": html}
 
 
-def privacy_documents(public, shared, approval_pin):
+def privacy_documents(public, shared, approval_pin, release):
     review_scope = {key: shared[key] for key in ("site_origin", "scope_sha256")}
     form_responses, notice_responses, routes = {}, {}, {}
     for path, page_id in public.items():
@@ -50,12 +51,12 @@ def privacy_documents(public, shared, approval_pin):
         ))
     return {
         "approved_privacy": {
-            **review_scope, "schema": review.APPROVED_PRIVACY_SCHEMA, "forward_archive_sha256": review.FORWARD_SHA256,
+            **review_scope, "schema": review.APPROVED_PRIVACY_SCHEMA, "forward_archive_sha256": release.forward_sha256,
             "routes": routes,
         },
         "published_privacy": {
             **observed("AUTHENTICATED_WORDPRESS_AND_PUBLIC_DISCLOSURE_READBACK", 44, "e"),
-            **shared, "schema": review.PRIVACY_SCHEMA, "forward_archive_sha256": review.FORWARD_SHA256,
+            **shared, "schema": review.PRIVACY_SCHEMA, "forward_archive_sha256": release.forward_sha256,
             "approved_privacy_sha256": approval_pin, "view": review.VIEW.copy(),
             "form_responses": form_responses, "notice_responses": notice_responses,
         },
@@ -76,7 +77,7 @@ def granted_ads_transport(path, page_id, configuration_pin):
     }
 
 
-def fixture(*selected):
+def fixture(*selected, release=R7_RELEASE):
     plan, _ = read_plan()
     policy = plan["accepted_conversion_policy"]
     pins = {name: format(index, "x") * 64
@@ -100,15 +101,17 @@ def fixture(*selected):
     documents = {}
     documents["hosted_route_receipt"] = {
         "status": "HOSTED_ROUTE_IDENTITY_RECONCILED", "scope": "HOSTED_ROUTE_IDENTITY_ONLY",
-        "forward_archive_sha256": review.FORWARD_SHA256, "version": review.FORWARD_VERSION,
+        "forward_archive_sha256": release.forward_sha256, "version": release.forward_version,
         "native_capture_utc": "2026-11-29 19:40:00 UTC", "web_capture_utc": "2026-11-29 19:43:00 UTC",
         "public_routes": public, "held_routes": sorted(review.LOCALES.keys() - public.keys()),
         **review.OTHER_GATES,
     }
+    if release == PHONE_RELEASE:
+        documents["hosted_route_receipt"]["phone_pattern_verified"] = True
     documents["hosted_cutover"] = {
         **observed("AUTHENTICATED_HOST_AND_WORDPRESS_CUTOVER", 39, "a"),
-        **shared, "schema": review.CUTOVER_SCHEMA, "installed_version": review.FORWARD_VERSION,
-        "installed_archive_sha256": review.FORWARD_SHA256, "cache_opcache_verified": True,
+        **shared, "schema": review.CUTOVER_SCHEMA, "installed_version": release.forward_version,
+        "installed_archive_sha256": release.forward_sha256, "cache_opcache_verified": True,
         "cutover_at_utc": "2026-11-29T19:38:00Z", "candidate_delivery_sha256": pins["candidate_delivery"],
         "installed_preimage": {
             **observed(review.PREIMAGE_PROVENANCE, 36, "3"),
@@ -122,7 +125,7 @@ def fixture(*selected):
             },
         },
         "receipt_lock_verified": True, "rollback": {
-            "version": review.RECOVERY_VERSION, "archive_sha256": review.RECOVERY_SHA256, "public_routes": dict(public),
+            "version": release.recovery_version, "archive_sha256": release.recovery_sha256, "public_routes": dict(public),
         },
     }
     receipt_path = selected[0]
@@ -135,7 +138,7 @@ def fixture(*selected):
         "additional_submissions": 0, "additional_conversions": 0,
         "receipt": {
             **observed("VERIFIED_SIGNED_INTAKE_RECEIPT", 41, "0"),
-            "route_path": receipt_path, "page_id": public[receipt_path], "archive_sha256": review.FORWARD_SHA256,
+            "route_path": receipt_path, "page_id": public[receipt_path], "archive_sha256": release.forward_sha256,
             "accepted_at_utc": "2026-11-29T19:40:30Z", "record_kind": "GENUINE_ENQUIRY", "replayed": False,
             "lead_id_sha256": lead_id_sha256, "transaction_id_sha256": "e" * 64,
         },
@@ -147,12 +150,12 @@ def fixture(*selected):
             for (name, provenance), source in zip(review.DELIVERY_SOURCES.items(), ("1", "2"), strict=True)
         },
     }
-    documents.update(privacy_documents(public, shared, pins["approved_privacy"]))
+    documents.update(privacy_documents(public, shared, pins["approved_privacy"], release))
     configuration_names = {UAE: "provider_configuration", IN: "india_provider_configuration"}
     documents["hosted_measurement_checks"] = {
         **observed("INDEPENDENT_HOSTED_BROWSER_MEASUREMENT_READBACK", 45, "f"),
         **shared, "schema": review.MEASUREMENT_SCHEMA, "account_id": ads["account_id"],
-        "forward_archive_sha256": review.FORWARD_SHA256, "published_privacy_sha256": pins["published_privacy"],
+        "forward_archive_sha256": release.forward_sha256, "published_privacy_sha256": pins["published_privacy"],
         "provider_configuration_sha256": pins["provider_configuration"] if UAE in selected else None,
         "ads_paused": True, "routes": {
             path: {"page_id": public[path],
@@ -171,7 +174,7 @@ def fixture(*selected):
             "schema": review.CONFIG_SCHEMA,
             "wordpress": {
                 **observed("AUTHENTICATED_HOST_AND_WORDPRESS_READBACK", 42, "7"),
-                "url": review.SITE + path, "page_id": public[path], "archive_sha256": review.FORWARD_SHA256,
+                "url": review.SITE + path, "page_id": public[path], "archive_sha256": release.forward_sha256,
                 "advertising_enabled": True,
             },
             "ads": {
@@ -197,16 +200,97 @@ def fixture(*selected):
     return documents, pins, ads
 
 
-def hosted(documents, pins, ads):
-    return review.verify_hosted_evidence(documents, pins, ads, not_before=EARLIEST, now=NOW)
+def hosted(documents, pins, ads, *, release=R7_RELEASE):
+    return review.verify_hosted_evidence(documents, pins, ads, not_before=EARLIEST, now=NOW, release=release)
 
 
-def measurement(documents, pins, ads):
-    return review.verify_measurement_evidence(documents, pins, ads, hosted(documents, pins, ads),
-                                              not_before=EARLIEST, now=NOW)
+def measurement(documents, pins, ads, *, release=R7_RELEASE):
+    return review.verify_measurement_evidence(documents, pins, ads, hosted(documents, pins, ads, release=release),
+                                              not_before=EARLIEST, now=NOW, release=release)
 
 
 class HostedReviewTests(unittest.TestCase):
+    def test_phone_release_matches_its_exact_pair_and_supported_provider_routes(self):
+        documents, pins, ads = fixture(UAE, IN, release=PHONE_RELEASE)
+        public = hosted(documents, pins, ads, release=PHONE_RELEASE)
+        self.assertEqual(public["forward_archive_sha256"], PHONE_RELEASE.forward_sha256)
+        self.assertEqual(public["recovery_archive_sha256"], PHONE_RELEASE.recovery_sha256)
+        self.assertEqual(public["installed_preimage_version"], "0.2.12")
+        result = measurement(documents, pins, ads, release=PHONE_RELEASE)
+        self.assertEqual(result["status"], "PRELAUNCH_CONFIGURATION_MATCHED")
+        self.assertEqual(set(result["configured_routes"]), {UAE, IN})
+        self.assertEqual(result["provider_binding_holds"], [])
+        self.assertEqual(result["genuine_paid_attribution_status"], "SEPARATE_POSTLAUNCH")
+
+    def test_phone_release_requires_exact_pattern_evidence_and_preserves_r7_shape(self):
+        for release in (R7_RELEASE, PHONE_RELEASE):
+            documents, pins, ads = fixture(UAE, release=release)
+            receipt = documents["hosted_route_receipt"]
+            if release == R7_RELEASE:
+                receipt["phone_pattern_verified"] = True
+            else:
+                del receipt["phone_pattern_verified"]
+            with self.subTest(release=release.forward_version), self.assertRaisesRegex(
+                ValueError, "Unexpected hosted route reconciliation",
+            ):
+                hosted(documents, pins, ads, release=release)
+
+        for value in (False, 1, "true"):
+            documents, pins, ads = fixture(UAE, release=PHONE_RELEASE)
+            documents["hosted_route_receipt"]["phone_pattern_verified"] = value
+            with self.subTest(value=value), self.assertRaisesRegex(ValueError, "exact phone pattern"):
+                hosted(documents, pins, ads, release=PHONE_RELEASE)
+
+    def test_phone_release_preserves_all_four_false_route_gates(self):
+        for field in ("publication_authorized", "editorial_approval_verified",
+                      "provider_acceptance_verified", "activation_ready"):
+            documents, pins, ads = fixture(UAE, release=PHONE_RELEASE)
+            documents["hosted_route_receipt"][field] = True
+            with self.subTest(field=field), self.assertRaisesRegex(ValueError, "Reconcile actual hosted routes"):
+                hosted(documents, pins, ads, release=PHONE_RELEASE)
+
+    def test_phone_release_holds_r7_archive_crossed_into_hosted_evidence(self):
+        for path, value, expected in (
+            (("hosted_route_receipt", "forward_archive_sha256"), FORWARD_SHA256, "exact forward archive"),
+            (("hosted_route_receipt", "version"), FORWARD_VERSION, "exact forward archive"),
+            (("hosted_cutover", "installed_archive_sha256"), FORWARD_SHA256, "exact installed forward archive"),
+            (("hosted_cutover", "installed_version"), FORWARD_VERSION, "exact installed forward archive"),
+            (("hosted_cutover", "rollback", "archive_sha256"), RECOVERY_SHA256, "Direct recovery archive"),
+            (("hosted_cutover", "rollback", "version"), R7_RELEASE.recovery_version, "Direct recovery archive"),
+            (("candidate_delivery", "receipt", "archive_sha256"), FORWARD_SHA256, "existing genuine receipt"),
+            (("approved_privacy", "forward_archive_sha256"), FORWARD_SHA256, "separately reviewed approval"),
+            (("published_privacy", "forward_archive_sha256"), FORWARD_SHA256, "separately reviewed approval"),
+        ):
+            documents, pins, ads = fixture(UAE, release=PHONE_RELEASE)
+            row = documents
+            for field in path[:-1]:
+                row = row[field]
+            row[path[-1]] = value
+            with self.subTest(path=path), self.assertRaisesRegex(ValueError, expected):
+                hosted(documents, pins, ads, release=PHONE_RELEASE)
+
+    def test_phone_release_holds_r7_archive_crossed_into_measurement(self):
+        documents, pins, ads = fixture(UAE, release=PHONE_RELEASE)
+        public = hosted(documents, pins, ads, release=PHONE_RELEASE)
+        public["recovery_archive_sha256"] = RECOVERY_SHA256
+        with self.assertRaisesRegex(ValueError, "Current matched hosted evidence"):
+            review.verify_measurement_evidence(
+                documents, pins, ads, public, not_before=EARLIEST, now=NOW, release=PHONE_RELEASE,
+            )
+
+        for path, expected in (
+            (("hosted_measurement_checks", "forward_archive_sha256"), "Hosted consent and privacy"),
+            (("provider_configuration", "wordpress", "archive_sha256"), "Canonical provider configuration differs"),
+            (("india_provider_configuration", "wordpress", "archive_sha256"), "India English provider configuration differs"),
+        ):
+            documents, pins, ads = fixture(UAE, IN, release=PHONE_RELEASE)
+            row = documents
+            for field in path[:-1]:
+                row = row[field]
+            row[path[-1]] = FORWARD_SHA256
+            with self.subTest(path=path), self.assertRaisesRegex(ValueError, expected):
+                measurement(documents, pins, ads, release=PHONE_RELEASE)
+
     def test_default_denial_cannot_replace_granted_google_transport(self):
         documents, pins, ads = fixture(UAE)
         documents["hosted_measurement_checks"]["routes"][UAE].pop("granted_ads_transport", None)
@@ -262,8 +346,8 @@ class HostedReviewTests(unittest.TestCase):
         documents, pins, ads = fixture(UAE)
         public = hosted(documents, pins, ads)
         self.assertEqual(public["public_routes"], {UAE: 26751})
-        self.assertEqual(public["forward_archive_sha256"], review.FORWARD_SHA256)
-        self.assertEqual(public["recovery_archive_sha256"], review.RECOVERY_SHA256)
+        self.assertEqual(public["forward_archive_sha256"], FORWARD_SHA256)
+        self.assertEqual(public["recovery_archive_sha256"], RECOVERY_SHA256)
         self.assertEqual(public["installed_preimage_version"], "0.2.12")
         self.assertEqual(public["installed_preimage_observed_at_utc"], "2026-11-29T19:36:00Z")
         self.assertEqual(public["delivery_mode"], "EXISTING_GENUINE_RECEIPT")
@@ -342,7 +426,7 @@ class HostedReviewTests(unittest.TestCase):
 
     def test_india_configuration_requires_exact_route_action_hosts_and_time(self):
         for part, field, altered in (
-            ("wordpress", "page_id", 26751), ("wordpress", "archive_sha256", review.RECOVERY_SHA256),
+            ("wordpress", "page_id", 26751), ("wordpress", "archive_sha256", RECOVERY_SHA256),
             ("ads", "destination_sha256", "0" * 64), ("gtm", "observed_at_utc", "2026-11-29T19:38:00Z"),
             ("gtm", "source_evidence_sha256", "8" * 64),
         ):
@@ -372,7 +456,7 @@ class HostedReviewTests(unittest.TestCase):
 
     def test_pinned_receipt_is_route_identity_only_and_archives_and_route_sets_are_exact(self):
         for change in [{"scope": "READY_TO_INSTALL"}, {"provider_acceptance_verified": True},
-                       {"forward_archive_sha256": review.RECOVERY_SHA256}, {"public_routes": {UAE: 26750}},
+                       {"forward_archive_sha256": RECOVERY_SHA256}, {"public_routes": {UAE: 26750}},
                        {"held_routes": []}]:
             with self.subTest(change=change):
                 documents, pins, ads = fixture(UAE)
@@ -396,7 +480,7 @@ class HostedReviewTests(unittest.TestCase):
             hosted(documents, pins, ads)
 
     def test_install_and_direct_recovery_must_match_exact_archives_and_scope(self):
-        for field, value in [("installed_version", "0.2.12"), ("installed_archive_sha256", review.RECOVERY_SHA256),
+        for field, value in [("installed_version", "0.2.12"), ("installed_archive_sha256", RECOVERY_SHA256),
                              ("cache_opcache_verified", False), ("receipt_lock_verified", False),
                              ("schema", "bsre.offplan.hosted-cutover-evidence.v2"),
                              ("cutover_at_utc", "2026-11-29T19:39:01Z"),
@@ -428,7 +512,7 @@ class HostedReviewTests(unittest.TestCase):
             ("source_evidence_sha256", valid["export_sha256"]),
             ("site_origin", "https://other.example"),
             ("plugin_path", "public_html/wp-content/plugins"),
-            ("active_version", review.FORWARD_VERSION),
+            ("active_version", FORWARD_VERSION),
             ("export_sha256", "5" * 64),
         ):
             with self.subTest(field=field, value=value), self.assertRaises(ValueError):
@@ -441,7 +525,7 @@ class HostedReviewTests(unittest.TestCase):
         valid = preimage["matching_receipt"]
         for field, value in (
             ("status", "HOLD"),
-            ("rollback_sha256", review.RECOVERY_SHA256),
+            ("rollback_sha256", RECOVERY_SHA256),
             ("matched_members", 29),
             ("matched_members", 30.0),
             ("authenticated_host_origin_verified_here", True),
@@ -470,7 +554,7 @@ class HostedReviewTests(unittest.TestCase):
             {"accepted_at_utc": "2026-11-29T19:42:00Z", "observed_at_utc": "2026-11-29T19:42:00Z"},
             {"route_path": IN, "page_id": review.INDIA_PAGE_ID},
             {"page_id": review.INDIA_PAGE_ID},
-            {"archive_sha256": review.RECOVERY_SHA256},
+            {"archive_sha256": RECOVERY_SHA256},
             {"record_kind": "TEST"},
             {"replayed": True},
             {"source_evidence_sha256": review.EXCLUDED_TEST_SHA256},
@@ -612,7 +696,7 @@ class HostedReviewTests(unittest.TestCase):
 
     def test_provider_configuration_must_match_native_action_forward_and_existing_receipt(self):
         for part, field, value in [
-            ("wordpress", "archive_sha256", review.RECOVERY_SHA256), ("wordpress", "advertising_enabled", False),
+            ("wordpress", "archive_sha256", RECOVERY_SHA256), ("wordpress", "advertising_enabled", False),
             ("ads", "account", "123-000-0000"), ("ads", "count", "MANY"), ("ads", "fallback_aed", False),
             ("ads", "destination_sha256", "0" * 64), ("ads", "duplicate_ga4_import", True),
         ]:

@@ -18,19 +18,23 @@ from test_release_review_discovery import discovery_document
 from test_release_review_hosted import fixture as hosted_fixture
 
 
-def technical_receipt():
-    return {
-        "schema": "bsre.private.offplan-current-release-preflight.v7", "status": "HOLD",
+def technical_receipt(release=checker.R7_RELEASE):
+    phone = release == checker.PHONE_RELEASE
+    receipt = {
+        "schema": "bsre.private.offplan-current-release-preflight." + ("v8" if phone else "v7"), "status": "HOLD",
         "launch_ready": False, "production_change_authorized": False,
         "archives": {
-            checker.FORWARD_VERSION: {"sha256": checker.FORWARD_SHA256, "members": 59},
-            checker.RECOVERY_VERSION: {
-                "sha256": checker.RECOVERY_SHA256, "members": 59, "base_archive_sha256": checker.FORWARD_SHA256,
+            release.forward_version: {"sha256": release.forward_sha256, "members": 59},
+            release.recovery_version: {
+                "sha256": release.recovery_sha256, "members": 59, "base_archive_sha256": release.forward_sha256,
             },
         },
         "delivery_test": {"conversion_sent": False, "eligible_for_measurement": False, "replayed_here": False,
                           "matched_inbox_messages": 1, "matched_sheet_rows": 1},
     }
+    if phone:
+        receipt["evidence_sha256"] = dict.fromkeys(checker.PHONE_TECHNICAL_EVIDENCE, "e" * 64)
+    return receipt
 
 
 def healthy_provider(ads, configuration_by_route):
@@ -53,10 +57,10 @@ def healthy_provider(ads, configuration_by_route):
     }
 
 
-def public_discovery(scope_pin, hosted_pin, public_routes):
+def public_discovery(scope_pin, hosted_pin, public_routes, *, release=checker.R7_RELEASE):
     return discovery_document(
         {"hosted_route_receipt": hosted_pin}, {"scope_sha256": scope_pin}, {"public_routes": public_routes},
-        observed_at_utc="2026-11-27T19:44:00Z",
+        observed_at_utc="2026-11-27T19:44:00Z", release=release,
     )
 
 
@@ -71,10 +75,13 @@ class CurrentOffplanReleaseTests(TestCase):
         (self.root / (name + ".json")).write_bytes(raw)
         return sha256(raw).hexdigest()
 
-    def make_review(self, documents, *, scope="fixture"):
+    def make_review(self, documents, *, scope="fixture", release=checker.R7_RELEASE):
         pins = {name: self.write(name, data) for name, data in documents.items()}
-        return self.write("review", {"schema": checker.REVIEW_SCHEMA, "scope": scope,
-                                     "not_before_utc": utc("19:00:00"), "documents": pins}), pins
+        manifest = {"schema": checker.REVIEW_SCHEMA, "scope": scope,
+                    "not_before_utc": utc("19:00:00"), "documents": pins}
+        if release == checker.PHONE_RELEASE:
+            manifest.update(schema=checker.PHONE_REVIEW_SCHEMA, profile=checker.PHONE_PROFILE)
+        return self.write("review", manifest), pins
 
     def report(self, pin):
         return checker.check_release(self.review, pin, now=self.now)
@@ -185,13 +192,13 @@ class CurrentOffplanReleaseTests(TestCase):
             self.assertIs(result["prelaunch_evidence_matched"], scope == "business")
             self.assert_no_authority(result)
 
-    def test_all_real_sections_join_one_canonical_fixture_on_the_same_reviewed_bytes(self):
+    def full_prelaunch_fixture(self, release=checker.R7_RELEASE):
         self.now = checker.instant(utc("19:50:00"))
         inputs = staged_evidence("AE")
         _, pins = self.make_review(inputs)
         self.add_keyword_urls(inputs, pins)
         ads = verify_ads_evidence(inputs, pins, not_before=checker.instant(utc("19:00:00")), now=self.now)
-        hosted, _, _ = hosted_fixture(checker.UAE)
+        hosted, _, _ = hosted_fixture(checker.UAE, release=release)
         hosted = json.loads(json.dumps(hosted).replace("2026-11-29", "2026-11-27"))
         hosted_pin = self.bind_hosted(hosted, ads["scope_sha256"])
         config_pin = self.write("provider_configuration", hosted["provider_configuration"])
@@ -203,7 +210,7 @@ class CurrentOffplanReleaseTests(TestCase):
         hosted["hosted_measurement_checks"]["routes"][checker.UAE]["granted_ads_transport"][
             "configuration_sha256"
         ] = config_pin
-        authority_documents, _, _ = authority_fixture()
+        authority_documents, _, _ = authority_fixture(release=release)
         authority = authority_documents["authority"]
         for key in ("account_id", "scope_sha256", "selected_markets", "routes", "selected_average_daily_budget_aed"):
             authority[key] = ads[key]
@@ -215,12 +222,17 @@ class CurrentOffplanReleaseTests(TestCase):
         authority["ads_review"].update(staged_receipt_sha256=pins["ads_staged"],
                                        settings_capture_sha256=inputs["ads_staged"]["settings_capture_sha256"],
                                        destination_receipt_sha256=pins["ads_destinations"])
-        inputs.update(hosted, authority=authority, technical_preflight=technical_receipt())
+        inputs.update(hosted, authority=authority, technical_preflight=technical_receipt(release))
         inputs[checker.DISCOVERY_DOCUMENT] = public_discovery(
-            ads["scope_sha256"], hosted_pin, hosted["hosted_route_receipt"]["public_routes"],
+            ads["scope_sha256"], hosted_pin, hosted["hosted_route_receipt"]["public_routes"], release=release,
         )
         inputs[checker.PROVIDER_HEALTH_DOCUMENT] = healthy_provider(ads, {checker.UAE: config_pin})
+        return inputs
 
+    def test_all_real_sections_join_one_canonical_fixture_on_the_same_reviewed_bytes(self):
+        inputs = self.full_prelaunch_fixture()
+        coverage = inputs["authority"]["staffing"]["coverage_by_route"]
+        scope_pin = inputs["ads_staged"]["scope_sha256"]
         pin, _ = self.make_review(inputs)
         result = self.report(pin)
         self.assertEqual({key: gate["status"] for key, gate in result["prelaunch"].items()},
@@ -250,13 +262,13 @@ class CurrentOffplanReleaseTests(TestCase):
         delivery = inputs["candidate_delivery"]
         accepted_at = delivery["receipt"]["accepted_at_utc"]
         delivery["receipt"]["accepted_at_utc"] = "2026-11-27T19:37:59Z"
-        self.bind_hosted(inputs, ads["scope_sha256"])
+        self.bind_hosted(inputs, scope_pin)
         pin, _ = self.make_review(inputs)
         held = self.report(pin)["prelaunch"]
         self.assertEqual(held["hosted_routes"]["status"], "HOLD")
         self.assertEqual(held["measurement_configuration"]["reason"], "PREREQUISITE_EVIDENCE_HELD")
         delivery["receipt"]["accepted_at_utc"] = accepted_at
-        self.bind_hosted(inputs, ads["scope_sha256"])
+        self.bind_hosted(inputs, scope_pin)
 
         surfaces = inputs[checker.DISCOVERY_DOCUMENT]["routes"][checker.UAE]["surfaces"]
         rss = surfaces["rss"]
@@ -302,7 +314,30 @@ class CurrentOffplanReleaseTests(TestCase):
         self.assertEqual(held["prelaunch"]["hosted_routes"]["status"], "HOLD")
         self.assertEqual(held["prelaunch"]["measurement_configuration"]["reason"], "PREREQUISITE_EVIDENCE_HELD")
 
-    def add_paid(self, docs, pins, route, budget):
+    def test_phone_manifest_selects_its_own_prelaunch_evidence_without_authority(self):
+        release = checker.PHONE_RELEASE
+        inputs = self.full_prelaunch_fixture(release)
+        pin, _ = self.make_review(inputs, release=release)
+        result = self.report(pin)
+        self.assertEqual(result["schema"], checker.PHONE_REPORT_SCHEMA)
+        self.assertEqual(result["profile"], checker.PHONE_PROFILE)
+        self.assertEqual(result["status"], "SYNTHETIC_FIXTURE_ONLY")
+        self.assertTrue(all(gate["status"] == "MATCHED" for gate in result["prelaunch"].values()))
+        self.assertFalse(result["prelaunch_evidence_matched"])
+        self.assert_no_authority(result)
+
+        legacy, _ = self.make_review(inputs)
+        gates = self.report(legacy)["prelaunch"]
+        for section in ("technical_archives", "hosted_routes", "owner_staff_market_and_review"):
+            self.assertEqual(gates[section]["status"], "HOLD")
+        inputs["technical_preflight"] = technical_receipt()
+        crossed, _ = self.make_review(inputs, release=release)
+        self.assertEqual(self.report(crossed)["prelaunch"]["technical_archives"]["status"], "HOLD")
+        inputs["technical_preflight"] = technical_receipt(release)
+        unreviewed, _ = self.make_review(inputs, scope="business", release=release)
+        self.assertEqual(self.report(unreviewed)["prelaunch"]["technical_archives"]["status"], "HOLD")
+
+    def add_paid(self, docs, pins, route, budget, *, release=checker.R7_RELEASE):
         india = route == checker.INDIA
         config = "india_provider_configuration" if india else "provider_configuration"
         outcome, paid = (checker.INDIA_POSTLAUNCH_DOCUMENTS if india else checker.POSTLAUNCH_DOCUMENTS)[2:]
@@ -322,12 +357,18 @@ class CurrentOffplanReleaseTests(TestCase):
             "paid_click": {**{key: ad[key] for key in ("campaign_id", "ad_group_id", "ad_id")},
                            "url": ad["final_url"], "account": account, "clicked_at_utc": utc("19:48:05")},
             "receipt": {"url": ad["final_url"], "record_kind": "GENUINE_ENQUIRY", "measurement_eligible": True,
-                        "archive_sha256": checker.FORWARD_SHA256, "replayed": False,
+                        "archive_sha256": release.forward_sha256, "replayed": False,
                         "accepted_at_utc": utc("19:48:15")},
             "provider": {"conversion_at_utc": utc("19:49:22")},
         }
         if india:
             paid_data["receipt"]["page_id"] = checker.INDIA_PAGE_ID
+        if release == checker.PHONE_RELEASE:
+            paid_data["receipt"].update(
+                page_id=checker.INDIA_PAGE_ID if india else checker.CANONICAL_PAGE_ID,
+                transaction_id_sha256="6" * 64,
+            )
+            paid_data["provider"]["transaction_id_sha256"] = "6" * 64
         pins["ads_serving"] = self.write("ads_serving", serving)
         pins[paid] = self.write(paid, paid_data)
         docs.update(
@@ -381,13 +422,44 @@ class CurrentOffplanReleaseTests(TestCase):
         with self.assertRaises(ValueError):
             checker.verify_postlaunch(docs, pins, ads, self.now)
 
+    def test_phone_archived_review_preserves_genuine_paid_boundary(self):
+        release = checker.PHONE_RELEASE
+        docs = self.full_prelaunch_fixture(release)
+        _, pins = self.make_review(docs, release=release)
+        self.add_paid(docs, pins, checker.UAE, 1000, release=release)
+        pin, _ = self.make_review(docs, release=release)
+        report = self.report(pin)
+        self.assertEqual(report["postlaunch"], {"status": "SYNTHETIC_FIXTURE_ONLY",
+                                                "genuine_paid_receipt_matched": False})
+        self.assert_no_authority(report)
+        paid = docs["provider_paid_evidence"]
+        for field, value in (("archive_sha256", checker.FORWARD_SHA256),
+                             ("page_id", checker.INDIA_PAGE_ID),
+                             ("transaction_id_sha256", checker.EXCLUDED_TEST_TRANSACTION_SHA256)):
+            with self.subTest(field=field):
+                original = paid["receipt"][field]
+                paid["receipt"][field] = value
+                if field == "transaction_id_sha256":
+                    paid["provider"][field] = value
+                docs["provider_paid_receipt"]["paid_sha256"] = self.write("provider_paid_evidence", paid)
+                pin, _ = self.make_review(docs, release=release)
+                self.assertEqual(self.report(pin)["postlaunch"]["status"], "HOLD")
+                paid["receipt"][field] = original
+                if field == "transaction_id_sha256":
+                    paid["provider"][field] = original
+
     def test_india_postlaunch_uses_frozen_scope_even_after_dubai_midnight(self):
-        for countries, routes in ((("IN",), (checker.INDIA,)), (("AE", "IN"), (checker.UAE, checker.INDIA))):
-            with self.subTest(countries=countries):
+        cases = (
+            (("IN",), (checker.INDIA,), checker.R7_RELEASE),
+            (("AE", "IN"), (checker.UAE, checker.INDIA), checker.R7_RELEASE),
+            (("IN",), (checker.INDIA,), checker.PHONE_RELEASE),
+        )
+        for countries, routes, release in cases:
+            with self.subTest(countries=countries, release=release.forward_version):
                 docs = staged_evidence(*countries)
-                _, pins = self.make_review(docs)
+                _, pins = self.make_review(docs, release=release)
                 self.add_keyword_urls(docs, pins)
-                hosted, _, _ = hosted_fixture(*routes)
+                hosted, _, _ = hosted_fixture(*routes, release=release)
                 hosted = json.loads(json.dumps(hosted).replace("2026-11-29", "2026-11-27"))
                 hosted_pin = self.bind_hosted(hosted, pins["ads_scope"])
                 for name, receipt in (checker.MEASUREMENT_DOCUMENTS[1:], checker.INDIA_MEASUREMENT_DOCUMENTS):
@@ -410,15 +482,15 @@ class CurrentOffplanReleaseTests(TestCase):
                     observation["configuration_sha256"] = pins[config_name]
                 docs.update(hosted)
                 docs[checker.DISCOVERY_DOCUMENT] = public_discovery(
-                    pins["ads_scope"], hosted_pin, hosted["hosted_route_receipt"]["public_routes"],
+                    pins["ads_scope"], hosted_pin, hosted["hosted_route_receipt"]["public_routes"], release=release,
                 )
                 docs[checker.PROVIDER_HEALTH_DOCUMENT] = healthy_provider(
                     {"account_id": docs["ads_scope"]["account_id"], "scope_sha256": pins["ads_scope"]},
                     {path: pins["provider_configuration" if path == checker.UAE else "india_provider_configuration"]
                      for path in routes},
                 )
-                self.add_paid(docs, pins, checker.INDIA, 1500 if "AE" in countries else 500)
-                pin, _ = self.make_review(docs)
+                self.add_paid(docs, pins, checker.INDIA, 1500 if "AE" in countries else 500, release=release)
+                pin, _ = self.make_review(docs, release=release)
                 self.now = checker.instant("2026-11-28T01:00:00Z")
                 result = self.report(pin)
                 self.assertEqual(result["prelaunch"]["paused_ads"]["status"], "HOLD")
@@ -431,36 +503,36 @@ class CurrentOffplanReleaseTests(TestCase):
                 completed_at = keyword_capture["completed_at_utc"]
                 for response_time in ("19:47:00", "19:48:00"):
                     keyword_capture["completed_at_utc"] = utc(response_time)
-                    pin, _ = self.make_review(docs)
+                    pin, _ = self.make_review(docs, release=release)
                     self.assertEqual(self.report(pin)["india_english_postlaunch"]["status"], "HOLD")
                 keyword_capture["completed_at_utc"] = completed_at
 
                 discovery = docs[checker.DISCOVERY_DOCUMENT]
                 for observed in ("2026-11-27T19:47:00Z", "2026-11-27T19:48:00Z"):
                     discovery["observed_at_utc"] = observed
-                    pin, _ = self.make_review(docs)
+                    pin, _ = self.make_review(docs, release=release)
                     self.assertEqual(self.report(pin)["india_english_postlaunch"]["status"], "HOLD")
                 discovery["observed_at_utc"] = "2026-11-27T19:44:00Z"
 
                 no_paid = {name: data for name, data in docs.items() if name not in checker.INDIA_POSTLAUNCH_DOCUMENTS[2:]}
-                pin, _ = self.make_review(no_paid)
+                pin, _ = self.make_review(no_paid, release=release)
                 waiting = self.report(pin)
                 self.assertEqual(waiting["postlaunch"]["status"], "AWAITING_GENUINE_PAID_EVIDENCE")
                 self.assertEqual(waiting["india_english_postlaunch"]["status"], "AWAITING_GENUINE_PAID_EVIDENCE")
 
                 health = docs.pop(checker.PROVIDER_HEALTH_DOCUMENT)
-                pin, _ = self.make_review(docs)
+                pin, _ = self.make_review(docs, release=release)
                 self.assertEqual(self.report(pin)["india_english_postlaunch"]["missing"],
                                  [checker.PROVIDER_HEALTH_DOCUMENT])
                 docs[checker.PROVIDER_HEALTH_DOCUMENT] = health
 
                 if "AE" in countries:
                     incomplete = {name: data for name, data in docs.items() if name != "provider_configuration_receipt"}
-                    pin, _ = self.make_review(incomplete)
+                    pin, _ = self.make_review(incomplete, release=release)
                     self.assertEqual(self.report(pin)["india_english_postlaunch"]["missing"],
                                      ["provider_configuration_receipt"])
 
                 receipt = docs["india_provider_paid_receipt"]
                 receipt["ads_destination_review_sha256"] = "f" * 64
-                pin, _ = self.make_review(docs)
+                pin, _ = self.make_review(docs, release=release)
                 self.assertEqual(self.report(pin)["india_english_postlaunch"]["status"], "HOLD")

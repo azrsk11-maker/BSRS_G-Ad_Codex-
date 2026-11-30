@@ -12,7 +12,7 @@ from check_ads_settings_readback import read_plan, require
 from check_hosted_native_routes import LOCALES, OTHER_GATES, SITE, UAE, INDIA, VIEW, digest
 from check_uae_activation_scope import timestamp as hosted_timestamp
 from privacy_evidence_markup import verify_form_link, verify_notice
-from release_review_common import FORWARD_SHA256, FORWARD_VERSION, RECOVERY_SHA256, RECOVERY_VERSION
+from release_review_common import PHONE_RELEASE, R7_RELEASE
 
 
 HOSTED_DOCUMENTS = ("hosted_route_receipt", "hosted_cutover", "candidate_delivery", "approved_privacy", "published_privacy")
@@ -149,15 +149,19 @@ def _same_ids(actual, expected):
     return isinstance(actual, dict) and actual == expected and all(type(page_id) is int for page_id in actual.values())
 
 
-def _check_existing_route_receipt(receipt, selected, earliest, latest):
+def _check_existing_route_receipt(receipt, selected, earliest, latest, release):
+    phone_fields = {"phone_pattern_verified"} if release == PHONE_RELEASE else set()
     _fields(receipt, {"status", "scope", "forward_archive_sha256", "version", "native_capture_utc",
-                      "web_capture_utc", "public_routes", "held_routes"} | OTHER_GATES.keys(),
+                      "web_capture_utc", "public_routes", "held_routes"} | OTHER_GATES.keys() | phone_fields,
             "hosted route reconciliation")
     require(receipt["status"] == "HOSTED_ROUTE_IDENTITY_RECONCILED"
             and receipt["scope"] == "HOSTED_ROUTE_IDENTITY_ONLY"
-            and receipt["forward_archive_sha256"] == FORWARD_SHA256 and receipt["version"] == FORWARD_VERSION
+            and receipt["forward_archive_sha256"] == release.forward_sha256
+            and receipt["version"] == release.forward_version
             and all(receipt[key] is False for key in OTHER_GATES),
             "Reconcile actual hosted routes against the exact forward archive")
+    require(all(receipt[key] is True for key in phone_fields),
+            "Verify the exact phone pattern on each public route")
     public = receipt["public_routes"]
     require(isinstance(public, dict) and public.keys() == selected.keys() | {UAE}
             and all(type(value) is int and value > 0 for value in public.values())
@@ -173,7 +177,8 @@ def _check_existing_route_receipt(receipt, selected, earliest, latest):
     return public, native_observed, web_observed
 
 
-def _delivery(delivery, selected, public, *, scope_sha256, route_receipt_sha256, cutover_at, cutover_observed, latest):
+def _delivery(delivery, selected, public, *, release, scope_sha256, route_receipt_sha256, cutover_at,
+              cutover_observed, latest):
     checked_at = _observation(delivery, {
         "schema", "scope_sha256", "hosted_route_receipt_sha256", "mode", "destination_before_sha256",
         "destination_after_sha256", "additional_submissions", "additional_conversions", "receipt", "destinations",
@@ -196,7 +201,7 @@ def _delivery(delivery, selected, public, *, scope_sha256, route_receipt_sha256,
     path = receipt["route_path"]
     require(cutover_at < accepted_at <= receipt_observed and accepted_at < checked_at
             and isinstance(path, str) and path in selected and type(receipt["page_id"]) is int
-            and receipt["page_id"] == public[path] and receipt["archive_sha256"] == FORWARD_SHA256
+            and receipt["page_id"] == public[path] and receipt["archive_sha256"] == release.forward_sha256
             and receipt["record_kind"] == "GENUINE_ENQUIRY" and receipt["replayed"] is False
             and digest(receipt["lead_id_sha256"]) and digest(receipt["transaction_id_sha256"])
             and receipt["source_evidence_sha256"] != EXCLUDED_TEST_SHA256
@@ -226,7 +231,7 @@ def _privacy_url(value):
         return False
 
 
-def _published_privacy(documents, pins, public, scope, earliest, latest):
+def _published_privacy(documents, pins, public, scope, earliest, latest, release):
     approval = _document(documents, pins, "approved_privacy")
     data = _document(documents, pins, "published_privacy")
     common_fields = {"schema", "site_origin", "scope_sha256", "forward_archive_sha256"}
@@ -238,7 +243,7 @@ def _published_privacy(documents, pins, public, scope, earliest, latest):
             and data["approved_privacy_sha256"] == pins["approved_privacy"]
             and data["hosted_route_receipt_sha256"] == pins["hosted_route_receipt"]
             and all(row["site_origin"] == SITE and row["scope_sha256"] == scope
-                    and row["forward_archive_sha256"] == FORWARD_SHA256 for row in (approval, data)),
+                    and row["forward_archive_sha256"] == release.forward_sha256 for row in (approval, data)),
             "Published privacy evidence must match its separately reviewed approval and hosted scope")
     require(data["view"] == VIEW and all(type(data["view"][key]) is type(value) for key, value in VIEW.items()),
             "Direct anonymous GET observations without form submissions or vendor requests are required")
@@ -284,7 +289,7 @@ def _installed_preimage(cutover, earliest, cutover_at):
     return preimage["observed_at_utc"]
 
 
-def verify_hosted_evidence(documents, pins, ads, *, not_before, now):
+def verify_hosted_evidence(documents, pins, ads, *, not_before, now, release=R7_RELEASE):
     """Bind authenticated cutover, current delivery and public disclosures to reconciled routes."""
     earliest, latest = _bounds(not_before, now)
     selected = _selected_routes(ads)
@@ -292,7 +297,7 @@ def verify_hosted_evidence(documents, pins, ads, *, not_before, now):
     cutover = _document(documents, pins, "hosted_cutover")
     delivery = _document(documents, pins, "candidate_delivery")
     receipt_sha256 = pins["hosted_route_receipt"]
-    public, native_observed, web_observed = _check_existing_route_receipt(receipt, selected, earliest, latest)
+    public, native_observed, web_observed = _check_existing_route_receipt(receipt, selected, earliest, latest, release)
     cutover_observed = _observation(cutover, {
         "schema", "site_origin", "scope_sha256", "hosted_route_receipt_sha256", "installed_version",
         "installed_archive_sha256", "cutover_at_utc", "cache_opcache_verified", "receipt_lock_verified", "rollback",
@@ -304,23 +309,24 @@ def verify_hosted_evidence(documents, pins, ads, *, not_before, now):
             and cutover["hosted_route_receipt_sha256"] == receipt_sha256
             and cutover["candidate_delivery_sha256"] == pins["candidate_delivery"]
             and earliest <= cutover_at <= cutover_observed
-            and cutover["installed_version"] == FORWARD_VERSION and cutover["installed_archive_sha256"] == FORWARD_SHA256
+            and cutover["installed_version"] == release.forward_version
+            and cutover["installed_archive_sha256"] == release.forward_sha256
             and cutover["cache_opcache_verified"] is True and cutover["receipt_lock_verified"] is True,
             "Authenticated cutover, current cache and receipt lock must match the exact installed forward archive")
     preimage_observed = _installed_preimage(cutover, earliest, cutover_at)
     rollback = _fields(cutover["rollback"], {"version", "archive_sha256", "public_routes"}, "rollback scope")
-    require(rollback["version"] == RECOVERY_VERSION and rollback["archive_sha256"] == RECOVERY_SHA256
+    require(rollback["version"] == release.recovery_version and rollback["archive_sha256"] == release.recovery_sha256
             and _same_ids(rollback["public_routes"], public), "Direct recovery archive or native rollback scope differs")
     delivery_observed = _delivery(
-        delivery, selected, public, scope_sha256=ads["scope_sha256"], route_receipt_sha256=receipt_sha256,
+        delivery, selected, public, release=release, scope_sha256=ads["scope_sha256"], route_receipt_sha256=receipt_sha256,
         cutover_at=cutover_at, cutover_observed=cutover_observed, latest=latest,
     )
-    privacy_observed = _published_privacy(documents, pins, public, ads["scope_sha256"], web_observed, latest)
+    privacy_observed = _published_privacy(documents, pins, public, ads["scope_sha256"], web_observed, latest, release)
     return {
         "status": "HOSTED_EVIDENCE_MATCHED",
         "public_routes": dict(public),
-        "forward_archive_sha256": FORWARD_SHA256,
-        "recovery_archive_sha256": RECOVERY_SHA256,
+        "forward_archive_sha256": release.forward_sha256,
+        "recovery_archive_sha256": release.recovery_sha256,
         "installed_preimage_version": PREIMAGE_VERSION,
         "installed_preimage_observed_at_utc": preimage_observed,
         "route_observed_at_utc": web_observed.strftime("%Y-%m-%dT%H:%M:%SZ"),
@@ -331,7 +337,7 @@ def verify_hosted_evidence(documents, pins, ads, *, not_before, now):
     }
 
 
-def _provider_configuration(documents, pins, ads, path, earliest, latest):
+def _provider_configuration(documents, pins, ads, path, earliest, latest, release):
     if path == INDIA:
         names, page_id = INDIA_MEASUREMENT_DOCUMENTS, INDIA_PAGE_ID
         subject, market = "India English", "India English"
@@ -368,7 +374,7 @@ def _provider_configuration(documents, pins, ads, path, earliest, latest):
     require(len({row["source_evidence_sha256"] for row in (wp, ads_config, gtm)}) == 3,
             f"{subject} provider sources must identify distinct evidence")
     require(wp["url"] == SITE + path and type(wp["page_id"]) is int and wp["page_id"] == page_id
-            and wp["archive_sha256"] == FORWARD_SHA256 and wp["advertising_enabled"] is True,
+            and wp["archive_sha256"] == release.forward_sha256 and wp["advertising_enabled"] is True,
             f"{subject} provider configuration differs from the exact hosted {market} page or archive")
     plan, _ = read_plan()
     policy = plan["accepted_conversion_policy"]
@@ -407,12 +413,13 @@ def _verify_granted_ads_transport(row, path, page_id, configuration, earliest, l
     return row["source_evidence_sha256"]
 
 
-def verify_measurement_evidence(documents, pins, ads, hosted, *, not_before, now):
+def verify_measurement_evidence(documents, pins, ads, hosted, *, not_before, now, release=R7_RELEASE):
     """Check deployed privacy without sending conversions and match supported prelaunch configuration."""
     earliest, latest = _bounds(not_before, now)
     selected = _selected_routes(ads)
     require(isinstance(hosted, dict) and hosted.get("status") == "HOSTED_EVIDENCE_MATCHED"
-            and hosted.get("forward_archive_sha256") == FORWARD_SHA256
+            and hosted.get("forward_archive_sha256") == release.forward_sha256
+            and hosted.get("recovery_archive_sha256") == release.recovery_sha256
             and isinstance(hosted.get("public_routes"), dict)
             and hosted["public_routes"].keys() == selected.keys() | {UAE},
             "Current matched hosted evidence is required before checking provider configuration")
@@ -435,7 +442,7 @@ def verify_measurement_evidence(documents, pins, ads, hosted, *, not_before, now
     observed = _observation(checks, fields, "INDEPENDENT_HOSTED_BROWSER_MEASUREMENT_READBACK", privacy_at, latest)
     require(checks["schema"] == MEASUREMENT_SCHEMA and checks["site_origin"] == SITE
             and checks["account_id"] == ads.get("account_id") and checks["scope_sha256"] == ads["scope_sha256"]
-            and checks["forward_archive_sha256"] == FORWARD_SHA256
+            and checks["forward_archive_sha256"] == release.forward_sha256
             and checks["hosted_route_receipt_sha256"] == pins["hosted_route_receipt"]
             and checks["published_privacy_sha256"] == pins["published_privacy"] and checks["ads_paused"] is True
             and checks["provider_configuration_sha256"] == (pins["provider_configuration"] if UAE in selected else None)
@@ -453,7 +460,7 @@ def verify_measurement_evidence(documents, pins, ads, hosted, *, not_before, now
     for path in (UAE, INDIA):
         if path in selected:
             configured[path] = _provider_configuration(
-                documents, pins, ads, path, max(earliest, _utc(hosted.get("cutover_observed_at_utc"))), latest,
+                documents, pins, ads, path, max(earliest, _utc(hosted.get("cutover_observed_at_utc"))), latest, release,
             )
     evidence_digests = {checks["source_evidence_sha256"]}
     for path, row in checks["routes"].items():

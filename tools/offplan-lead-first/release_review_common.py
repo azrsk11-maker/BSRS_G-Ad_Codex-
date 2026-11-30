@@ -1,6 +1,24 @@
 """Identities for the reviewed off-plan forward and direct recovery archives."""
 
+from dataclasses import dataclass
+
+
 FORWARD_VERSION = "0.2.29"
 FORWARD_SHA256 = "6588819c1b559a9ce2686f01dc38da3f85aaebb6ae8a9f644110174cba6283c7"
 RECOVERY_VERSION = "0.2.30"
 RECOVERY_SHA256 = "9dd71b76a657c6700430bdb357d5841519d6cd668368331120d1ca4510eacdee"
+
+
+@dataclass(frozen=True)
+class ReleasePair:
+    forward_version: str
+    forward_sha256: str
+    recovery_version: str
+    recovery_sha256: str
+
+
+R7_RELEASE = ReleasePair(FORWARD_VERSION, FORWARD_SHA256, RECOVERY_VERSION, RECOVERY_SHA256)
+PHONE_RELEASE = ReleasePair(
+    "0.2.31", "5316e41a4f6341296624e78b1320af3fb2f10060ae87774b58452b337dc522b8",
+    "0.2.32", "c3a32b7b664dfd1e0a3c35ac9cd0bebcce2699ffc104ef94733b1e28d61cbec7",
+)

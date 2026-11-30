@@ -117,7 +117,7 @@ class IndiaProviderTests(unittest.TestCase):
             **binding,
         })
 
-    def test_india_phone_forward_matches_only_the_exact_configuration_evidence(self):
+    def test_india_phone_forward_binds_configuration_and_genuine_receipt(self):
         manifest_pin, binding = self.packet()
         config = self.configuration()
         config["wordpress"]["archive_sha256"] = provider_fixture.PHONE_FORWARD_ARCHIVE_SHA256
@@ -134,9 +134,15 @@ class IndiaProviderTests(unittest.TestCase):
         args = self.inputs(manifest_pin, config=config, paid=paid) | {"forward_version": "0.2.31"}
         with fixed_now():
             result = checker.review(**args)
-        self.providers.assert_held(result)
+        self.assertEqual(result["status"], "MATCHED_GENUINE_PAID_RECEIPT_EVIDENCE")
+        self.assertTrue(result["configuration_evidence_matched"])
+        self.assertTrue(result["paid_attribution_evidence_matched"])
         self.assertFalse(result["provider_independently_checked"])
-        self.assertEqual(result["reason"], "Forward version 0.2.31 accepts prelaunch configuration evidence only")
+        self.assertFalse(result["activation_authorized"])
+        paid["receipt"]["archive_sha256"] = checker.LOCALIZED_FORWARD_SHA256
+        with fixed_now():
+            old = checker.review(**(self.inputs(manifest_pin, config=config, paid=paid) | {"forward_version": "0.2.31"}))
+        self.providers.assert_held(old, configured=True)
 
     def test_india_phone_forward_rejects_localized_and_recovery_archives(self):
         manifest_pin, _ = self.packet()

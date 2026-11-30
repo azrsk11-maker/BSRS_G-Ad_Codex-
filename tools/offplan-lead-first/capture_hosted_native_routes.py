@@ -12,6 +12,7 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 import check_hosted_native_routes as check
 from check_ads_settings_readback import pinned_capture, require
 from normalize_hosted_offplan_markup import inspect_markup
+from release_review_common import PHONE_RELEASE
 
 
 MAX_BYTES = 2 * 1024 * 1024
@@ -43,6 +44,7 @@ def collect(review, opener):
             and check.UAE in review["public_routes"] and review["public_routes"].keys() <= check.LOCALES.keys(),
             "Expected a review scoped to the owned off-plan routes")
     public = review["public_routes"]
+    phone_release = review.get("forward_archive_sha256") == PHONE_RELEASE.forward_sha256
     for urls in public.values():
         require(isinstance(urls, list) and all(isinstance(url, str) and ASSET_URL.fullmatch(url) for url in urls),
                 "Review asset URL is outside the first-party allowlist")
@@ -52,7 +54,7 @@ def collect(review, opener):
         url = check.SITE + path
         status, content_type, body = read(opener, url)
         require(content_type == "text/html", f"Expected an HTML response from {path}")
-        row = inspect_markup(body)
+        row = inspect_markup(body, observe_phone_fields=phone_release)
         pins = {}
         if status == 200:
             for asset in set(public.get(path, ())) & set(row["asset_urls"]):
@@ -63,7 +65,8 @@ def collect(review, opener):
                     pins[asset] = asset_pins[asset]
         rows[path] = row | {"http_status": status, "final_url": url, "redirect_count": 0,
                             "body_sha256": sha256(body).hexdigest(), "asset_sha256_by_url": pins}
-    return {"schema": check.CAPTURE_SCHEMA, "site_origin": check.SITE, "captured_at_utc": start,
+    schema = check.PHONE_CAPTURE_SCHEMA if phone_release else check.CAPTURE_SCHEMA
+    return {"schema": schema, "site_origin": check.SITE, "captured_at_utc": start,
             "view": dict(check.VIEW), "routes": rows}
 
 

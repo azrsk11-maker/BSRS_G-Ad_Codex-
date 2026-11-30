@@ -2,7 +2,7 @@
 
 from check_ads_settings_readback import require
 from check_hosted_native_routes import SITE, digest
-from release_review_common import FORWARD_SHA256
+from release_review_common import R7_RELEASE
 from release_review_hosted import _bounds, _document, _fields, _observation, _utc
 
 
@@ -40,7 +40,7 @@ def _check_surface(row, name):
     return True
 
 
-def verify_discovery_evidence(documents, pins, ads, hosted, *, not_before, now):
+def verify_discovery_evidence(documents, pins, ads, hosted, *, not_before, now, release=R7_RELEASE):
     """Verify the discovery readback against the reviewed Ads scope and every published native route."""
     earliest, latest = _bounds(not_before, now)
     data = _document(documents, pins, DISCOVERY_DOCUMENT)
@@ -54,8 +54,9 @@ def verify_discovery_evidence(documents, pins, ads, hosted, *, not_before, now):
             and data["scope_sha256"] == ads.get("scope_sha256") == pins["ads_scope"]
             and digest(pins.get("hosted_route_receipt"))
             and data["hosted_route_receipt_sha256"] == pins["hosted_route_receipt"]
-            and data["forward_archive_sha256"] == hosted.get("forward_archive_sha256") == FORWARD_SHA256,
-            "Discovery does not match the reviewed site, Ads scope, hosted route receipt or forward archive")
+            and data["forward_archive_sha256"] == hosted.get("forward_archive_sha256") == release.forward_sha256
+            and hosted.get("recovery_archive_sha256") == release.recovery_sha256,
+            "Discovery does not match the reviewed site, Ads scope, hosted route receipt or release archives")
 
     public = hosted["public_routes"]
     routes = _fields(data["routes"], public.keys(), "published discovery routes")

@@ -3,7 +3,7 @@
 import unittest
 
 from check_hosted_native_routes import SITE
-from release_review_common import FORWARD_SHA256, RECOVERY_SHA256
+from release_review_common import FORWARD_SHA256, PHONE_RELEASE, RECOVERY_SHA256, R7_RELEASE
 from release_review_discovery import (
     DISCOVERY_DOCUMENT, DISCOVERY_PROVENANCE, DISCOVERY_SCHEMA, DISCOVERY_SURFACES,
     REQUIRED_ACTIVE_SURFACES, verify_discovery_evidence,
@@ -15,7 +15,7 @@ def active_surface():
     return {"status": "ACTIVE", "paid_url_matches": 0, "ordinary_control_seen": True, "capture_sha256": "e" * 64}
 
 
-def discovery_document(pins, ads, hosted, *, observed_at_utc="2026-11-29T19:46:00Z"):
+def discovery_document(pins, ads, hosted, *, observed_at_utc="2026-11-29T19:46:00Z", release=R7_RELEASE):
     return {
         "schema": DISCOVERY_SCHEMA,
         "provenance": DISCOVERY_PROVENANCE,
@@ -24,7 +24,7 @@ def discovery_document(pins, ads, hosted, *, observed_at_utc="2026-11-29T19:46:0
         "site_origin": SITE,
         "scope_sha256": ads["scope_sha256"],
         "hosted_route_receipt_sha256": pins["hosted_route_receipt"],
-        "forward_archive_sha256": FORWARD_SHA256,
+        "forward_archive_sha256": release.forward_sha256,
         "routes": {
             path: {
                 "page_id": page_id,
@@ -68,6 +68,34 @@ class DiscoveryEvidenceTests(unittest.TestCase):
             "status": "HOSTED_DISCOVERY_MATCHED", "observed_at_utc": self.data["observed_at_utc"],
             "routes_checked": 2, "active_surface_checks": 9, "not_present_surface_checks": 7,
         })
+
+    def test_phone_discovery_matches_only_its_exact_release_pair(self):
+        documents, pins, ads = fixture(UAE, IN, release=PHONE_RELEASE)
+        public = hosted(documents, pins, ads, release=PHONE_RELEASE)
+        data = discovery_document(pins, ads, public, release=PHONE_RELEASE)
+        pins[DISCOVERY_DOCUMENT] = "9" * 64
+        documents[DISCOVERY_DOCUMENT] = data
+
+        def verify():
+            return verify_discovery_evidence(documents, pins, ads, public, not_before=EARLIEST, now=NOW,
+                                             release=PHONE_RELEASE)
+
+        self.assertEqual(verify(), {
+            "status": "HOSTED_DISCOVERY_MATCHED", "observed_at_utc": data["observed_at_utc"],
+            "routes_checked": 2, "active_surface_checks": 8, "not_present_surface_checks": 8,
+        })
+        for row, key, stale in (
+            (data, "forward_archive_sha256", FORWARD_SHA256),
+            (public, "forward_archive_sha256", FORWARD_SHA256),
+            (public, "recovery_archive_sha256", RECOVERY_SHA256),
+        ):
+            with self.subTest(key=key), self.assertRaisesRegex(ValueError, "Discovery does not match"):
+                old = row[key]
+                try:
+                    row[key] = stale
+                    verify()
+                finally:
+                    row[key] = old
 
     def test_requires_pinned_observation_and_exact_reviewed_identities(self):
         for field, value in (("schema", "wrong"), ("site_origin", "https://elsewhere.example"),
