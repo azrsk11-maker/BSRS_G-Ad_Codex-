@@ -24,3 +24,19 @@ python3 -B tools/offplan-lead-first/privacy-addendum/preview_placement.py "$capt
 ```
 
 This preview uses public rendered content. An authorized WordPress editor must read back the current editable page, preserve its rollback revision and verify the exact approved placement before saving. Each translated fragment still needs its own verified native notice binding and language review.
+
+## Review complete regional notices
+
+The German, French and Traditional Chinese drafts translate the page 26761 editor article, SHA-256 `03386137831a9666286786c69ad53d0db03124e2d6d221f6025dfbabfa4d1113`. Each retains the original enquiry, provider, receipt, contact and retention sections. The notice date identifies the original English text. These drafts add one first-layer section written for the exact planned Enquiries 0.2.31 route:
+
+| Route | Draft disclosure |
+| --- | --- |
+| `/off-plan-dubai-de-de/` | Advertising measurement only when offered. The German panel provides allow and decline or withdraw controls. |
+| `/off-plan-dubai-fr-fr/` | Intake with optional measurement off. |
+| `/off-plan-dubai-zh-hant-tw/` | Intake with optional measurement off. |
+
+```sh
+python3 -B tools/offplan-lead-first/privacy-addendum/preview_localized_notices.py --out /path/to/private/review
+```
+
+The command verifies the exact draft pins and builds one WordPress Custom HTML block per locale. The [review manifest](LOCALIZED_NOTICE_REVIEW.json) applies to the three drafts above. Other destinations keep their existing review paths. Enquiries 0.2.31 still links localized forms to the English notice. Publication and use in the forms require language and privacy sign-off, verified native notice IDs and URLs, and a separate scoped change to bind each form and its consent panel to the approved notice.

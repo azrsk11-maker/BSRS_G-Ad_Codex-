@@ -1,0 +1,20 @@
+{
+  "status": "PENDING_LANGUAGE_PRIVACY_AND_NATIVE_REVIEW",
+  "drafts": {
+    "de-DE": {
+      "profile": "ads-only",
+      "base_sha256": "2159a17739ebe0882fefa7b196b0aed76cd45f08f56fa536fa33279dab72593f",
+      "section_sha256": "b3b3d507234afb30f8c705d5f0088d0349f0e597cffe6e4e4d0b610e16f930a6"
+    },
+    "fr-FR": {
+      "profile": "intake-only",
+      "base_sha256": "ff9444e2edff96998c16e2f2e6ce84f69fa7edd80a0c51ee66dfd4d304cd7893",
+      "section_sha256": "fa70d82521d57c1c92f079c4d39b1f4c6895ac9d73e14f800fb26cebeab6f571"
+    },
+    "zh-Hant-TW": {
+      "profile": "intake-only",
+      "base_sha256": "abdeafe6ded20d8c9ae0a47d381e7c0668fdf7f331ab105407077a10e129d3d0",
+      "section_sha256": "4efff5e34a2c219bfba6ca0bc23538ad8b8646661f5921fb8be4224a10ce029c"
+    }
+  }
+}
