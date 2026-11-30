@@ -41,6 +41,8 @@ PROFILES = {
     "phone-pattern-direct-recovery-0232": ("PHONE_PATTERN_RECOVERY_0232_REVIEW.json", "OFFPLAN_PHONE_PATTERN_DIRECT_RECOVERY_0232_REVIEW_ONLY", 59, 59),
     "localized-privacy-0233": ("LOCALIZED_PRIVACY_0233_REVIEW.json", "OFFPLAN_LOCALIZED_PRIVACY_0233_REVIEW_ONLY", 59, 60),
     "localized-privacy-recovery-0234": ("LOCALIZED_PRIVACY_RECOVERY_0234_REVIEW.json", "OFFPLAN_LOCALIZED_PRIVACY_RECOVERY_0234_REVIEW_ONLY", 60, 60),
+    "german-withdrawal-0235": ("GERMAN_WITHDRAWAL_0235_REVIEW.json", "OFFPLAN_GERMAN_WITHDRAWAL_0235_REVIEW_ONLY", 60, 62),
+    "german-withdrawal-recovery-0236": ("GERMAN_WITHDRAWAL_RECOVERY_0236_REVIEW.json", "OFFPLAN_GERMAN_WITHDRAWAL_RECOVERY_0236_REVIEW_ONLY", 60, 62),
 }
 DIRECT_LOCALIZED_RECOVERY = "localized-whatsapp-direct-recovery-0230"
 LOCALIZED_FORWARD_SHA256 = "6588819c1b559a9ce2686f01dc38da3f85aaebb6ae8a9f644110174cba6283c7"
@@ -64,6 +66,10 @@ def read_profile(profile):
         }
     if profile == "localized-privacy-recovery-0234":
         return localized_privacy_recovery(review)
+    if profile in ("german-withdrawal-0235", "german-withdrawal-recovery-0236"):
+        for member in ("includes/offplan-german-withdrawal.php", "assets/offplan-german-withdrawal.js"):
+            helper = (HERE.parent / "installed-localization" / Path(member).name).read_bytes().decode("utf-8")
+            review["changes"][member] = {"before": None, "edits": [{"offset": 0, "remove": 0, "lines": [helper]}]}
     return review
 
 

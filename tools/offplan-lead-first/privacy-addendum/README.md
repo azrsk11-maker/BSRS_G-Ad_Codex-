@@ -66,3 +66,9 @@ python3 -B tools/offplan-lead-first/measurement-release/compose_country_review.p
 ```
 
 Treat this as a scoped measurement stop. Before re-enabling any stopped route, review the consent epoch and verify that earlier grants cannot resume without current permission. Hosted recovery authorization and verification remain separate.
+
+### Review withdrawal during the hold
+
+The `german-withdrawal-0235` and `german-withdrawal-recovery-0236` profiles build from the exact 0.2.33 and 0.2.34 archives respectively. Both show the same German withdrawal control to visitors with a valid signed preference when the published German page has advertising paused or intake held. A new lead-intake session and an available localized notice are unnecessary for this withdrawal. The control uses its own same-origin POST and CSRF token. It signals other tabs before the request and retains the pending marker until denial is acknowledged. The ordinary German choice control still serves eligible 0.2.35 pages.
+
+The action records denial through the existing consent repository. The package adds no grant path and no new click or lead fields. Published page ownership and the signed preference remain prerequisites. Verify held-page cache isolation, the exact endpoint and language links during hosted acceptance.
