@@ -5,15 +5,16 @@ from unittest import TestCase
 from urllib.error import HTTPError
 
 import capture_hosted_native_routes as capture
-from test_hosted_native_routes import ARCHIVE, ASSET_URLS, DE, check
+from test_hosted_native_routes import ARCHIVE, ASSET_URLS, DE, VERSION, check
+from test_normalize_hosted_offplan_markup import PHONE_INPUT, PHONE_PATTERN
 
 
-def html(path, assets):
+def html(path, assets, phone_input):
     fields = "".join(f'<script src="{url}"></script>' if "/lead.js" in url else
                      f'<link rel="stylesheet" href="{url}">' for url in assets)
     return (f'<html lang="{check.LOCALES[path]}"><link rel="canonical" href="{check.SITE + path}">'
-            '<form data-bsre-form data-role="off_plan" data-landing-path="/enquire/off-plan/"></form>'
-            + fields + "</html>").encode()
+            '<form data-bsre-form data-role="off_plan" data-landing-path="/enquire/off-plan/">'
+            + phone_input + "</form>" + fields + "</html>").encode()
 
 
 class Response(BytesIO):
@@ -31,9 +32,10 @@ class Response(BytesIO):
 
 
 class Opener:
-    def __init__(self):
+    def __init__(self, phone_input=""):
         self.urls = []
         self.first_party = sorted(ASSET_URLS)
+        self.phone_input = phone_input
 
     def open(self, request, timeout):
         url = request.full_url
@@ -44,7 +46,7 @@ class Opener:
             return Response(url, b"first-party bytes", "application/octet-stream")
         path = url.removeprefix(check.SITE)
         if path in (check.UAE, DE):
-            return Response(url, html(path, self.first_party), "text/html; charset=utf-8")
+            return Response(url, html(path, self.first_party, self.phone_input), "text/html; charset=utf-8")
         missing = Response(url, b"<html><title>Not found</title></html>", "text/html")
         raise HTTPError(url, 404, "Not found", missing.headers, missing)
 
@@ -57,6 +59,8 @@ class HostedCaptureTests(TestCase):
     def test_contains_only_known_gets_and_remembers_shared_asset_hashes(self):
         opener = Opener()
         result = capture.collect(self.review, opener)
+        self.assertEqual(result["schema"], check.CAPTURE_SCHEMA)
+        self.assertNotIn("phone_fields_by_form", result["routes"][DE])
         self.assertEqual(len(opener.urls), len(check.LOCALES) + len(ASSET_URLS))
         self.assertEqual(len(opener.urls), len(set(opener.urls)))
         self.assertEqual(result["view"], check.VIEW)
@@ -64,6 +68,20 @@ class HostedCaptureTests(TestCase):
         self.assertEqual(result["routes"][DE]["asset_sha256_by_url"], pins)
         self.assertEqual(result["routes"][DE]["enabled_form_count"], 1)
         self.assertEqual(result["routes"][check.INDIA]["http_status"], 404)
+
+    def test_successor_observes_phone_from_response_on_every_route(self):
+        opener = Opener(PHONE_INPUT)
+        phone = check.PHONE_RELEASE
+        opener.first_party = [url.replace(VERSION, phone.forward_version) for url in opener.first_party]
+        self.review.update(forward_archive_sha256=phone.forward_sha256,
+                           public_routes={path: opener.first_party for path in self.review["public_routes"]})
+        result = capture.collect(self.review, opener)
+        self.assertEqual(result["schema"], check.PHONE_CAPTURE_SCHEMA)
+        expected = [[{"pattern": PHONE_PATTERN, "required": True, "usable": True}]]
+        self.assertEqual(result["routes"][check.UAE]["phone_fields_by_form"], expected)
+        self.assertEqual(result["routes"][DE]["phone_fields_by_form"], expected)
+        self.assertEqual(result["routes"][check.INDIA]["phone_fields_by_form"], [])
+        self.assertEqual(set(result["routes"][DE]["asset_sha256_by_url"]), set(opener.first_party))
 
     def test_rejects_ambiguous_or_external_asset_review_before_requests(self):
         opener = Opener()

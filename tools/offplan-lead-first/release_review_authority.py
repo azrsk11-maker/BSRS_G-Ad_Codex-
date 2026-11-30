@@ -5,7 +5,7 @@ import re
 
 from check_ads_settings_readback import CAPTURE_TIME_FORMAT, require
 from check_staffed_schedules import DAYS, SHIFT, ZONE
-from release_review_common import FORWARD_SHA256, RECOVERY_SHA256
+from release_review_common import R7_RELEASE
 
 
 AUTHORITY_DOCUMENTS = ("authority",)
@@ -60,15 +60,15 @@ def check_time(authority, not_before, now):
     require(not_before <= observed <= now < expiry, TIME_HOLD)
 
 
-def check_scope(authority, ads):
+def check_scope(authority, ads, release):
     for key in ("account_id", "scope_sha256", "selected_markets", "routes",
                 "selected_average_daily_budget_aed"):
         require(key in ads and authority[key] == ads[key], SCOPE_HOLD)
     require(digest(authority["scope_sha256"])
             and type(authority["selected_average_daily_budget_aed"]) is int
             and authority["selected_average_daily_budget_aed"] > 0
-            and authority["forward_sha256"] == FORWARD_SHA256
-            and authority["recovery_sha256"] == RECOVERY_SHA256, SCOPE_HOLD)
+            and authority["forward_sha256"] == release.forward_sha256
+            and authority["recovery_sha256"] == release.recovery_sha256, SCOPE_HOLD)
     markets, routes = authority["selected_markets"], authority["routes"]
     require(isinstance(markets, list) and markets
             and all(isinstance(market, str) for market in markets)
@@ -163,7 +163,7 @@ def check_ads_review(review, documents, pins):
             and all(reference(review[key]) for key in evidence_refs), ADS_HOLD)
 
 
-def verify_authority_evidence(documents, pins, ads, *, not_before, now):
+def verify_authority_evidence(documents, pins, ads, *, not_before, now, release=R7_RELEASE):
     """Check a projection whose file digest and provenance come from the trusted reviewer."""
     require(isinstance(documents, dict) and isinstance(pins, dict) and isinstance(ads, dict)
             and digest(pins.get("authority")), AUTHORITY_HOLD)
@@ -174,7 +174,7 @@ def verify_authority_evidence(documents, pins, ads, *, not_before, now):
         "staffing", "market_reviews", "ads_review",
     }, AUTHORITY_HOLD)
     require(authority["schema"] == AUTHORITY_SCHEMA, AUTHORITY_HOLD)
-    markets, routes = check_scope(authority, ads)
+    markets, routes = check_scope(authority, ads, release)
     check_time(authority, not_before, now)
     check_decisions(authority["owner"], authority["independent_review"])
     check_staffing(authority["staffing"], routes, ads.get("schedule_receipt_sha256"))

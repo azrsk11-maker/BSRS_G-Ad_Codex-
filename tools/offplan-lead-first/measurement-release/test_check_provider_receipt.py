@@ -131,7 +131,7 @@ class ProviderReceiptTests(unittest.TestCase):
         self.config["wordpress"]["archive_sha256"] = checker.LOCALIZED_FORWARD_SHA256
         self.assert_held(self.review(forward_version="0.2.29"), configured=True)
 
-    def test_phone_forward_matches_only_the_exact_configuration_evidence(self):
+    def test_phone_forward_binds_configuration_and_genuine_receipt(self):
         self.config["wordpress"]["archive_sha256"] = PHONE_FORWARD_ARCHIVE_SHA256
         result = self.review(forward_version="0.2.31", with_paid=False)
         self.assert_held(result, configured=True)
@@ -140,9 +140,13 @@ class ProviderReceiptTests(unittest.TestCase):
 
         self.paid["receipt"]["archive_sha256"] = PHONE_FORWARD_ARCHIVE_SHA256
         result = self.review(forward_version="0.2.31")
-        self.assert_held(result)
+        self.assertEqual(result["status"], "MATCHED_GENUINE_PAID_RECEIPT_EVIDENCE")
+        self.assertTrue(result["configuration_evidence_matched"])
+        self.assertTrue(result["paid_attribution_evidence_matched"])
         self.assertFalse(result["provider_independently_checked"])
-        self.assertEqual(result["reason"], "Forward version 0.2.31 accepts prelaunch configuration evidence only")
+        self.assertFalse(result["activation_authorized"])
+        self.paid["receipt"]["archive_sha256"] = checker.LOCALIZED_FORWARD_SHA256
+        self.assert_held(self.review(forward_version="0.2.31"), configured=True)
 
     def test_phone_forward_rejects_localized_and_recovery_archives(self):
         for archive_sha256 in (checker.LOCALIZED_FORWARD_SHA256, PHONE_RECOVERY_ARCHIVE_SHA256):

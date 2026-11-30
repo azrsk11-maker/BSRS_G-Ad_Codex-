@@ -12,6 +12,8 @@ from zipfile import BadZipFile, ZipFile
 from check_ads_settings_readback import pinned_capture, require
 import check_native_draft_readback as native
 from check_uae_activation_scope import timestamp
+from normalize_hosted_offplan_markup import CORRECTED_PHONE_PATTERN
+from release_review_common import PHONE_RELEASE
 
 
 SITE = native.SITE
@@ -27,6 +29,7 @@ OPTION_ROUTES = {
 ASSETS = "/wp-content/plugins/bsre-enquiries/assets/"
 REVIEW_SCHEMA = "bsre.offplan.hosted-route-review.v1"
 CAPTURE_SCHEMA = "bsre.offplan.anonymous-route-evidence.v1"
+PHONE_CAPTURE_SCHEMA = "bsre.offplan.anonymous-route-evidence.v2"
 VIEW = {"method": "GET", "authenticated": False, "executed_javascript": False,
         "forms_submitted": 0, "vendor_requests": 0}
 MARKUP = {"canonical_urls", "language", "form_count", "enabled_form_count", "context_path", "lead_path",
@@ -124,6 +127,16 @@ def route_assets(row, expected, archive_assets, version):
             "Served first-party asset bytes differ from the forward archive")
 
 
+def verify_phone_field(forms, path):
+    error = f"Published native form lacks one required telephone field with the corrected pattern at {path}"
+    require(isinstance(forms, list) and len(forms) == 1
+            and isinstance(forms[0], list) and len(forms[0]) == 1, error)
+    field = forms[0][0]
+    native.exact_fields(field, {"pattern", "required", "usable"}, error)
+    require(field["pattern"] == CORRECTED_PHONE_PATTERN and field["required"] is True
+            and field["usable"] is True, error)
+
+
 def verify(inventory, staged, capture, review, version, archive_assets, archive_sha256, *, now=None):
     now = now if now is not None else datetime.now(timezone.utc)
     native.exact_fields(review, {"schema", "site_origin", "forward_archive_sha256", "public_routes"},
@@ -131,6 +144,8 @@ def verify(inventory, staged, capture, review, version, archive_assets, archive_
     require(review["schema"] == REVIEW_SCHEMA and review["site_origin"] == SITE
             and digest(archive_sha256) and review["forward_archive_sha256"] == archive_sha256,
             "Review site or forward archive differs")
+    phone_release = archive_sha256 == PHONE_RELEASE.forward_sha256
+    require(phone_release == (version == PHONE_RELEASE.forward_version), "Phone forward version or archive differs")
     public = review["public_routes"]
     require(isinstance(public, dict) and UAE in public and public.keys() <= LOCALES.keys(),
             "Review must cover the canonical page and only owned off-plan routes")
@@ -138,7 +153,8 @@ def verify(inventory, staged, capture, review, version, archive_assets, archive_
 
     native.exact_fields(capture, {"schema", "site_origin", "captured_at_utc", "view", "routes"},
                         "Expected anonymous hosted route evidence")
-    require(capture["schema"] == CAPTURE_SCHEMA and capture["site_origin"] == SITE and capture["view"] == VIEW
+    schema = PHONE_CAPTURE_SCHEMA if phone_release else CAPTURE_SCHEMA
+    require(capture["schema"] == schema and capture["site_origin"] == SITE and capture["view"] == VIEW
             and all(type(capture["view"][key]) is type(value) for key, value in VIEW.items()),
             "Anonymous direct GET evidence is required")
     observed = timestamp(capture["captured_at_utc"])
@@ -146,8 +162,9 @@ def verify(inventory, staged, capture, review, version, archive_assets, archive_
             "Hosted route readback must follow the native inventory on the current Dubai date")
     rows = capture["routes"]
     native.exact_fields(rows, LOCALES.keys(), "Capture must cover every known off-plan route")
+    observation = OBSERVATION | {"phone_fields_by_form"} if phone_release else OBSERVATION
     for path, row in rows.items():
-        native.exact_fields(row, OBSERVATION, f"Hosted evidence fields differ for {path}")
+        native.exact_fields(row, observation, f"Hosted evidence fields differ for {path}")
         url = SITE + path
         require(row["final_url"] == url and type(row["redirect_count"]) is int and row["redirect_count"] == 0
                 and type(row["http_status"]) is int and digest(row["body_sha256"]),
@@ -157,7 +174,8 @@ def verify(inventory, staged, capture, review, version, archive_assets, archive_
                 f"Invalid hosted form counts for {path}")
         if path not in public:
             require(row["http_status"] in (404, 503) and row["enabled_form_count"] == 0
-                    and row["context_path"] is None and row["lead_path"] is None,
+                    and row["context_path"] is None and row["lead_path"] is None
+                    and (not phone_release or row["phone_fields_by_form"] == []),
                     f"Held route exposes a public page or lead configuration at {path}")
             continue
         base = "/wp-json/bsre/v1"
@@ -168,11 +186,16 @@ def verify(inventory, staged, capture, review, version, archive_assets, archive_
                 and (row["context_path"], row["lead_path"]) == (base + "/context", base + "/lead"),
                 f"Published native form, canonical, language or intake endpoints differ for {path}")
         route_assets(row, public[path], archive_assets, version)
-    return {"status": "HOSTED_ROUTE_IDENTITY_RECONCILED", "scope": "HOSTED_ROUTE_IDENTITY_ONLY",
-            "forward_archive_sha256": archive_sha256, "version": version,
-            "native_capture_utc": inventory["captured_at_utc"], "web_capture_utc": capture["captured_at_utc"],
-            "public_routes": {path: ids[path] for path in sorted(public)},
-            "held_routes": sorted(LOCALES.keys() - public.keys()), **OTHER_GATES}
+        if phone_release:
+            verify_phone_field(row["phone_fields_by_form"], path)
+    result = {"status": "HOSTED_ROUTE_IDENTITY_RECONCILED", "scope": "HOSTED_ROUTE_IDENTITY_ONLY",
+              "forward_archive_sha256": archive_sha256, "version": version,
+              "native_capture_utc": inventory["captured_at_utc"], "web_capture_utc": capture["captured_at_utc"],
+              "public_routes": {path: ids[path] for path in sorted(public)},
+              "held_routes": sorted(LOCALES.keys() - public.keys()), **OTHER_GATES}
+    if phone_release:
+        result["phone_pattern_verified"] = True
+    return result
 
 
 def main():

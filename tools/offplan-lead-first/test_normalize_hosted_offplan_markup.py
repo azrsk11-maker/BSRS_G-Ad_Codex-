@@ -11,6 +11,8 @@ ASSET_ROOT = ORIGIN + "/wp-content/plugins/bsre-enquiries/assets/"
 NATIVE_FORM = ('<form data-bsre-form data-role="off_plan" data-landing-path="/enquire/off-plan/" '
                'aria-labelledby="form-title" autocomplete="off" action="#" method="post">'
                '<input name="name"><button type="submit">Send enquiry</button></form>')
+PHONE_PATTERN = r"[+0-9\(\) .\-]{7,35}"
+PHONE_INPUT = f'<input type="tel" name="phone" pattern="{PHONE_PATTERN}" required>'
 
 
 def inline_config(rest, options=None):
@@ -72,6 +74,31 @@ class HostedMarkupTest(unittest.TestCase):
                 self.assertEqual((actual["form_count"], actual["enabled_form_count"]), (1, 0))
         actual = inspect('<form></form>' + NATIVE_FORM)
         self.assertEqual((actual["form_count"], actual["enabled_form_count"]), (2, 1))
+
+    def test_phone_observation_binds_only_enabled_form_controls(self):
+        def project(field):
+            html = NATIVE_FORM.replace("</form>", field + "</form>")
+            return inspect_markup(html.encode(), observe_phone_fields=True)["phone_fields_by_form"]
+
+        expected = {"pattern": PHONE_PATTERN, "required": True, "usable": True}
+        self.assertEqual(project(PHONE_INPUT), [[expected]])
+        self.assertEqual(project(PHONE_INPUT[:-1] + "/>"), [[expected]])
+        self.assertEqual(project(PHONE_INPUT * 2), [[expected, expected]])
+        self.assertEqual(project(PHONE_INPUT.replace(" required", "")), [[expected | {"required": False}]])
+        invalid = (' disabled', ' readonly', ' hidden', ' form="other"', ' pattern="duplicate"', ' type="text"')
+        for attr in invalid:
+            with self.subTest(attr=attr):
+                fields, = project(PHONE_INPUT[:-1] + attr + ">")
+                self.assertEqual(len(fields), 1)
+                self.assertIs(fields[0]["usable"], False)
+        decoys = ("<template>" + PHONE_INPUT + "</template>" +
+                  "<textarea>" + PHONE_INPUT + "</textarea>" +
+                  "<!-- " + PHONE_INPUT + " -->")
+        self.assertEqual(project(decoys), [[]])
+        self.assertEqual(project(decoys + PHONE_INPUT), [[expected]])
+        outside = inspect_markup((NATIVE_FORM + PHONE_INPUT).encode(), observe_phone_fields=True)
+        self.assertEqual(outside["phone_fields_by_form"], [[]])
+        self.assertNotIn("phone_fields_by_form", inspect(NATIVE_FORM + PHONE_INPUT))
 
     def test_keeps_absolute_canonical_duplicates_and_refuses_relative_canonical(self):
         canonical = f'<link rel="canonical" href="{CANONICAL}">'

@@ -10,7 +10,7 @@ from release_review_authority import (
     ADS_HOLD, AUTHORITY_DOCUMENTS, AUTHORITY_HOLD, AUTHORITY_SCHEMA, INDEPENDENT_HOLD, ISSUER_HOLD,
     MARKET_HOLD, MATCHED, OWNER_HOLD, SCOPE_HOLD, STAFFING_HOLD, TIME_HOLD, verify_authority_evidence,
 )
-from release_review_common import FORWARD_SHA256, RECOVERY_SHA256
+from release_review_common import FORWARD_SHA256, PHONE_RELEASE, RECOVERY_SHA256, R7_RELEASE
 
 
 AE_PATH = "/enquire/off-plan/"
@@ -24,7 +24,7 @@ def shift(start="10:00", end="19:00", responder="private:synthetic-responder"):
     return {"start": start, "end": end, "responder_ref": responder, "coverage_ref": "private:synthetic-coverage"}
 
 
-def fixture():
+def fixture(*, release=R7_RELEASE):
     ads = {
         "account_id": "synthetic-account",
         "scope_sha256": "a" * 64,
@@ -41,8 +41,8 @@ def fixture():
     authority = {
         **deepcopy(ads),
         "schema": AUTHORITY_SCHEMA,
-        "forward_sha256": FORWARD_SHA256,
-        "recovery_sha256": RECOVERY_SHA256,
+        "forward_sha256": release.forward_sha256,
+        "recovery_sha256": release.recovery_sha256,
         "observed_at_utc": "2026-11-30 06:30:00 UTC",
         "valid_until_utc": "2026-11-30T08:00:00Z",
         "owner": {
@@ -125,6 +125,29 @@ class AuthorityEvidenceTests(unittest.TestCase):
             "activation_authorized": False,
         })
         self.assertNotIn("synthetic", json.dumps(result))
+
+    def test_phone_authority_matches_only_its_exact_pair_without_authorizing_activation(self):
+        documents, pins, ads = fixture(release=PHONE_RELEASE)
+
+        def verify():
+            return verify_authority_evidence(documents, pins, ads, not_before=NOT_BEFORE, now=NOW,
+                                             release=PHONE_RELEASE)
+
+        result = verify()
+        self.assertEqual(result["status"], MATCHED)
+        self.assertEqual(result["reviewed_markets"], 2)
+        self.assertEqual(result["covered_routes"], 3)
+        self.assertIs(result["independently_authenticated_here"], False)
+        self.assertIs(result["activation_authorized"], False)
+        for field, stale in (("forward_sha256", FORWARD_SHA256), ("recovery_sha256", RECOVERY_SHA256)):
+            authority = documents["authority"]
+            with self.subTest(field=field), self.assertRaisesRegex(ValueError, SCOPE_HOLD):
+                old = authority[field]
+                try:
+                    authority[field] = stale
+                    verify()
+                finally:
+                    authority[field] = old
 
     def test_requires_a_pinned_projection(self):
         del self.pins["authority"]

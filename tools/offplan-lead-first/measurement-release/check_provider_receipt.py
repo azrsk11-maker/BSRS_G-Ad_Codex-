@@ -99,7 +99,8 @@ def reviewed_india_scope(release_review, approved_sha256, now, *, postlaunch):
     try:
         manifest, not_before = release.read_manifest(release_review, approved_sha256, now)
         pins = manifest["documents"]
-        require(manifest["scope"] == "business" and pins.keys() == set(ADS_DOCUMENTS),
+        require(manifest["schema"] == release.REVIEW_SCHEMA and manifest["scope"] == "business"
+                and pins.keys() == set(ADS_DOCUMENTS),
                 "India English requires a business-scope Ads-only review manifest")
         documents, failures = release.read_documents(release_review.parent, pins)
         require(not failures, "India Ads review documents are missing or have changed")
@@ -234,8 +235,6 @@ def review(configuration, configuration_sha256, *, gtm_export=None, gtm_observat
         require(route in (CANONICAL_ROUTE, INDIA_ROUTE), "Select a supported provider evidence route")
         require(route != INDIA_ROUTE or forward_version in ("0.2.29", PHONE_FORWARD_VERSION),
                 f"India English requires exact forward version 0.2.29 or {PHONE_FORWARD_VERSION}")
-        require(forward_version != PHONE_FORWARD_VERSION or (paid_receipt is None and paid_sha256 is None),
-                f"Forward version {PHONE_FORWARD_VERSION} accepts prelaunch configuration evidence only")
         require(route != CANONICAL_ROUTE or (release_review is None and release_review_sha256 is None),
                 "The private India Ads review is only used for the India English route")
         require(route != INDIA_ROUTE or (paid_receipt is None) == (paid_sha256 is None),

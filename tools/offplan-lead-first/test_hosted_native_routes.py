@@ -7,8 +7,10 @@ from zipfile import ZipFile
 
 import check_hosted_native_routes as check
 import check_native_draft_batch as batch
+from normalize_hosted_offplan_markup import inspect_markup
 from test_native_draft_batch import capture
 from test_native_draft_readback import NOW, page
+from test_normalize_hosted_offplan_markup import NATIVE_FORM, PHONE_INPUT, PHONE_PATTERN
 
 
 DE = "/off-plan-dubai-en-de/"
@@ -73,6 +75,52 @@ class HostedRouteTests(TestCase):
         self.assertEqual(set(receipt["held_routes"]), check.LOCALES.keys() - self.selected)
         for flag in check.OTHER_GATES:
             self.assertIs(receipt[flag], False)
+        self.assertNotIn("phone_pattern_verified", receipt)
+
+    def test_successor_requires_corrected_required_phone_in_each_published_form(self):
+        phone = check.PHONE_RELEASE
+        self.review["forward_archive_sha256"] = phone.forward_sha256
+        self.capture["schema"] = check.PHONE_CAPTURE_SCHEMA
+        assets = {url.replace(VERSION, phone.forward_version): pin for url, pin in ASSET_URLS.items()}
+
+        def project(field):
+            html = NATIVE_FORM.replace("</form>", field + "</form>")
+            return inspect_markup(html.encode(), observe_phone_fields=True)["phone_fields_by_form"]
+
+        expected_phone_fields = project(PHONE_INPUT)
+        for path, row in self.capture["routes"].items():
+            row["phone_fields_by_form"] = expected_phone_fields if path in self.selected else []
+            if path in self.selected:
+                row["asset_urls"] = sorted(assets)
+                row["asset_sha256_by_url"] = assets
+                self.review["public_routes"][path] = sorted(assets)
+
+        def verify():
+            return check.verify(self.inventory, self.staged, self.capture, self.review, phone.forward_version,
+                                ASSET_HASHES, phone.forward_sha256, now=NOW)
+
+        receipt = verify()
+        self.assertIs(receipt["phone_pattern_verified"], True)
+        self.assertEqual(receipt["public_routes"].keys(), self.selected)
+        for malformed in (
+            PHONE_INPUT.replace(PHONE_PATTERN, "[+0-9() .-]{7,35}"),
+            PHONE_INPUT * 2,
+            "",
+            PHONE_INPUT.replace(" required", ""),
+            PHONE_INPUT.replace('type="tel"', 'type="text"'),
+            PHONE_INPUT.replace(" required", " required disabled"),
+        ):
+            self.capture["routes"][DE]["phone_fields_by_form"] = project(malformed)
+            with self.subTest(malformed=malformed), self.assertRaisesRegex(ValueError, "corrected pattern"):
+                verify()
+        self.capture["routes"][DE]["phone_fields_by_form"] = [[
+            {"pattern": PHONE_PATTERN, "required": 1, "usable": True}]]
+        with self.assertRaisesRegex(ValueError, "corrected pattern"):
+            verify()
+        self.capture["routes"][DE]["phone_fields_by_form"] = expected_phone_fields
+        self.capture["schema"] = check.CAPTURE_SCHEMA
+        with self.assertRaisesRegex(ValueError, "Anonymous direct GET"):
+            verify()
 
     def test_uae_only_can_reconcile_before_any_alias_draft_creation(self):
         self.staged = None

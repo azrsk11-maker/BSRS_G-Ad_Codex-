@@ -23,6 +23,8 @@ python3 -B tools/offplan-lead-first/check_current_offplan_release.py REVIEW_JSON
 
 The manifest has schema `bsre.offplan.current-release-review.v1`, scope `business` or `fixture`, a UTC `not_before_utc` and `documents` mapping the following names to lowercase SHA-256 values. Store each document as `NAME.json` next to the manifest. A missing input only holds the affected section and its dependencies.
 
+For the exact 0.2.31 forward and 0.2.32 recovery pair, use schema `bsre.offplan.current-release-review.v2` and add `"profile": "phone-pattern"` inside the independently hash-pinned manifest. Supply the separately pinned v8 technical preflight and current hosted, provider and authority documents for the same pair. The anonymous route checker verifies the required phone rule rendered in each selected published form. Recheck the hosted version and exact recovery separately at cutover. The v1 manifest and its R7 replay keep their original inputs. India Ads-only evidence continues to use its existing v1 manifest.
+
 | Section | Reviewed receipt names and purpose |
 | --- | --- |
 | Review packages | `technical_preflight` is the exact retained R7 receipt for the two archives and the earlier reconciled, excluded TEST. |
