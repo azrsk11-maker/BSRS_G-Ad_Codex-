@@ -55,3 +55,14 @@ python3 -B tools/offplan-lead-first/measurement-release/compose_country_review.p
 ```
 
 Publication requires exact language and privacy approval, editor readback of the saved notice blocks and IDs, and hosted checks of the form links, German panel and consent behavior. The candidate does not register the notice pages, change live configuration or replace the existing rehearsal and release checks.
+
+### Review the localized measurement recovery package
+
+The `localized-privacy-recovery-0234` profile takes the exact 0.2.33 candidate. It preserves all three notice bindings and the corrected phone patterns. It reuses the prior scoped intake and same-ID recovery changes and adds the German v2 notice to their route list. Advertising runtime is disabled on four routes. The existing signed German withdrawal handler remains available to an open session while the route and intake guards pass. UAE and India keep their existing settings and scope.
+
+```sh
+python3 -B tools/offplan-lead-first/measurement-release/compose_country_review.py \
+  path/to/exact-0.2.33.zip path/to/private-0.2.34-review.zip --profile localized-privacy-recovery-0234
+```
+
+Treat this as a scoped measurement stop. Before re-enabling any stopped route, review the consent epoch and verify that earlier grants cannot resume without current permission. Hosted recovery authorization and verification remain separate.

@@ -1,3 +1,7 @@
+## Localized measurement recovery package · 30 November 2026
+
+The 0.2.34 review profile keeps the localized form and notice bindings while stopping the four regional Ads-only runtimes. It retains the existing German signed withdrawal path and adds German v2 to the same-ID intake recovery scope. The profile changes five members of the exact 0.2.33 archive and retains 55. Hosted recovery and the consent conditions for re-enabling measurement remain open. [Recovery procedure](../tools/offplan-lead-first/privacy-addendum/README.md#review-the-localized-measurement-recovery-package)
+
 ## Scoped native privacy notice bindings · 30 November 2026
 
 The off-plan review package can bind the complete German, French and Traditional Chinese drafts to exact approved native pages. It checks the page identity, public status, exact editor bytes and same-origin permalink. The German Ads panel shares the form notice and uses a new policy version. A missing or invalid binding holds German advertising measurement and keeps intake on the English fallback when valid. The candidate uses a separate 0.2.33 review profile. Native notice approvals, WordPress IDs and hosted checks remain open. [Candidate procedure](../tools/offplan-lead-first/privacy-addendum/README.md#review-the-native-binding-candidate)
