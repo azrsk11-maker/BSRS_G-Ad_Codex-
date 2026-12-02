@@ -203,6 +203,8 @@ Capture the action health evidence from the Real Estate account’s Goals, Conve
 
 After launch, `ads_serving` and `ads_serving_destinations` link the serving readbacks to the frozen paused scope. The UAE paid proof uses `provider_paid_receipt` and `provider_paid_evidence`. India English uses `india_provider_paid_receipt` and `india_provider_paid_evidence`, reported under `india_english_postlaunch`. The checker rechecks the frozen evidence as of the launch window, which allows later reconciliation without counting archived readbacks as current readiness. The paid proof requires a genuine, deduplicated receipt for an exact reviewed ad. See the [provider review](measurement-release/README.md#india-english-provider-evidence-review). Genuine paid attribution is a postlaunch check.
 
+The combined postlaunch checker revalidates the pinned click, signed receipt and provider projections with the same checks as the standalone provider review. It binds matching click and transaction digests to the exact Ads account, native action and verified live GTM version. It requires one attributed conversion, zero duplicates and observations in the correct order. Supply the native GTM publication captures for any business-scope postlaunch review. Aggregate Ads reporting alone cannot satisfy this check.
+
 The report may return `MATCHED_RELEASE_EVIDENCE_FOR_REVIEW`, `HOLD` or `SYNTHETIC_FIXTURE_ONLY`. All prelaunch sections must match for a business evidence result. The report is read-only, and publication, tracking, Ads changes, activation and expenditure each use their separate approval and execution record.
 
 ### Stop faulty measurement and verify recovery

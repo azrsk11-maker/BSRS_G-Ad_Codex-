@@ -1,3 +1,7 @@
+## Postlaunch conversion reconciliation · 2 December 2026
+
+The combined release review now reruns the standalone checks against the pinned paid click, signed receipt and Ads conversion. It binds the approved action and verified live GTM version and checks one attributed conversion and zero duplicates. Nine independently repinned contradictory provider observations held. All 351 off-plan and 101 measurement tests passed. Live event-level attribution is still unverified. [Postlaunch evidence contract](../tools/offplan-lead-first/README.md#current-off-plan-release-review)
+
 ## Google Ads negative inventory collection · 2 December 2026
 
 The read-only Google Ads Search request builder and offline assembler produce the current negative inventory from complete REST responses. They verify pagination, response totals, shared list ownership and member counts. The actual saved UAE campaign and ad group produced five initial queries. The 350 off-plan tests passed, including a full synthetic response through the existing release gate. Authenticated capture of the live inventory remains pending. [Capture procedure](../tools/offplan-lead-first/README.md#read-the-negative-inventory-through-google-ads-search)
