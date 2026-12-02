@@ -62,3 +62,9 @@ python -B tools/content-evidence/content_evidence.py --ledger '<private-ledger.j
 ```
 
 CLI output is a sanitized report on stdout: exit 0 means locally consistent, 1 means held evidence, 2 means invalid/unreadable input. It writes no file. Twenty-three focused synthetic tests cover service-only offers, exact content/page bindings, shared expiry, review/source chronology, source replacement, asset rights, missing evidence, independent/completeness attestations, public versus official/business sources, available stock, truthful unavailable-plus-alternative/advisory flows, safe reports and strict CLI parsing.
+
+## First-30 native proposal index
+
+`join_first30_review.py` replays a held proposal index from the independently pinned first-30 selection, prior index and new manifests. Each new entry must match the original WordPress body, metadata, page ID and route. Only the declared unique paragraph may change. Keep source material, exact candidate bodies, pins and output in private storage.
+
+Pass the historical source and private review roots using `--selection-root` and `--review-root`. Supply `--selection PATH SHA256`, `--base PATH SHA256` and one or more `--manifest PATH SHA256` pairs. Use relative paths under their named roots. `--output` creates a new index file. Repeat with `--verify` to compare with the saved bytes. The CLI prints only counts, index SHA-256 and elapsed time. Gutenberg parsing, factual review, insertion approval and publication use their existing gates.

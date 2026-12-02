@@ -1,3 +1,25 @@
+## Localized service protected-intent screen · 2 December 2026
+
+The retained 14,000-row negative research screen now has offline coverage for 4,534 held resale, rentals, seller, landlord and brand placements alongside the earlier 3,266 off-plan placements. The new check returned zero exact lexical matches or PHRASE and BROAD counterfactual matches, and reproduced 58 known control hits. All 420,000 direct matcher calls over ten actual default and local language samples agreed with the indexed results. The 198 technical hold placements remain held. This applies only to the pinned research and draft inputs. No provider applicability, approval or Ads change was established.
+
+## Exact private first-30 reviewer handoff · 2 December 2026
+
+A single checksum-verified private archive now carries the 27 exact corrected drafts, the retained factual references, two prior insertion fragments and a blank decision sheet keyed by each body hash. Earlier approvals remain attached to the original drafts. Three held subjects remain outside the packet. No private draft, workbook, decision data or approval artifact was committed. [Owner review queue](https://github.com/azrsk11-maker/BSRS_G-Ad_Codex-/issues/2#first-30-factual-review-queue--2-december-2026)
+
+## First-30 contact review variants · 2 December 2026
+
+The 27 active draft subjects now have separate contact-only review variants for the confirmed Real Estate number ending 8663. The offline review checked 54 call and WhatsApp targets, 22 displayed labels and exact restoration of all source bytes. The stock WordPress parser matched all 1,674 blocks after reversal of the contact values. The two prior private approvals stay tied to their original versions. The withdrawn item and two jurisdiction guides remain held. Review the corrected variants at their exact hashes before CMS import or publication. [Owner review queue](https://github.com/azrsk11-maker/BSRS_G-Ad_Codex-/issues/2#first-30-factual-review-queue--2-december-2026)
+
+A fresh isolated WordPress 7.1.5 database stored and rendered all 27 exact variants under four fixture parent routes. The full fixture paths and all 54 targets and 22 labels matched, and every candidate remained excluded from anonymous page queries. The check took 41.776 seconds with zero external transport attempts. Hosted theme, metadata, tracking and authorization remain separate. No private source or receipt was committed.
+
+## Exact first-30 factual review roster · 2 December 2026
+
+The current private roster reconciles all 30 selected editorial briefs. Twenty-five exact paragraph proposals await factual and insertion review. Two prior owner-approved private insertions passed the stock WordPress parser at their unchanged hashes. One withdrawal and two jurisdiction review holds remain in force. The five additional proposals passed 97 focused checks, and the 25-proposal index replayed byte for byte. All 30 selected editor bodies retain a phone or WhatsApp target ending 5677. The confirmed Real Estate target ends 8663. Contact corrections and hosted acceptance remain separate release checks. [Owner review queue](https://github.com/azrsk11-maker/BSRS_G-Ad_Codex-/issues/2#first-30-factual-review-queue--2-december-2026)
+
+## Exact native factual proposal index · 30 November 2026
+
+The private first-30 proposals now have a shared index command. It replays the retained selection and existing candidate hashes, checks the original body and metadata for each addition, and accepts one declared paragraph replacement per page. The real 17-subject index replayed byte for byte. All 29 focused content-evidence checks passed. Source records and exact drafts remain in private storage for dated factual and insertion review. [Index procedure](../tools/content-evidence/README.md#first-30-native-proposal-index)
+
 ## Read-only localized privacy capture · 30 November 2026
 
 The v3 review now has native and anonymous notice collectors and a join command. The native collector uses the reviewed read-only WordPress bootstrap and returns only the selected published notice records. The anonymous collector reads the approved forms and notice HTML. The join binds their exact digests and chronology to the hosted form IDs and verifies the exact articles. The functions create no publication or Ads permissions. [Private capture procedure](../tools/offplan-lead-first/README.md#collect-v3-published-privacy-evidence)
