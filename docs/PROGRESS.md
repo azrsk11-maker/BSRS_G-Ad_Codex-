@@ -1,3 +1,7 @@
+## Reconcile saved off-plan historical metrics · 3 December 2026
+
+The offline REST response verifier binds the exact account, locale, dates and request body to the pinned plan. It keeps each provider close-variant result as a single group, carries the original placement identifiers and preserves zero, unavailable and omitted values. A synthetic replay against the exact private packet preserved all 179 terms across nine scopes and 358 placements, including the saved UAE criterion IDs. Actual provider responses for this packet remain to be acquired. [Capture and replay instructions](../tools/offplan-lead-first/README.md#planner-provenance-and-localized-exclusion-review)
+
 ## Reuse exact keyword checks within one review · 3 December 2026
 
 The effective negative verifier reuses exact lexical verdicts within one invocation. It still evaluates all campaign- and group-bound pairs in the original order and retains separate conflict and unsegmented Han holds. With the archived UAE wording in a synthetic review envelope, 64 checks produced the same result with 32 rather than 64 matcher executions. The median for 150 invocations fell from 0.260 to 0.144 seconds across five alternating pairs. The pinned keyword matcher stayed unchanged.
