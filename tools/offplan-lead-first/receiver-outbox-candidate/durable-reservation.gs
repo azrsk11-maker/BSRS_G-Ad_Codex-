@@ -36,13 +36,16 @@ function uniqueMailLeadRow_(s, leadId) {
   return values[1] === leadId ? {number:number,values:values} : null;
 }
 
-function verifyMailReservationCommit_(s, reservation, leadId, status, attempts) {
+function verifyMailReservationCommit_(s, reservation, leadId, status, attempts, expectedSentAt) {
   var found = uniqueMailLeadRow_(s, leadId);
   if (!exactMailReservationRow_(reservation, found) || found.values[6] !== status
-      || Number(found.values[7]) !== attempts
-      || (status === 'SENT' && !Number.isFinite(Date.parse(found.values[10])))) {
+      || Number(found.values[7]) !== attempts) {
     throw new Error('RECONCILIATION_REQUIRED');
   }
+  var observed = found.values[10];
+  var timeMatches = expectedSentAt === undefined ? Number.isFinite(Date.parse(observed))
+    : JSON.stringify(observed) === JSON.stringify(expectedSentAt);
+  if (!timeMatches) throw new Error('RECONCILIATION_REQUIRED');
 }
 
 function holdChangedReservedRequest_(requestId, found) {
@@ -80,9 +83,10 @@ function reconcileReservedLeadMail_(s, found, leadId, outcome) {
   var sent = outcome === 'confirmed_sent', now = new Date().toISOString();
   var attempts = Math.max(Number(found.values[7]) || 0, reservation.attempt);
   var status = sent ? 'SENT' : 'QUEUED';
+  var knownSentAt = sent ? found.values[10] || '' : '';
   mailState_(s, found.number, status, attempts, sent ? '' : now,
-             'MANUALLY_RECONCILED', sent ? found.values[10] || now : '', '');
-  verifyMailReservationCommit_(s, reservation, leadId, status, attempts);
+             'MANUALLY_RECONCILED', knownSentAt, '');
+  verifyMailReservationCommit_(s, reservation, leadId, status, attempts, knownSentAt);
   clearMailReservation_();
   return true;
 }

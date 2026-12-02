@@ -7,7 +7,7 @@ import {ACTIVE_MAIL_RESERVATION_KEY, deriveDurableMailReceiver} from './durable-
 const versionTwo = readFileSync(new URL('../../staging-lab/fixtures/receiver-v2/Code.gs', import.meta.url));
 const candidate = deriveDurableMailReceiver(versionTwo);
 const staleAfterMs = 15 * 60 * 1000;
-const column = {event: 2, payload: 5, status: 6, attempts: 7, nextAttempt: 8, started: 25};
+const column = {event: 2, payload: 5, status: 6, attempts: 7, nextAttempt: 8, sentAt: 10, started: 25};
 const markerKey = ACTIVE_MAIL_RESERVATION_KEY;
 
 function trackedReceiver() {
@@ -247,6 +247,7 @@ test('manual confirmation uses the marker age and exact receipt even after the r
   assert.equal(receiver.marker(), null);
   const row = receiver.rows[1];
   assert.equal(row[column.status], 'SENT');
+  assert.equal(row[column.sentAt], '', 'Manual confirmation cannot create an observed provider timestamp');
   assert.equal(row[column.attempts], 1);
   assert.deepEqual(row.slice(0, column.status), originalIdentity);
   assert.deepEqual(receiver.postAtClock(payload), receipt);
