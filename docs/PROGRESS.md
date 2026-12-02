@@ -1,3 +1,7 @@
+## Direct Ads asset inventory requests · 3 December 2026
+
+The saved UAE enabled-only view could not establish all inherited asset associations. The new read-only request builder produced four searches against the exact reviewed UAE account, parent, off-plan group and RSA. Complete saved pages can produce deduplicated asset detail requests for desktop and mobile URLs, calls, WhatsApp and other asset properties. Focused tests verify all-status scope, exact relationships, external-owner holds and complete pagination. Actual authenticated Search, automated asset controls, inherited selection and asset set evidence remain open. [Acquisition procedure](../tools/offplan-lead-first/README.md#read-direct-asset-associations-through-google-ads-search)
+
 ## UAE and India Google Trends discovery · 3 December 2026
 
 Two native Google Trends Related queries exports supplied 75 rows and 60 distinct literal phrases. Comparing all rows against the 30 retained Planner captures found 54 literal absences. Six UAE phrases with explicit off-plan wording and six India phrases with general purchase wording have new research evidence within that comparison. The India purchase phrases need construction-stage evidence before consideration for off-plan. The exact comparisons and independent replay are retained in the private evidence workspace. [UAE Trends view](https://trends.google.com/trends/explore?date=today%205-y&geo=AE&q=Dubai%20off%20plan) · [India Trends view](https://trends.google.com/trends/explore?date=today%205-y&geo=IN&q=Dubai%20property)
