@@ -151,6 +151,20 @@ def require_sanitized(entry):
         ), "The HAR contains private cookie or authorization fields")
 
 
+def har_entries(har):
+    log = har["log"]
+    entries = log["entries"]
+    require(log["version"] == "1.2" and log["creator"]["name"] == "WebInspector"
+            and isinstance(entries, list) and 0 < len(entries) <= MAX_ENTRIES, "Expected a bounded Chrome DevTools HAR")
+    return entries
+
+
+def request_time(entry):
+    started = entry["startedDateTime"]
+    require(isinstance(started, str) and REQUEST_TIME.fullmatch(started), "Invalid Chrome request timestamp")
+    return datetime.fromisoformat(started.replace("Z", "+00:00"))
+
+
 def inspect(har, review, har_sha256, review_sha256, *, configuration=None, configuration_receipt=None):
     runtime_path = reviewed_route(review)
     granted, observed = (instant(review[key]) for key in ("grant_observed_at_utc", "observed_at_utc"))
@@ -161,10 +175,6 @@ def inspect(har, review, har_sha256, review_sha256, *, configuration=None, confi
     else:
         require(configuration is None and configuration_receipt is None,
                 "Regional provider documents require the regional review descriptor")
-    log = har["log"]
-    entries = log["entries"]
-    require(log["version"] == "1.2" and log["creator"]["name"] == "WebInspector"
-            and isinstance(entries, list) and 0 < len(entries) <= MAX_ENTRIES, "Expected a bounded Chrome DevTools HAR")
     matches = {label: [] for label in ("landing", "runtime", *ADS_SCRIPT_PATHS)}
     tag_paths = {path: key for key, path in ADS_SCRIPT_PATHS.items()}
     ids = {"gtm_bootstrap": review["gtm_public_id"], "ads_tag": review["ads_tag_id"]}
@@ -173,7 +183,7 @@ def inspect(har, review, har_sha256, review_sha256, *, configuration=None, confi
     landing = review["landing_url"]
     landing_path = urlsplit(landing).path
     runtime_url = SITE + runtime_path + "?purpose=advertising&scope=off-plan"
-    for entry in entries:
+    for entry in har_entries(har):
         require_sanitized(entry)
         raw_url = entry["request"]["url"]
         url = urlsplit(raw_url)
@@ -206,9 +216,7 @@ def inspect(har, review, har_sha256, review_sha256, *, configuration=None, confi
     timestamps = {}
     responses = {}
     for label, (entry,) in matches.items():
-        started = entry["startedDateTime"]
-        require(isinstance(started, str) and REQUEST_TIME.fullmatch(started), "Invalid Chrome request timestamp")
-        timestamps[label] = datetime.fromisoformat(started.replace("Z", "+00:00"))
+        timestamps[label] = request_time(entry)
         responses[label] = network_response(entry, "script" if label in ADS_SCRIPT_PATHS else "document")
     require(timestamps["landing"] <= granted <= timestamps["runtime"] <= timestamps["gtm_bootstrap"]
             <= timestamps["ads_tag"] <= observed, "The requests do not match the reviewed grant window or order")
