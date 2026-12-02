@@ -1,3 +1,15 @@
+## Combined off-plan release checks · 2 December 2026
+
+One review branch combines the draft slug check from [PR #100](https://github.com/azrsk11-maker/BSRS_G-Ad_Codex-/pull/100) and the German tracking evidence check from [PR #101](https://github.com/azrsk11-maker/BSRS_G-Ad_Codex-/pull/101). Both native capture modes use byte length to detect stored passwords, including whitespace-only values under padded database collations. Check selected root drafts before an authorized publication. Then reconcile the actual hosted page and privacy notice before collecting the German route's prelaunch tracking evidence. [Release review procedure](../tools/offplan-lead-first/README.md#current-off-plan-release-review)
+
+## German-language prelaunch tracking evidence · 2 December 2026
+
+The existing 0.2.35 provider review now checks the German-language route separately from Germany English. It binds the exact WordPress page, localized notice policy, reviewed ad destination and network capture. The tests reject swapped English and German evidence, an earlier forward profile and intake-only regional locales. Hosted readings, independent review and genuine paid attribution remain open. [Regional provider procedure](../tools/offplan-lead-first/measurement-release/README.md#regional-provider-review)
+
+## Selected native draft slug preflight · 2 December 2026
+
+The existing read-only capture now has a separate mode for a hash-pinned list of selected root drafts. It binds each slug to its exact native ID and checks for other root pages and attachments at the WordPress database collation. It holds on an occupied or changed draft and rolls back before emitting a receipt. The original inventory output remains compatible. The PHP fixture covers the seven planned root identities and input, collision, database and snapshot failures. Hosted execution and post-publication route verification remain open. [Private capture procedure](../tools/offplan-lead-first/README.md#check-selected-root-slugs-before-publication)
+
 ## Read-only localized privacy capture · 30 November 2026
 
 The v3 review now has native and anonymous notice collectors and a join command. The native collector uses the reviewed read-only WordPress bootstrap and returns only the selected published notice records. The anonymous collector reads the approved forms and notice HTML. The join binds their exact digests and chronology to the hosted form IDs and verifies the exact articles. The functions create no publication or Ads permissions. [Private capture procedure](../tools/offplan-lead-first/README.md#collect-v3-published-privacy-evidence)

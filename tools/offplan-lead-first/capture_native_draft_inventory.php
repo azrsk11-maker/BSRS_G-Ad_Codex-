@@ -9,6 +9,14 @@ const REGIONAL_MAP = 'bsre_offplan_regional_intake_page_ids_v1';
 const PAGE_LIMIT = 2000;
 const META_LIMIT = 12000;
 const OUTPUT_LIMIT = 1000000;
+const INDIA_DRAFT_ID = 26865;
+const INDIA_DRAFT_PATH = '/off-plan-dubai-en-in/';
+const PLANNED_ROOT_PATHS = [
+    '/off-plan-dubai-en-de/', '/off-plan-dubai-de-de/',
+    '/off-plan-dubai-en-fr/', '/off-plan-dubai-fr-fr/',
+    '/off-plan-dubai-en-tw/', '/off-plan-dubai-zh-hant-tw/',
+    '/off-plan-dubai-ar-ae/', '/off-plan-dubai-hi-in/', INDIA_DRAFT_PATH,
+];
 
 function require_capture($condition, $message) {
     if (!$condition) {
@@ -75,7 +83,7 @@ function capture($db) {
     require_capture($db->last_error === '' && is_numeric($count)
         && (int) $count > 0 && (int) $count <= PAGE_LIMIT, 'Native page count is invalid or exceeds the capture limit.');
     $posts = read_rows($db, "SELECT ID, post_parent, post_name, post_status, post_type,
-        CASE WHEN post_password='' THEN 0 ELSE 1 END AS password_protected
+        CASE WHEN OCTET_LENGTH(post_password)=0 THEN 0 ELSE 1 END AS password_protected
         FROM {$db->posts} WHERE post_type='page' ORDER BY ID LIMIT " . (PAGE_LIMIT + 1));
     require_capture(count($posts) === (int) $count, 'Native page count changed.');
     $meta_rows = read_rows($db, "SELECT m.post_id, m.meta_key, m.meta_value
@@ -119,7 +127,62 @@ function capture($db) {
     ];
 }
 
-function capture_read_only_snapshot($db) {
+function read_publish_selection($filename, $sha256) {
+    require_capture(preg_match('/\A[0-9a-f]{64}\z/i', $sha256) === 1
+        && stream_is_local($filename) && is_file($filename), 'Expected a local, hash-pinned draft selection.');
+    $contents = file_get_contents($filename, false, null, 0, 8193);
+    require_capture(is_string($contents) && strlen($contents) <= 8192
+        && hash_equals(strtolower($sha256), hash('sha256', $contents)), 'Draft selection size or hash differs.');
+    $selection = json_decode($contents, true, 8, JSON_THROW_ON_ERROR);
+    require_capture(is_array($selection) && array_is_list($selection) && $selection
+        && count($selection) <= count(PLANNED_ROOT_PATHS), 'Expected a nonempty list of selected drafts.');
+    $paths = [];
+    $ids = [];
+    foreach ($selection as $draft) {
+        require_capture(is_array($draft) && count($draft) === 2
+            && isset($draft['path'], $draft['cms_page_id'])
+            && in_array($draft['path'], PLANNED_ROOT_PATHS, true)
+            && is_int($draft['cms_page_id']) && $draft['cms_page_id'] > 0,
+            'Expected an approved root path and native page ID.');
+        $path = $draft['path'];
+        $id = $draft['cms_page_id'];
+        require_capture(!isset($paths[$path]) && !isset($ids[$id])
+            && $id !== 26750 && $id !== 26751
+            && ($path === INDIA_DRAFT_PATH) === ($id === INDIA_DRAFT_ID),
+            'Draft selection repeats an identity or changes a protected page binding.');
+        $paths[$path] = true;
+        $ids[$id] = true;
+    }
+    return $selection;
+}
+
+function capture_publish_slugs($db, $selection, $sha256) {
+    $home = $db->get_var("SELECT option_value FROM {$db->options} WHERE option_name='home'");
+    require_capture($home === ORIGIN && $db->last_error === '' && home_url() === ORIGIN, 'Wrong site for draft slug readback.');
+    foreach ($selection as $draft) {
+        $id = $draft['cms_page_id'];
+        $slug = trim($draft['path'], '/');
+        $rows = read_rows($db, $db->prepare("SELECT selected.post_type, selected.post_name, selected.post_parent,
+            selected.post_status, CASE WHEN OCTET_LENGTH(selected.post_password)=0 THEN 0 ELSE 1 END AS password_protected,
+            EXISTS (SELECT 1 FROM {$db->posts} AS occupant WHERE occupant.post_name=%s
+                AND occupant.post_type IN ('page','attachment') AND occupant.ID!=selected.ID
+                AND occupant.post_parent=0) AS slug_occupied
+            FROM {$db->posts} AS selected WHERE selected.ID=%d", $slug, $id));
+        require_capture(count($rows) === 1 && $rows[0]['post_type'] === 'page'
+            && $rows[0]['post_name'] === $slug && (string) $rows[0]['post_parent'] === '0'
+            && $rows[0]['post_status'] === 'draft' && (string) $rows[0]['password_protected'] === '0',
+            'Selected native draft identity differs.');
+        require_capture((string) $rows[0]['slug_occupied'] === '0', 'A root page or attachment occupies the selected slug.');
+    }
+    return [
+        'schema' => 'bsre.offplan.native-publish-slug-occupancy.v1',
+        'scope' => 'ROOT_PAGE_AND_ATTACHMENT_OCCUPANCY_ONLY',
+        'site_origin' => ORIGIN, 'captured_at_utc' => gmdate('Y-m-d H:i:s') . ' UTC',
+        'selection_sha256' => strtolower($sha256), 'drafts' => $selection,
+    ];
+}
+
+function capture_read_only_snapshot($db, $reader = __NAMESPACE__ . '\\capture') {
     require_capture(!is_multisite() && !wp_using_ext_object_cache(), 'Expected single-site WordPress without an external object cache.');
     require_capture($db->get_var('SELECT @@in_transaction') === '0' && $db->last_error === '',
         'Expected a fresh MariaDB connection.');
@@ -133,7 +196,7 @@ function capture_read_only_snapshot($db) {
             WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME IN (%s,%s,%s)", $db->posts, $db->postmeta, $db->options));
         require_capture(count($engines) === 3 && array_column($engines, 'ENGINE') === array_fill(0, 3, 'InnoDB'),
             'Expected transactional WordPress tables.');
-        $result = capture($db);
+        $result = $reader($db);
         require_capture($db->get_var('SELECT CONNECTION_ID()') === $connection && $db->last_error === ''
             && $db->get_var('SELECT @@in_transaction') === '1' && $db->last_error === '', 'Database snapshot ended during readback.');
     } finally {
@@ -142,11 +205,22 @@ function capture_read_only_snapshot($db) {
     return $result;
 }
 
+function capture_cli($db, $arguments) {
+    if ($arguments === []) {
+        return capture_read_only_snapshot($db);
+    }
+    require_capture(count($arguments) === 3 && $arguments[0] === 'publish-slugs', 'Unexpected capture arguments.');
+    $selection = read_publish_selection($arguments[1], $arguments[2]);
+    return capture_read_only_snapshot($db, static function ($db) use ($selection, $arguments) {
+        return capture_publish_slugs($db, $selection, $arguments[2]);
+    });
+}
+
 if (PHP_SAPI === 'cli' && defined('WP_CLI') && WP_CLI) {
     global $wpdb;
     $prior = $wpdb->suppress_errors(true);
     try {
-        $json = wp_json_encode(capture_read_only_snapshot($wpdb), JSON_UNESCAPED_SLASHES);
+        $json = wp_json_encode(capture_cli($wpdb, $args ?? []), JSON_UNESCAPED_SLASHES);
         require_capture(is_string($json) && strlen($json) <= OUTPUT_LIMIT, 'Native inventory encoding failed or exceeds the capture size.');
         \WP_CLI::line($json);
     } catch (\Throwable $error) {

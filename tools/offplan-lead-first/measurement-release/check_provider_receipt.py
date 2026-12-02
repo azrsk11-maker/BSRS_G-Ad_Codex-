@@ -15,7 +15,11 @@ from compose_country_review import LOCALIZED_FORWARD_SHA256
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 try:
-    from release_review_common import REGIONAL_ADVERTISING_POLICIES, STRICT_RELEASES, WITHDRAWAL_REVIEW_RELEASE
+    from check_hosted_native_routes import LOCALES
+    from release_review_common import (
+        GERMAN_ADVERTISING_ROUTE, REGIONAL_ADVERTISING_POLICIES, STRICT_RELEASES,
+        WITHDRAWAL_REVIEW_RELEASE, regional_advertising_policy,
+    )
 finally:
     sys.path.pop(0)
 
@@ -92,9 +96,10 @@ def reviewed_scope():
 
 def reviewed_route_scope(release_review, approved_sha256, now, *, path, forward_version, postlaunch):
     """Verify a separately approved paused Ads packet for the exact regional or India English route."""
-    regional = path in REGIONAL_ADVERTISING_POLICIES
+    region_policy = regional_advertising_policy(path, REGIONAL_FORWARD_RELEASES.get(forward_version))
+    regional = region_policy is not None
     require(release_review is not None and digest(approved_sha256),
-            "Regional English requires a separately reviewed Ads and hosted manifest and SHA-256" if regional else
+            "Regional evidence requires a separately reviewed Ads and hosted manifest and SHA-256" if regional else
             "India English requires a separately reviewed private Ads manifest and SHA-256")
     # This command also runs directly from the nested measurement directory.
     sys.path.insert(0, str(LAUNCH.parent))
@@ -114,7 +119,7 @@ def reviewed_route_scope(release_review, approved_sha256, now, *, path, forward_
         expected_documents = set(ADS_DOCUMENTS) | ({"hosted_route_receipt"} if regional else set())
         require(manifest["schema"] == expected_schema and manifest["scope"] == "business"
                 and pins.keys() == expected_documents,
-                "Regional English requires a business-scope manifest with exact Ads and hosted evidence" if regional else
+                "Regional evidence requires a business-scope manifest with exact Ads and hosted evidence" if regional else
                 "India English requires a business-scope Ads-only review manifest")
         documents, failures = release.read_documents(release_review.parent, pins)
         require(not failures, "India Ads review documents are missing or have changed")
@@ -129,18 +134,18 @@ def reviewed_route_scope(release_review, approved_sha256, now, *, path, forward_
         raise VerificationError("Staged Ads or hosted review did not match the pinned route evidence") from None
 
     scope = reviewed_scope()
-    country, notice_version = REGIONAL_ADVERTISING_POLICIES[path] if regional else ("IN", None)
-    locale = f"en-{country}"
+    country, notice_version = region_policy if regional else ("IN", None)
+    locale = LOCALES[path]
     require(ads["account_id"] == scope["account"] and country in ads["selected_markets"]
             and ads["routes"].get(path) == {"country": country, "locale": locale},
-            f"The reviewed Ads packet must select {country if regional else 'India'} and include its exact English route")
+            f"The reviewed Ads packet must select {country if regional else 'India'} and include its exact {locale} route")
     url = release.SITE + path
     parent = documents["ads_scope"]["markets"][country]["campaign_id"]
     approved_ads = frozenset((row["campaign_id"], row["ad_group_id"], row["ad_id"])
                              for row in documents["ads_destination_review"]["ads"]
                              if row["country"] == country and row["locale"] == locale
                              and row["final_url"] == url and row["campaign_id"] == parent)
-    require(approved_ads, "No reviewed English ad matches the applied parent and exact route")
+    require(approved_ads, "No reviewed ad matches the applied parent and exact locale and route")
     binding = {
         "route_path": path, "scope_sha256": pins["ads_scope"], "ads_staged_sha256": pins["ads_staged"],
         "ads_destination_review_sha256": pins["ads_destination_review"], "ads_destinations_sha256": pins["ads_destinations"],
@@ -258,18 +263,18 @@ def review(configuration, configuration_sha256, *, gtm_export=None, gtm_observat
     result = {"status": "HOLD", "configuration_evidence_matched": False, "paid_attribution_evidence_matched": False,
               "provider_independently_checked": False, "launch_ready": False, "activation_authorized": False}
     try:
-        regional = route in REGIONAL_ADVERTISING_POLICIES
+        regional = regional_advertising_policy(route, REGIONAL_FORWARD_RELEASES.get(forward_version)) is not None
         require(forward_version in FORWARD_PACKAGES, "Select an exact reviewed forward package version")
         require(route in (CANONICAL_ROUTE, INDIA_ROUTE) or regional, "Select a supported provider evidence route")
         require(route != INDIA_ROUTE or forward_version == "0.2.29" or forward_version in REGIONAL_FORWARD_RELEASES,
                 "India English requires exact forward version 0.2.29, 0.2.31 or 0.2.35")
         require(route != CANONICAL_ROUTE or (release_review is None and release_review_sha256 is None),
-                "The private Ads review is only used for the separately bound English routes")
+                "The private Ads review is only used for the separately bound regional and India English routes")
         require(route != INDIA_ROUTE or (paid_receipt is None) == (paid_sha256 is None),
                 "India paid receipt evidence and its SHA-256 must be supplied together")
         require(not regional or (forward_version in REGIONAL_FORWARD_RELEASES and paid_receipt is None
                                  and paid_sha256 is None),
-                "Regional English routes require a reviewed forward profile and prelaunch configuration only")
+                "Regional routes require a reviewed forward profile and prelaunch configuration only")
         forward_sha256 = FORWARD_PACKAGES[forward_version]
         now = datetime.now(timezone.utc)
         config = pinned(configuration, configuration_sha256, "Configuration")
@@ -325,7 +330,8 @@ def main():
     parser.add_argument("--paid-sha256")
     parser.add_argument("--excluded-test-capture", type=Path)
     parser.add_argument("--forward-version", choices=FORWARD_PACKAGES, default="0.2.26")
-    parser.add_argument("--route", choices=(CANONICAL_ROUTE, INDIA_ROUTE, *REGIONAL_ADVERTISING_POLICIES),
+    parser.add_argument("--route", choices=(CANONICAL_ROUTE, INDIA_ROUTE, *REGIONAL_ADVERTISING_POLICIES,
+                                            GERMAN_ADVERTISING_ROUTE),
                         default=CANONICAL_ROUTE)
     parser.add_argument("--release-review", type=Path)
     parser.add_argument("--release-review-sha256")

@@ -34,3 +34,11 @@ REGIONAL_ADVERTISING_POLICIES = {
     "/off-plan-dubai-en-fr/": ("FR", "bsre-en-fr-offplan-ads-review-v1"),
     "/off-plan-dubai-en-tw/": ("TW", "bsre-en-tw-offplan-ads-review-v1"),
 }
+GERMAN_ADVERTISING_ROUTE = "/off-plan-dubai-de-de/"
+GERMAN_ADVERTISING_POLICY = ("DE", "bsre-de-offplan-ads-local-notice-v2")
+
+
+def regional_advertising_policy(path, release):
+    if path == GERMAN_ADVERTISING_ROUTE and release == WITHDRAWAL_REVIEW_RELEASE:
+        return GERMAN_ADVERTISING_POLICY
+    return REGIONAL_ADVERTISING_POLICIES.get(path)

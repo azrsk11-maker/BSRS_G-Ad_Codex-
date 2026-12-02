@@ -31,7 +31,7 @@ For the exact 0.2.35 forward and 0.2.36 recovery pair, use schema `bsre.offplan.
 
 The v3 manifest uses `bsre.offplan.approved-privacy-review.v2` and `bsre.offplan.published-privacy-evidence.v3`. For each published German, French or Traditional Chinese route, the reviewed entry includes `page_id`, `locale`, `privacy_url`, `notice_page_id`, `notice_block_sha256` and `notice_variant`. The published document adds `native_notice_readbacks`, keyed by exact notice URL, with the published root WordPress page identity and raw editor block. Reconcile the exact visible public article and the form link with `hreflang`. Use the canonical English disclosure on the other routes. The intake-only French and Traditional Chinese pages have no Ads runtime to retire.
 
-The 0.2.35 provider checker supports UAE, India English and the Germany, France and Taiwan English routes. India and regional English require their separately pinned v3 scope packet. Use `german-withdrawal` for the matching regional HAR descriptor. A selected route outside this provider scope remains held. The recovery package stays outside the forward evidence scope. Publication and activation decisions remain separate.
+The 0.2.35 provider checker supports UAE, India English, the Germany, France and Taiwan English routes and the German-language route. India and regional routes require their separately pinned v3 scope packet. Use `german-withdrawal` for the matching regional HAR descriptor. Germany English uses the existing `de_provider_configuration` and `de_provider_configuration_receipt`. German uses `de_de_provider_configuration` and `de_de_provider_configuration_receipt`, with its own native page, localized notice policy, reviewed ad destination and granted transport capture. A selected route outside this provider scope remains held. The recovery package stays outside the forward evidence scope. Publication and activation decisions remain separate.
 
 ### Collect v3 published privacy evidence
 
@@ -266,7 +266,18 @@ python3 -B check_native_draft_batch.py BEFORE.json BEFORE_SHA256 AFTER.json AFTE
 
 The default command checks all eight aliases and keeps the historical receipt format. For a separately reviewed selection of the planned aliases, add `--draft-scope SCOPE.json SCOPE_SHA256`. The private descriptor uses schema `bsre.offplan.native-draft-scope.v1`, the exact `site_origin` and unique approved paths in `draft_routes`. This scope applies to the initial batch from a clean alias inventory. Its v2 batch receipt pins the reviewed scope.
 
-The batch checker preserves every preexisting row's captured fields and both empty alias maps. New records must match the planned root slugs for the selected batch and use draft status, the default template, no password and no public permalink, previous slugs or service or hub markers. Success exits `0`. A mismatch or missing evidence emits `HOLD` and exits `3`. Verify title and body hashes, editorial approval, CMS ownership and G055, hosted rewrites and publication authority separately. WordPress also checks slug uniqueness against same-parent media attachments when publishing. Recheck the actual permalink. Both checkers read local captures only.
+The batch checker preserves every preexisting row's captured fields and both empty alias maps. New records must match the planned root slugs for the selected batch and use draft status, the default template, no password and no public permalink, previous slugs or service or hub markers. Success exits `0`. A mismatch or missing evidence emits `HOLD` and exits `3`. Verify title and body hashes, editorial approval, CMS ownership and G055, hosted rewrites and publication authority separately. Both Python checkers read local captures only.
+
+### Check selected root slugs before publication
+
+With the same approved read-only bootstrap, run the collector's `publish-slugs` mode close to the planned write. Use a private JSON array of the reviewed batch receipt's selected `drafts` entries, each with only `path` and `cms_page_id`. Include the existing India binding `/off-plan-dubai-en-in/` → `26865` when reviewing India. Use the SHA-256 of that exact selection file.
+
+```sh
+wp --path="$approved_wordpress" --skip-plugins --skip-themes --skip-packages \
+  eval-file --use-include "$reviewed_capture_script" publish-slugs "$private_selection" "$selection_sha256" > "$private_receipt"
+```
+
+A successful receipt pins the selection and confirms that each ID is the exact unprotected root draft and that no other root page or attachment occupies its slug at the database's own collation. All occupant statuses are included, including trash. A missing or changed draft, SQL failure or collision exits nonzero without a receipt. Review the selected IDs against the latest draft inventory before using the result. The snapshot does not exercise publish filters or hold the database state through a later write. Recheck the actual native permalink and anonymous hosted route after an authorized publication. [WordPress slug uniqueness](https://developer.wordpress.org/reference/functions/wp_unique_post_slug/)
 
 ## Hosted native route readback
 
