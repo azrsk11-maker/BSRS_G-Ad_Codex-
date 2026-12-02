@@ -41,6 +41,17 @@ python3 -B tools/offplan-lead-first/privacy-addendum/preview_localized_notices.p
 
 The command verifies the exact draft pins and builds one WordPress Custom HTML block per locale. The [review manifest](LOCALIZED_NOTICE_REVIEW.json) applies to the three drafts above. Other destinations keep their existing review paths.
 
+### Review the Hindi intake notice
+
+The [Hindi draft manifest](HINDI_NOTICE_REVIEW.json) pins the same English source article and the separate Hindi text, including an intake-only disclosure. Create the Hindi WordPress editor block beside the three existing drafts with:
+
+```sh
+python3 -B tools/offplan-lead-first/privacy-addendum/preview_localized_notices.py \
+  --out /path/to/private/review --include-hindi-draft
+```
+
+Review the exact rendered wording with a fluent Hindi reviewer and the privacy owner. Compare the contact choices, intake records and monthly review after 12 months from closure against the English source. The current release packages keep the Hindi intake page's English fallback until the localized text, native notice binding and hosted behavior are approved.
+
 ### Review the native binding candidate
 
 The private `localized-privacy-0233` archive profile builds from the pinned Enquiries 0.2.31 review package. It adds `BSRE_OFFPLAN_LOCAL_PRIVACY_PAGE_IDS`, a server configuration map from the enquiry paths in the table to approved native notice IDs. Each optional entry must identify a published root WordPress page using the default template, without a password, at the exact expected same-origin permalink. Its raw saved block must match the composed draft bytes. The intended notice slugs are `property-enquiry-privacy-notice-de-de`, `property-enquiry-privacy-notice-fr-fr` and `property-enquiry-privacy-notice-zh-hant-tw`. No native IDs are assigned in Source.
