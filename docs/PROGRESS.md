@@ -1,3 +1,7 @@
+## Selected native draft slug preflight · 2 December 2026
+
+The existing read-only capture now has a separate mode for a hash-pinned list of selected root drafts. It binds each slug to its exact native ID and checks for other root pages and attachments at the WordPress database collation. It holds on an occupied or changed draft and rolls back before emitting a receipt. The original inventory output remains compatible. The PHP fixture covers the seven planned root identities and input, collision, database and snapshot failures. Hosted execution and post-publication route verification remain open. [Private capture procedure](../tools/offplan-lead-first/README.md#check-selected-root-slugs-before-publication)
+
 ## Read-only localized privacy capture · 30 November 2026
 
 The v3 review now has native and anonymous notice collectors and a join command. The native collector uses the reviewed read-only WordPress bootstrap and returns only the selected published notice records. The anonymous collector reads the approved forms and notice HTML. The join binds their exact digests and chronology to the hosted form IDs and verifies the exact articles. The functions create no publication or Ads permissions. [Private capture procedure](../tools/offplan-lead-first/README.md#collect-v3-published-privacy-evidence)
