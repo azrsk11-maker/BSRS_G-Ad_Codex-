@@ -1,3 +1,7 @@
+## Inherited location and feed asset-set evidence · 3 December 2026
+
+The off-plan read-only asset audit now prepares three scoped Ads Search reads for account, campaign and ad-group set links. Complete captures identify deduplicated enabled sets and yield paired metadata and member reads. Missing pages, foreign ownership, status ambiguity and mismatched set or asset IDs hold the review. The captures support inspection of inherited page URLs and location Place IDs. A successful read leaves actual asset approval, automatic asset configuration, Business Profile ownership, advertiser verification and activation open. [Evidence procedure](../tools/offplan-lead-first/README.md#read-inherited-location-and-feed-asset-sets)
+
 ## GA4 enquiry alias screening · 3 December 2026
 
 The off-plan release and archived paid receipt review now screen enabled imports from the owned Analytics property for alternate event names. If the Ads inventory has no enabled imports, the Ads readback alone resolves this check. Otherwise the review requires complete and current Analytics Admin pages for the owned web stream's edit and create rules and the property's audience triggers. Ordered edits can feed independent creation rules. An imported alias that could be produced by the enquiry, an unresolved dynamic rename, or an imported audience trigger holds this check. The fixtures perform no Google requests. Live rule configuration and conversion processing remain unverified. [Evidence procedure](../tools/offplan-lead-first/README.md#check-analytics-rules-for-imported-enquiry-aliases)
