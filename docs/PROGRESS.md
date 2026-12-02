@@ -1,3 +1,11 @@
+## Five-market off-plan Planner coverage · 3 December 2026
+
+The exact five-market roster contains 16 saved UAE, 336 held international and 46 separately held Hindi placements. Five retained country-and-language Planner captures bind 20 direct supplied terms to 40 international placements. Five terms carry numeric estimates, including one explicit zero. Twelve have displayed ranges only, and three returned without a recovered volume. Historical UAE wording matches and generated ideas stay outside those direct-seed totals.
+
+The held historical request packet covers the 179 remaining market-and-language terms across nine scopes, including the saved UAE and separate Hindi terms. Germany and France English preserve the prior four-term inputs in their respective expanded scope. The exact replay made zero provider calls and admits no keywords. [Historical metrics request format](https://developers.google.com/google-ads/api/docs/keyword-planning/generate-historical-metrics) · [Language constants](https://developers.google.com/google-ads/api/data/codes-formats)
+
+The independent screen found zero lexical matches across all 398 placements and 2,786,000 literal comparisons per mode against the 14,000 retained rental research negatives. The direct source matcher agreed across 5,502,000 calls and the commercial control reproduced all 58 known Exact hits. The corpus has no approved or applied exclusions. Current effective Ads exclusions and launch eligibility remain unverified.
+
 ## Keep a durable reservation during receiver delivery · 3 December 2026
 
 A separate review derivative stores a verified hashed reservation in Script Properties while the lead lock is released. Direct worksheet reset, removal and duplicate identity probes could no longer trigger a second provider call. The worker rechecks the exact unique receipt after writing its result. An unresolved reservation retains the block and requires exact reconciliation. Both plain and synthetic guarded versions passed local replay. The controlled 345-enquiry simulation kept one distinct notification per lead, with additional property calls and lead-ID reads that still need hosted timing. [Reservation contract](../tools/offplan-lead-first/receiver-outbox-candidate/README.md#keep-an-in-flight-reservation-outside-the-worksheet)
