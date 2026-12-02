@@ -27,6 +27,7 @@ from release_review_hosted import (
     HOSTED_DOCUMENTS, INDIA_MEASUREMENT_DOCUMENTS, INDIA_PAGE_ID, MAX_GTM_JSON_BYTES, MEASUREMENT_DOCUMENTS,
     REGIONAL_MEASUREMENT_DOCUMENTS, regional_measurement_documents, verify_hosted_evidence, verify_measurement_evidence,
 )
+from release_review_negatives import DOCUMENT as NEGATIVE_INVENTORY_DOCUMENT, verify_effective_negatives
 from release_review_provider_health import PROVIDER_HEALTH_DOCUMENT, verify_provider_health
 
 
@@ -62,7 +63,8 @@ DOCUMENTS = (
     set(MEASUREMENT_DOCUMENTS) | set(INDIA_MEASUREMENT_DOCUMENTS) | set(GERMAN_MEASUREMENT_DOCUMENTS) |
     {name for route_documents in REGIONAL_MEASUREMENT_DOCUMENTS.values() for name in route_documents} |
     set(AUTHORITY_DOCUMENTS) |
-    set(POSTLAUNCH_DOCUMENTS) | set(INDIA_POSTLAUNCH_DOCUMENTS) | set(KEYWORD_URL_DOCUMENTS) | {SERVING_BUDGET_DOCUMENT}
+    set(POSTLAUNCH_DOCUMENTS) | set(INDIA_POSTLAUNCH_DOCUMENTS) | set(KEYWORD_URL_DOCUMENTS) |
+    {SERVING_BUDGET_DOCUMENT, NEGATIVE_INVENTORY_DOCUMENT}
 )
 MAX_DOCUMENT_BYTES = 2_000_000
 DIGEST = re.compile(r"[a-f0-9]{64}")
@@ -313,6 +315,9 @@ def verify_keyword_urls(documents, pins, *, not_before, now, release=R7_RELEASE)
     require(result["account_auto_tagging_enabled"] is True)
     if release in STRICT_RELEASES:
         require(result.get("reviewed_positive_keyword_locales_matched") is True)
+    result["effective_negative_inventory"] = verify_effective_negatives(
+        documents, pins, not_before=not_before, now=now,
+    )
     return result
 
 
@@ -383,7 +388,7 @@ def check_release(manifest_path, approved_review_sha256, *, now=None):
         lambda: verify_technical(documents[TECHNICAL_DOCUMENT], pins[TECHNICAL_DOCUMENT], fixture, release=release))
     gates["paused_ads"] = section(documents, ADS_DOCUMENTS, lambda: verify_ads_evidence(documents, pins, **time_window))
     ads = gates["paused_ads"].get("evidence")
-    gates["keyword_urls"] = section(documents, KEYWORD_URL_DOCUMENTS,
+    gates["keyword_urls"] = section(documents, (*KEYWORD_URL_DOCUMENTS, NEGATIVE_INVENTORY_DOCUMENT),
         lambda: verify_keyword_urls(documents, pins, **time_window, release=release), prerequisite=ads is not None)
     gates["hosted_routes"] = section(documents, HOSTED_DOCUMENTS,
         lambda: verify_hosted_evidence(documents, pins, ads, **time_window, release=release),
