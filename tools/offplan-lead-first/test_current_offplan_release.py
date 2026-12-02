@@ -14,9 +14,11 @@ import release_review_hosted as hosted_review
 from check_ads_settings_readback import read_plan
 from release_review_ads import verify_ads_evidence
 from release_review_hosted import DESTINATION_SHA256
+from release_review_conversion_goals import APPROVED_ACTION_NAME
 from release_review_negatives import SCHEMA as NEGATIVE_SCHEMA, SOURCE as NEGATIVE_SOURCE
 from test_release_review_ads import evidence as staged_evidence, utc
 from test_release_review_authority import capacity_fixture, fixture as authority_fixture
+from test_release_review_conversion_goals import goal_capture_fixture
 from test_release_review_discovery import discovery_document
 from test_release_review_hosted import fixture as hosted_fixture
 from test_release_review_hosted import gtm_publication_fixture
@@ -212,12 +214,14 @@ class CurrentOffplanReleaseTests(TestCase):
             inputs[name] = {}
         inputs.update(dict.fromkeys(checker.KEYWORD_URL_DOCUMENTS, {}))
         inputs[checker.NEGATIVE_INVENTORY_DOCUMENT] = {}
+        inputs[checker.CONVERSION_GOAL_DOCUMENT] = {}
         inputs[checker.PROVIDER_HEALTH_DOCUMENT] = {}
         inputs[checker.DISCOVERY_DOCUMENT] = {}
         for scope in ("fixture", "business"):
             pin, pins = self.make_review(inputs, scope=scope)
             with (patch.object(checker, "R7_SHA256", pins["technical_preflight"]),
                   patch.object(checker, "verify_keyword_urls", return_value={}),
+                  patch.object(checker, "verify_conversion_goals", return_value={}),
                   patch.object(checker, "verify_hosted_evidence", return_value={"public_routes": {checker.UAE: 26751}}),
                   patch.object(checker, "verify_discovery_evidence", return_value={}),
                   patch.object(checker, "verify_measurement_evidence", return_value={"configured_routes": {checker.UAE: {}}}),
@@ -234,6 +238,8 @@ class CurrentOffplanReleaseTests(TestCase):
         inputs = staged_evidence("AE")
         _, pins = self.make_review(inputs)
         self.add_keyword_urls(inputs, pins, release=release)
+        inputs[checker.CONVERSION_GOAL_DOCUMENT] = goal_capture_fixture(inputs["ads_scope"], pins["ads_scope"],
+                                                                      utc("19:04:15"))
         ads = verify_ads_evidence(inputs, pins, not_before=checker.instant(utc("19:00:00")), now=self.now)
         hosted, _, _ = hosted_fixture(checker.UAE, release=release)
         hosted = json.loads(json.dumps(hosted).replace("2026-11-29", "2026-11-27"))
@@ -319,6 +325,18 @@ class CurrentOffplanReleaseTests(TestCase):
         self.assertEqual(held["paused_ads"]["status"], "MATCHED")
         self.assertEqual(held["keyword_urls"]["status"], "HOLD")
         inventory["account"].update(total=0, rows={})
+
+        goals = inputs[checker.CONVERSION_GOAL_DOCUMENT]
+        row = goals["requests"]["campaign_goals"][0]["response"]["results"][0]
+        goal_name = APPROVED_ACTION_NAME.split("/conversionActions/")[0] + "/customConversionGoals/910"
+        row["conversionGoalCampaignConfig"].update(goalConfigLevel="CAMPAIGN", customConversionGoal=goal_name)
+        row["customConversionGoal"] = {"resourceName": goal_name, "status": "ENABLED",
+                                       "conversionActions": [APPROVED_ACTION_NAME]}
+        pin, _ = self.make_review(inputs)
+        held = self.report(pin)["prelaunch"]
+        self.assertEqual(held["paused_ads"]["status"], "MATCHED")
+        self.assertEqual(held["conversion_goal_selection"]["status"], "HOLD")
+        inputs[checker.CONVERSION_GOAL_DOCUMENT] = goal_capture_fixture(inputs["ads_scope"], scope_pin, utc("19:04:15"))
 
         sunday = coverage[checker.UAE]["weekly_coverage"]["Sunday"]
         authority = inputs["authority"]
@@ -690,6 +708,8 @@ class CurrentOffplanReleaseTests(TestCase):
                 docs = staged_evidence(*countries)
                 _, pins = self.make_review(docs, release=release)
                 self.add_keyword_urls(docs, pins, release=release)
+                docs[checker.CONVERSION_GOAL_DOCUMENT] = goal_capture_fixture(docs["ads_scope"], pins["ads_scope"],
+                                                                            utc("19:04:15"))
                 hosted, _, _ = hosted_fixture(*routes, release=release)
                 hosted = json.loads(json.dumps(hosted).replace("2026-11-29", "2026-11-27"))
                 hosted_pin = self.bind_hosted(hosted, pins["ads_scope"])

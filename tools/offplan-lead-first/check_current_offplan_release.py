@@ -22,6 +22,7 @@ from release_review_common import (
     FORWARD_SHA256, FORWARD_VERSION, PHONE_RELEASE, R7_RELEASE, RECOVERY_SHA256, RECOVERY_VERSION,
     STRICT_RELEASES, WITHDRAWAL_REVIEW_RELEASE,
 )
+from release_review_conversion_goals import DOCUMENT as CONVERSION_GOAL_DOCUMENT, verify_conversion_goals
 from release_review_discovery import DISCOVERY_DOCUMENT, verify_discovery_evidence
 from release_review_hosted import (
     CANONICAL_PAGE_ID, EXCLUDED_TEST_TRANSACTION_SHA256, GERMAN_MEASUREMENT_DOCUMENTS, GTM_PUBLICATION_DOCUMENTS,
@@ -72,7 +73,7 @@ DOCUMENTS = (
     {name for route_documents in REGIONAL_MEASUREMENT_DOCUMENTS.values() for name in route_documents} |
     set(AUTHORITY_DOCUMENTS) |
     set(POSTLAUNCH_DOCUMENTS) | set(INDIA_POSTLAUNCH_DOCUMENTS) | set(KEYWORD_URL_DOCUMENTS) |
-    {SERVING_BUDGET_DOCUMENT, NEGATIVE_INVENTORY_DOCUMENT}
+    {SERVING_BUDGET_DOCUMENT, NEGATIVE_INVENTORY_DOCUMENT, CONVERSION_GOAL_DOCUMENT}
 )
 MAX_DOCUMENT_BYTES = 2_000_000
 DIGEST = re.compile(r"[a-f0-9]{64}")
@@ -335,6 +336,7 @@ def verify_archived_postlaunch(documents, pins, ads, *, not_before, now, route, 
     require(max(staged_at, keyword_options_at, discovery_at) < serving_window <= now
             and staged_at.astimezone(DUBAI).date() == serving_window.astimezone(DUBAI).date())
     verify_keyword_urls(documents, pins, not_before=not_before, now=serving_window, release=release)
+    verify_conversion_goals(documents, pins, ads, not_before=not_before, now=serving_window)
     hosted = verify_hosted_evidence(documents, pins, ads, not_before=not_before, now=serving_window, release=release)
     verify_discovery_evidence(documents, pins, ads, hosted, not_before=not_before, now=serving_window, release=release)
     configuration = verify_measurement_evidence(
@@ -351,7 +353,8 @@ def verify_archived_postlaunch(documents, pins, ads, *, not_before, now, route, 
 
 def postlaunch_section(documents, pins, names, ads, *, not_before, now, fixture, route, release=R7_RELEASE):
     needed = (*names, SERVING_BUDGET_DOCUMENT, *ADS_DOCUMENTS, *KEYWORD_URL_DOCUMENTS, NEGATIVE_INVENTORY_DOCUMENT,
-              *HOSTED_DOCUMENTS, DISCOVERY_DOCUMENT, *measurement_documents(ads, release=release, fixture=fixture),
+              CONVERSION_GOAL_DOCUMENT, *HOSTED_DOCUMENTS, DISCOVERY_DOCUMENT,
+              *measurement_documents(ads, release=release, fixture=fixture),
               *(() if fixture or release in STRICT_RELEASES else GTM_PUBLICATION_DOCUMENTS), PROVIDER_HEALTH_DOCUMENT)
     result = section(
         documents, needed,
@@ -397,6 +400,8 @@ def check_release(manifest_path, approved_review_sha256, *, now=None):
     ads = gates["paused_ads"].get("evidence")
     gates["keyword_urls"] = section(documents, (*KEYWORD_URL_DOCUMENTS, NEGATIVE_INVENTORY_DOCUMENT),
         lambda: verify_keyword_urls(documents, pins, **time_window, release=release), prerequisite=ads is not None)
+    gates["conversion_goal_selection"] = section(documents, (CONVERSION_GOAL_DOCUMENT,),
+        lambda: verify_conversion_goals(documents, pins, ads, **time_window), prerequisite=ads is not None)
     gates["hosted_routes"] = section(documents, HOSTED_DOCUMENTS,
         lambda: verify_hosted_evidence(documents, pins, ads, **time_window, release=release),
         prerequisite=ads is not None)

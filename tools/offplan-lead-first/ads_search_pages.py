@@ -11,6 +11,13 @@ RESPONSE_FIELDS = {
 }
 
 
+def search_request(owner, resource, fields, condition, attributed=()):
+    select = ", ".join([*(f"{resource}.{field}" for field in fields), *attributed])
+    query = f"SELECT {select} FROM {resource} WHERE {condition}"
+    return {"method": "POST", "url": f"https://googleads.googleapis.com/v26/customers/{owner}/googleAds:search",
+            "body": {"query": query, "searchSettings": {"returnTotalResultsCount": True}}}
+
+
 def _request_body(request):
     if (not isinstance(request, dict) or request.keys() != {"method", "url", "body"}
             or request["method"] != "POST" or not isinstance(request["url"], str)
@@ -46,7 +53,7 @@ def _result_count(value):
     return value
 
 
-def complete_rows(pages, request) -> list:
+def complete_rows(pages, request, *, require_field_mask=False) -> list:
     """Return rows in capture order after verifying the exact request and every page."""
     body = _request_body(request)
     if not isinstance(pages, list) or not pages:
@@ -86,6 +93,8 @@ def complete_rows(pages, request) -> list:
         if not isinstance(results, list) or any(not isinstance(row, dict) for row in results):
             raise ValueError(f"Search page {number} results must be an array of objects")
         has_mask = "fieldMask" in response
+        if require_field_mask and not has_mask:
+            raise ValueError(f"Search page {number} is missing the requested field mask")
         if has_mask and not _mask_matches(response["fieldMask"], body["query"]):
             raise ValueError(f"Search page {number} field mask differs from the requested fields")
 

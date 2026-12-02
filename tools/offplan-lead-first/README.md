@@ -73,6 +73,7 @@ For English-only scope use the last two commands and omit `--native`. The public
 | Hosted routes | `hosted_route_receipt`, `hosted_cutover`, `candidate_delivery`, `approved_privacy` and `published_privacy` link published routes to the verified installed predecessor, installed forward version, reviewed disclosures, scoped recovery and authenticated current delivery evidence. |
 | Public discovery | `hosted_discovery` binds each published native route to a fresh anonymous direct response with explicit noindex and verified exclusion from its public discovery surfaces. |
 | Tracking setup | `hosted_measurement_checks` records actual consent and payload checks on the selected hosted routes with Ads paused. The UAE route uses `provider_configuration` and `provider_configuration_receipt`. India English uses `india_provider_configuration` and `india_provider_configuration_receipt`, pinned to page 26865 and the exact reviewed Ads scope. The phone-pattern profile supports Germany, France and Taiwan English through the `de_`, `fr_` and `tw_` variants of the two provider document names. These variants also pin the hosted page receipt and exact advertising policy. Each browser observation carries its own configuration pins. [Regional provider procedure](measurement-release/README.md#regional-english-provider-review) |
+| Conversion goals | `ads_conversion_goals` reads the approved native Secondary action and each selected campaign's effective custom goal. It verifies that no selected goal makes accepted enquiries biddable. |
 | Ads action health | `provider_action_health` binds a current authenticated Google Ads status and detail capture for the approved native action to the exact Ads scope and configured routes. `Active` or `Awaiting conversions` can match when the detail review finds no blocking setup issues. |
 | Approvals and staff | `authority` binds owner and independent review, the staffing roster, market and issuer evidence, and effective inherited Ads controls. `staffing_capacity` binds independently pinned evidence for the staff and receiver throughput. |
 
@@ -110,6 +111,19 @@ python3 -B tools/offplan-lead-first/official_ads_negative_inventory.py assemble 
 ```
 
 Assembly checks request identity, response totals, pagination, campaign and ad-group lineage, shared-list ownership and member counts. It uses enabled direct negatives and retains paused criteria in the raw capture for review. It fails if a list owner or membership cannot be resolved. The final inventory can be pinned as `ads_effective_negatives` after the reviewer checks its original authentication and native scope. [Google REST Search](https://developers.google.com/google-ads/api/rest/common/search) · [Paging](https://developers.google.com/google-ads/api/docs/reporting/paging) · [Shared sets](https://developers.google.com/google-ads/api/docs/targeting/shared-sets)
+
+#### Verify the selected campaigns' conversion goals
+
+Generate the two read-only Google Ads Search requests using the exact reviewed scope.
+
+```sh
+python3 -B tools/offplan-lead-first/release_review_conversion_goals.py \
+  --scope "$reviewed_scope" --scope-sha256 "$scope_sha"
+```
+
+Keep all Search pages using the same private `{request, http_status, response}` format. Pin `ads_conversion_goals` as `bsre.offplan.ads-conversion-goal-search.v1` with source `AUTHENTICATED_GOOGLE_ADS_CONVERSION_GOAL_SEARCH`, the exact account and scope hash, `changes_made` false, `observed_at_utc` after the paused account readback, and `requests` keyed by the emitted names. Keep credentials outside the capture.
+
+The release review checks the full approved Secondary action and counts each selected campaign's goal row. An attached custom goal must expose its current action membership. One that includes the approved accepted-enquiry action holds release even if the action is Secondary. An independently resolved custom goal that excludes the action passes this check. The gate leaves other campaigns outside its scope and does not establish conversion delivery. [Google Primary and Secondary actions](https://support.google.com/google-ads/answer/11461796?hl=en) · [Custom goals](https://developers.google.com/google-ads/api/docs/conversions/goals/campaign-goals#custom-goals)
 
 In `authority` schema v2, set `staffing.schedule_receipt_sha256` to the reviewed paused Ads schedule receipt's digest and `staffing.time_zone` to `Asia/Dubai`. Under `staffing.coverage_by_route`, record each selected path's exact `locale` and `weekly_coverage`. Give every day Monday through Sunday a list of reviewed shifts with `start` and `end` in 24-hour `HH:MM`, an opaque `responder_ref` for the named responder and a private `coverage_ref`. Contiguous or overlapping shifts are accepted if they cover 10:00–19:00 without a gap for that locale. Earlier v1 evidence needs a current v2 projection before release.
 
