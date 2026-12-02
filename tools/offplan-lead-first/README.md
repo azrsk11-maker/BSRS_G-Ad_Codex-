@@ -94,6 +94,19 @@ After review and authorization to add the separate file to the existing Apps Scr
 
 The result is the remaining recipient quota for that execution. Receiver capacity evidence still needs the same-period queue, existing commitments and actual delivery timing. The current receiver defers a quota-blocked row for 60 minutes. The staff review must account for whether enquiries can meet the 30-minute first-contact target when email is delayed. [Google Apps Script quotas](https://developers.google.com/apps-script/guides/services/quotas)
 
+### Prepare one staff assignment for owner review
+
+The receiver creates the accepted enquiry in the private intake register before notification. The [local assignment builder](staff-assignment/build_assignment.mjs) prepares the existing 20-column staff workbook row for one reviewed off-plan enquiry. The input contract and a fictional example are in the [local tests](staff-assignment/build_assignment.test.mjs).
+
+```sh
+node tools/offplan-lead-first/staff-assignment/build_assignment.mjs \
+  /private/review.json REVIEWED_SHA256 /private/new-assignment.json
+```
+
+The Marketing owner supplies reviewed bytes for an accepted, genuine, unassigned enquiry, confirms current contact permission and checks that no assignment already exists. Supply only the listed enquiry fields, the review time and explicit expiry. A valid input creates one local file with typed literals and no replacement of existing files. Keep those private files outside Source. The output contains no conversion or attribution data.
+
+Before any separately approved production insertion, recheck contact permission, expiry and duplicates against the private intake and exact separate assignment workbook. Use numbers and booleans as typed values and text as literal cells. The file prepares a new version-one assignment and cannot renew or reassign an existing one. Current production binding, authenticated staff access, owner assignment timing and sustained coverage still need evidence.
+
 ### Official Google Ads readback
 
 The [MCP ToolsConfig](official-ads-tools-config.yaml) is for the official Google Ads MCP 0.0.6 server. Set `GOOGLE_ADS_MCP_TOOLS_CONFIG` to its absolute path when using an authorized connection. The tool inventory should contain only `search_search` and `metadata_get_resource_metadata`. The YAML controls exposed tools. Google Ads credentials control account access. [Official MCP server](https://github.com/googleads/google-ads-mcp)
