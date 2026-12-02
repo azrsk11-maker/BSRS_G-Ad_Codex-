@@ -1,3 +1,7 @@
+## Keep a durable reservation during receiver delivery · 3 December 2026
+
+A separate review derivative stores a verified hashed reservation in Script Properties while the lead lock is released. Direct worksheet reset, removal and duplicate identity probes could no longer trigger a second provider call. The worker rechecks the exact unique receipt after writing its result. An unresolved reservation retains the block and requires exact reconciliation. Both plain and synthetic guarded versions passed local replay. The controlled 345-enquiry simulation kept one distinct notification per lead, with additional property calls and lead-ID reads that still need hosted timing. [Reservation contract](../tools/offplan-lead-first/receiver-outbox-candidate/README.md#keep-an-in-flight-reservation-outside-the-worksheet)
+
 ## Preserve retention guards in the unlocked receiver · 3 December 2026
 
 The review composer now combines the unlocked mail worker with the exact synthetic no-mail-copy receiver without replacing its signed intake or retention runtime. The composed worker checks the same fence under ScriptLock at claim, finalization and manual reconciliation. The unguarded candidate and the separately authorized actual-domain workflow keep their existing boundaries. [Composition contract](../tools/offplan-lead-first/receiver-outbox-candidate/README.md#compose-with-the-synthetic-no-mail-copy-retention-fence)
