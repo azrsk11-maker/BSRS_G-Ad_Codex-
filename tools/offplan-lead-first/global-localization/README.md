@@ -2,6 +2,8 @@
 
 The 25 November 2026 owner decision sets English as the primary content in every market, with the approved local-language variants alongside it. The catalogue contains 35 English defaults and 34 additional country-language variants. Bangladesh and Pakistan are geographic exclusions. Market and language assignments are in [MARKETS.json](MARKETS.json).
 
+The [Google geography reference](GOOGLE-GEO-REFERENCE.json) matches the exact plan to 33 country rows and two region rows, Hong Kong and Taiwan. It includes the Bangladesh and Pakistan exclusion identifiers. All 37 are active top-level entries in Google's 6 October 2026 catalogue and the five prepared market identifiers match the earlier reference. Account-level application and market release approvals remain separate. [Google geography catalogue](https://developers.google.com/google-ads/api/data/geotargets)
+
 Generate the review folder outside the repository and open its `index.html`. Each page includes localized content, the disabled enquiry form, optional measurement choices and verified contact links. The working enquiry form linked from the previews is the current English funnel. The catalogue includes localized feedback messages for later native integration.
 
 ```sh
