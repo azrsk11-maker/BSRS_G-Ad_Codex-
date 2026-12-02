@@ -1,3 +1,7 @@
+## Google Ads negative inventory collection · 2 December 2026
+
+The read-only Google Ads Search request builder and offline assembler produce the current negative inventory from complete REST responses. They verify pagination, response totals, shared list ownership and member counts. The actual saved UAE campaign and ad group produced five initial queries. The 350 off-plan tests passed, including a full synthetic response through the existing release gate. Authenticated capture of the live inventory remains pending. [Capture procedure](../tools/offplan-lead-first/README.md#read-the-negative-inventory-through-google-ads-search)
+
 ## Effective negative keyword inventory · 2 December 2026
 
 The off-plan keyword gate now binds a fresh negative inventory to the exact selected groups and reviewed positive capture. It checks account, campaign, ad group and attached shared-list criteria and holds for conflicts, incomplete views or ambiguous Han segmentation. All 335 off-plan tests passed locally. Authenticated inventory, Google matching behaviour and independent approval remain open. [Capture and review procedure](../tools/offplan-lead-first/README.md#current-off-plan-release-review)

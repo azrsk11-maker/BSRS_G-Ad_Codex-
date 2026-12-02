@@ -88,6 +88,29 @@ Each view has `total`, `other_filters` and `rows`. Preserve the reported full to
 
 The local comparison checks Exact, Phrase and Broad negative matching against the reviewed positive literals in the affected groups. Unclear Han segmentation and lexical conflicts hold the keyword gate. Google matching behaviour, protected-intent review and independent approval remain separate requirements.
 
+#### Read the negative inventory through Google Ads Search
+
+Generate the five initial read requests against the exact reviewed scope. The tool prints request bodies and makes zero network calls.
+
+```sh
+python3 -B tools/offplan-lead-first/official_ads_negative_inventory.py queries \
+  --scope "$reviewed_scope" --scope-sha256 "$scope_sha"
+```
+
+Use an already authorized Google Ads client to run each exact Search request. Save all pages privately in a `bsre.offplan.google-ads-negative-search-pages.v1` JSON object with `account_id`, `scope_sha256`, `observed_at_utc` and a `requests` map. The map uses the emitted request names. Each entry is an ordered array of `{request, http_status, response}` containing the sent method, URL and JSON body, HTTP status and untouched REST JSON. Keep authentication headers outside the capture. A subsequent request adds only the previous response's `nextPageToken` as `body.pageToken`. Record the final observation time after the positive keyword readback and all negative reads.
+
+Rerun `queries` with `--capture "$capture" --capture-sha256 "$capture_sha"` to get any exact shared-list reads. An attached list owned by another customer requires verification that the owner belongs to the authorized manager hierarchy. Pass its verified ID with `--approved-manager` and use that same flag during assembly. Add the requested responses under their emitted names. Assign the complete capture its final digest.
+
+```sh
+python3 -B tools/offplan-lead-first/official_ads_negative_inventory.py assemble \
+  --scope "$reviewed_scope" --scope-sha256 "$scope_sha" \
+  --capture "$capture" --capture-sha256 "$capture_sha" \
+  --keyword-review-sha256 "$keyword_review_sha" --keyword-url-capture-sha256 "$keyword_capture_sha" \
+  --output "$new_private_inventory"
+```
+
+Assembly checks request identity, response totals, pagination, campaign and ad-group lineage, shared-list ownership and member counts. It uses enabled direct negatives and retains paused criteria in the raw capture for review. It fails if a list owner or membership cannot be resolved. The final inventory can be pinned as `ads_effective_negatives` after the reviewer checks its original authentication and native scope. [Google REST Search](https://developers.google.com/google-ads/api/rest/common/search) · [Paging](https://developers.google.com/google-ads/api/docs/reporting/paging) · [Shared sets](https://developers.google.com/google-ads/api/docs/targeting/shared-sets)
+
 In `authority` schema v2, set `staffing.schedule_receipt_sha256` to the reviewed paused Ads schedule receipt's digest and `staffing.time_zone` to `Asia/Dubai`. Under `staffing.coverage_by_route`, record each selected path's exact `locale` and `weekly_coverage`. Give every day Monday through Sunday a list of reviewed shifts with `start` and `end` in 24-hour `HH:MM`, an opaque `responder_ref` for the named responder and a private `coverage_ref`. Contiguous or overlapping shifts are accepted if they cover 10:00–19:00 without a gap for that locale. Earlier v1 evidence needs a current v2 projection before release.
 
 Add a separately hash-pinned `staffing_capacity` document using schema `bsre.offplan.staffing-capacity-evidence.v1`. Bind the exact authority digest, account, reviewed scope, schedule digest, selected daily budget and `staffing.capacity_review_ref`. Set `daily_enquiry_target` to 345, `first_contact_target_minutes` to 30 and provide the current review observation and expiry in UTC. Each of `staff` and `receiver` supplies its own source category, private evidence reference and integer `supported_daily_enquiries`. The accepted staff sources are `OBSERVED_REAL_STAFF_WORKLOAD` and `OBSERVED_STAFF_REHEARSAL`. The receiver source is `AUTHENTICATED_MARKETING_RECEIVER`. The reviewer verifies actual staff response capacity against the contact target and actual usable receiver delivery capacity after existing commitments. Both must support at least 345. Use distinct evidence references. A synthetic receiver test, trigger cadence or an empty queue alone cannot establish receiver capacity. The verifier checks the projection and exact bindings. A separate human review establishes the truth of the underlying evidence.
