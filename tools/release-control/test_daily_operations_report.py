@@ -8,7 +8,10 @@ import sys
 from tempfile import TemporaryDirectory
 import unittest
 
-from daily_operations_report import BACKLOG_REPORT_SCHEMA, BACKLOG_REVIEW_SCHEMA, REVIEW_SCHEMA, daily_operations_report
+from daily_operations_report import (
+    BACKLOG_REPORT_SCHEMA, BACKLOG_REVIEW_SCHEMA, REVIEW_SCHEMA,
+    TIMING_REPORT_SCHEMA, TIMING_REVIEW_SCHEMA, daily_operations_report,
+)
 
 
 NOW = "2026-11-30T09:00:00Z"
@@ -75,7 +78,7 @@ class DailyOperationsReportTests(unittest.TestCase):
         self.documents = issued_documents()
         self.review_path = self.root / "review.json"
 
-    def write_inputs(self, *, scope="business", incomplete=()):
+    def write_inputs(self, *, scope="business", incomplete=(), schema=None):
         source_refs = {}
         for section, path in self.paths.items():
             raw = json.dumps(self.documents[section]).encode("utf-8")
@@ -85,7 +88,7 @@ class DailyOperationsReportTests(unittest.TestCase):
                 "sha256": sha256(raw).hexdigest() if section not in incomplete else None,
             }
         review = {
-            "schema": BACKLOG_REVIEW_SCHEMA if "opening_backlog" in self.paths else REVIEW_SCHEMA,
+            "schema": schema or (BACKLOG_REVIEW_SCHEMA if "opening_backlog" in self.paths else REVIEW_SCHEMA),
             "scope": scope, "approval_ref": "synthetic-approval",
             "source_ref": "synthetic-daily-export", "dubai_date": "2026-11-29",
             "evidence_as_of_utc": AS_OF, "reviewed_at_utc": "2026-11-30T08:00:00Z",
@@ -186,6 +189,34 @@ class DailyOperationsReportTests(unittest.TestCase):
         self.assertEqual(result["status"], "CALCULATED_OFFLINE_REVIEWED_EXTRACT")
         self.assertEqual(result["counts"], {**baseline["counts"], "opening_backlog": OPENING_COUNTS})
         self.assertNotIn("synthetic-prior-", json.dumps(result))
+
+    def test_v3_preserves_backlog_and_reports_later_delivery_through_cutoff(self):
+        self.add_opening_backlog()
+        self.documents["delivery"][0]["delivered_at_utc"] = "2026-11-29T14:50:01Z"
+        self.documents["delivery"][1]["delivered_at_utc"] = "2026-11-29T20:01:00Z"
+        result = self.report(self.write_inputs(schema=TIMING_REVIEW_SCHEMA))
+        self.assertEqual(result["schema"], TIMING_REPORT_SCHEMA)
+        self.assertEqual(result["counts"]["opening_backlog"], OPENING_COUNTS)
+        summary = result["counts"]["delivery"]["delivery_timing"]["both_destinations"]
+        self.assertEqual((summary["measured_cases"], summary["p95_seconds"]), (1, 18660))
+        self.assertNotIn("synthetic-case-", json.dumps(result))
+        fixture = self.report(self.write_inputs(schema=TIMING_REVIEW_SCHEMA, scope="fixture"))
+        self.assertEqual(fixture["status"], "SYNTHETIC_FIXTURE_ONLY")
+        self.assertIsNone(fixture["counts"]["delivery"])
+        self.assertEqual(fixture["fixture_counts"]["delivery"]["delivery_timing"]["both_destinations"], summary)
+
+    def test_v3_invalid_or_incomplete_delivery_preserves_other_counts(self):
+        self.add_opening_backlog()
+        self.documents["delivery"][0]["delivered_at_utc"] = "2026-11-30T07:00:01Z"
+        invalid = self.report(self.write_inputs(schema=TIMING_REVIEW_SCHEMA))
+        incomplete = self.report(self.write_inputs(schema=TIMING_REVIEW_SCHEMA, incomplete={"delivery"}))
+        for report, code in ((invalid, "SOURCE_BYTES_OR_EVIDENCE_INVALID"),
+                             (incomplete, "COMPLETE_REVIEWED_SOURCE_REQUIRED")):
+            self.assertEqual(report["schema"], TIMING_REPORT_SCHEMA)
+            self.assertEqual(report["holds"], {"delivery": code})
+            self.assertIsNone(report["counts"]["delivery"])
+            self.assertEqual(report["counts"]["intake"], {"accepted_enquiries": 2})
+            self.assertEqual(report["counts"]["opening_backlog"], OPENING_COUNTS)
 
     def test_opening_backlog_window_and_identity_conflicts_hold_only_that_stream(self):
         self.add_opening_backlog()

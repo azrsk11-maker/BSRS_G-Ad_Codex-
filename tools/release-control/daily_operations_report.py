@@ -16,6 +16,8 @@ REVIEW_SCHEMA = "bsre-daily-lead-operations-review-v1"
 REPORT_SCHEMA = "bsre-daily-lead-operations-report-v1"
 BACKLOG_REVIEW_SCHEMA = "bsre-daily-lead-operations-review-v2"
 BACKLOG_REPORT_SCHEMA = "bsre-daily-lead-operations-report-v2"
+TIMING_REVIEW_SCHEMA = "bsre-daily-lead-operations-review-v3"
+TIMING_REPORT_SCHEMA = "bsre-daily-lead-operations-report-v3"
 BACKLOG_SECTION = "opening_backlog"
 SECTIONS = ("intake", "contacts", "delivery")
 REVIEW_FIELDS = {
@@ -55,12 +57,13 @@ def dates(review, now_utc):
 def read_review(path, approved_review_sha256, now_utc):
     require(matches(SHA256, approved_review_sha256))
     review = load_json(path, approved_review_sha256)
-    require(exact_fields(review, REVIEW_FIELDS) and review["schema"] in (REVIEW_SCHEMA, BACKLOG_REVIEW_SCHEMA))
+    require(exact_fields(review, REVIEW_FIELDS)
+            and review["schema"] in (REVIEW_SCHEMA, BACKLOG_REVIEW_SCHEMA, TIMING_REVIEW_SCHEMA))
     require(review["scope"] in ("business", "fixture")
             and matches(OPAQUE_ID, review["approval_ref"]) and matches(OPAQUE_ID, review["source_ref"]))
     sources = review["sources"]
     expected_sources = set(SECTIONS)
-    if review["schema"] == BACKLOG_REVIEW_SCHEMA:
+    if review["schema"] != REVIEW_SCHEMA:
         expected_sources.add(BACKLOG_SECTION)
     require(exact_fields(sources, expected_sources))
     for info in sources.values():
@@ -146,12 +149,13 @@ def daily_operations_report(review_path, approved_review_sha256, *, intake, cont
         holds["review"] = "CURRENT_APPROVED_DAILY_REVIEW_REQUIRED"
         return result
 
-    include_backlog = review["schema"] == BACKLOG_REVIEW_SCHEMA
+    include_backlog = review["schema"] != REVIEW_SCHEMA
+    include_timing = review["schema"] == TIMING_REVIEW_SCHEMA
     if not include_backlog and opening_backlog is not None:
         holds["review"] = "CURRENT_APPROVED_DAILY_BACKLOG_REVIEW_REQUIRED"
         return result
     if include_backlog:
-        result["schema"] = BACKLOG_REPORT_SCHEMA
+        result["schema"] = TIMING_REPORT_SCHEMA if include_timing else BACKLOG_REPORT_SCHEMA
         result["counts"][BACKLOG_SECTION] = None
     as_of_utc = review["evidence_as_of_utc"]
     result["review_sha256"] = approved_review_sha256
@@ -172,7 +176,8 @@ def daily_operations_report(review_path, approved_review_sha256, *, intake, cont
         "intake": {"accepted_enquiries": sum(not row["is_test"] for row in cases.values())},
         "contacts": contact_counts,
         "delivery": resolve_source("delivery", sources["delivery"], delivery, holds,
-                                   lambda rows: summarize_delivery(cases, rows, as_of_utc)),
+                                   lambda rows: summarize_delivery(cases, rows, as_of_utc,
+                                                                   include_timing=include_timing)),
     }
     if include_backlog:
         backlog = resolve_source(

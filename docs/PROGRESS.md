@@ -1,3 +1,7 @@
+## Exact destination delivery timing · 2 December 2026
+
+Daily operations review v3 measures acceptance to authenticated Lead Sheet and Marketing inbox delivery when the source supplies the actual destination time. Observation-only rows retain their counts and untimed status. Rereads enrich once, and conflicting timestamps hold only the delivery section. The existing versions and first-attempt backlog remain available. All 28 focused daily tests passed locally. Hosted custodian evidence and production throughput remain open. [Daily report contract](../tools/release-control/README.md#measured-delivery-time)
+
 ## Verified WordPress review kit · 30 November 2026
 
 The private review kit assembles the exact 0.2.29 forward, 0.2.30 scoped recovery, dated 0.2.12 preimage and Discovery 0.1.0 ZIPs with the English notice draft. Its manifest separates component roles from approval. The exact inventory and hashes matched on readback, including 151 files across the four inner archives. Seven focused tests cover crossed archives, extra or missing members, manifest edits and overwrite protection. All 198 off-plan and 86 measurement tests passed locally. The kit preserves existing hosted, privacy, tracking and Ads acceptance gates. [WordPress review kit](../tools/offplan-lead-first/README.md#wordpress-review-kit)

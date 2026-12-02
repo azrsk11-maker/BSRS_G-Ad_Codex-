@@ -118,6 +118,76 @@ class DeliveryTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "^DAILY_DELIVERY_EVENT_ID_INVALID$"):
             summarize_delivery({"one": first}, [{**evidence, "target_record_ref": "x" * 129}], AS_OF)
 
+    def test_reports_true_latency_only_for_genuine_single_targets(self):
+        cases = {key: case(key) for key in ("timed", "untimed_sheet", "duplicate_sheet", "absent")}
+        cases["test"] = case("test", test=True)
+        events = [
+            {**row("timed", SHEET, "sheet-timed"), "delivered_at_utc": ACCEPTED},
+            {**row("timed", INBOX, "mail-timed"), "delivered_at_utc": OBSERVED},
+            row("untimed_sheet", SHEET, "sheet-untimed"),
+            {**row("untimed_sheet", INBOX, "mail-second"), "delivered_at_utc": "2026-11-30T07:00:30Z"},
+            {**row("duplicate_sheet", SHEET, "sheet-duplicate-a"), "delivered_at_utc": OBSERVED},
+            {**row("duplicate_sheet", SHEET, "sheet-duplicate-b"), "delivered_at_utc": OBSERVED},
+            {**row("test", INBOX, "mail-test"), "observed_at_utc": AS_OF, "delivered_at_utc": AS_OF},
+        ]
+        report = summarize_delivery(cases, events, AS_OF, include_timing=True)
+        self.assertEqual(report["both_complete_cases"], 2)
+        timing = report["delivery_timing"]
+        self.assertEqual(timing["destinations"][SHEET], {
+            "measured_cases": 1, "matched_cases_without_time": 1,
+            "p50_seconds": 0, "p95_seconds": 0, "max_seconds": 0,
+            "oldest_missing_record_age_seconds": 3600,
+        })
+        self.assertEqual(timing["destinations"][INBOX], {
+            "measured_cases": 2, "matched_cases_without_time": 0,
+            "p50_seconds": 30, "p95_seconds": 60, "max_seconds": 60,
+            "oldest_missing_record_age_seconds": 3600,
+        })
+        self.assertEqual(timing["both_destinations"], {
+            "measured_cases": 1, "matched_cases_without_time": 1,
+            "p50_seconds": 60, "p95_seconds": 60, "max_seconds": 60,
+        })
+
+    def test_legacy_observation_remains_untimed_and_a_reread_can_add_evidence(self):
+        cases = {"one": case("one")}
+        observed = row("one", INBOX, "mail")
+        timing = summarize_delivery(cases, [observed], AS_OF, include_timing=True)["delivery_timing"]
+        self.assertEqual(timing["destinations"][INBOX]["matched_cases_without_time"], 1)
+        self.assertIsNone(timing["destinations"][INBOX]["p95_seconds"])
+        timed = {**observed, "event_id": "e:reread", "observed_at_utc": AS_OF, "delivered_at_utc": OBSERVED}
+        for events in ([observed, timed, dict(timed)], [timed, observed, dict(timed)]):
+            report = summarize_delivery(cases, events, AS_OF, include_timing=True)
+            window = report["delivery_timing"]["destinations"][INBOX]
+            self.assertEqual((window["measured_cases"], window["matched_cases_without_time"]), (1, 0))
+            self.assertEqual(window["max_seconds"], 60)
+            self.assertIsNone(window["oldest_missing_record_age_seconds"])
+        with self.assertRaisesRegex(ValueError, "^DAILY_DELIVERY_EVENT_FIELDS_INVALID$"):
+            summarize_delivery(cases, [timed], AS_OF)
+
+    def test_delivery_time_must_precede_every_observation_of_the_target(self):
+        first = row("one", INBOX, "mail")
+        timed = {**first, "event_id": "e:later", "observed_at_utc": AS_OF, "delivered_at_utc": AS_OF}
+        for events in ([first, timed], [timed, first]):
+            with self.assertRaisesRegex(ValueError, "^DAILY_DELIVERY_TIMESTAMP_OUTSIDE_OBSERVATION$"):
+                summarize_delivery({"one": case("one")}, events, AS_OF, include_timing=True)
+        for value in ("2026-11-30T06:59:59Z", "2026-11-30T07:01:01Z"):
+            with self.assertRaisesRegex(ValueError, "^DAILY_DELIVERY_TIMESTAMP_OUTSIDE_OBSERVATION$"):
+                summarize_delivery({"one": case("one")}, [{**first, "delivered_at_utc": value}],
+                                   AS_OF, include_timing=True)
+        with self.assertRaisesRegex(ValueError, "^DAILY_DELIVERY_TIME_INVALID$"):
+            summarize_delivery({"one": case("one")}, [{**first, "delivered_at_utc": None}],
+                               AS_OF, include_timing=True)
+
+    def test_conflicting_destination_times_hold_even_for_test_evidence(self):
+        a = {**row("one", SHEET, "sheet"), "delivered_at_utc": ACCEPTED}
+        b = {**a, "event_id": "e:reread", "delivered_at_utc": OBSERVED}
+        for rows in ([a, b], [b, a]):
+            with self.assertRaisesRegex(ValueError, "^DAILY_DELIVERY_TARGET_TIMESTAMP_CONFLICT$"):
+                summarize_delivery({"one": case("one", test=True)}, rows, AS_OF, include_timing=True)
+        with self.assertRaisesRegex(ValueError, "^DAILY_DELIVERY_EVENT_ID_CONFLICT$"):
+            summarize_delivery({"one": case("one")}, [a, {**a, "delivered_at_utc": OBSERVED}],
+                               AS_OF, include_timing=True)
+
 
 if __name__ == "__main__":
     unittest.main()
