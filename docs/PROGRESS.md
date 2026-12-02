@@ -1,3 +1,9 @@
+## Receiver intake under email contention · 3 December 2026
+
+The exact Version 2 and held six-attempt receiver both hold the shared intake lock during each send. The synthetic cases denied a signed enquiry, verified no append on `BUSY`, then preserved one receipt on same-body retry after release. Five and six repetitions of the largest retained attempt duration yield 10.235 and 12.282 seconds of modeled send time, compared with the 10-second intake lock request. This is a stress scenario and provides no observed failure frequency.
+
+The exact 0.2.35 protocol maps the busy response and unknown acknowledgement to retryable HTTP 503. The exact seven browser assets used an explicit same-page retry with the byte-identical body in ten mocked route configurations. A full live WordPress, receiver and human completion check remains open. No receiver, website, test event or Ads configuration was changed. [Receiver cases](../tools/offplan-lead-first/receiver-outbox-candidate/README.md)
+
 ## Off-plan Trends phrase review · 3 December 2026
 
 Sixteen retained priority phrases have bounded review dispositions across the UAE, India and Germany. Two new UAE spellings and word orders map to the wording of an existing saved UAE Exact and Phrase keyword. Other rows preserve whether property location, buying intent, completion stage, or property type is unspecified. Two literals already occur in the provisional queue. No volume or CPC was imputed. The private replay reproduced the full review in 0.610 seconds. No new canonical, admission or Ads change occurred. [Close variant guidance](https://support.google.com/google-ads/answer/9342105) · [Trends source definitions](https://support.google.com/trends/answer/4355000)

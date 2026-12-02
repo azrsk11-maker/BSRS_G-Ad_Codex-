@@ -40,6 +40,63 @@ test('six attempts leave a seventh receipt queued and every retry remains unique
   }
 });
 
+for (const [name, source, attempts] of [['Version 2', versionTwo, 5], ['candidate', candidate, 6]]) {
+  test(`${name} holds intake lock across a batch and reconciles a busy same-body retry`, () => {
+    const receiver = lab(source);
+    seed(receiver, attempts);
+    const arrival = receiver.payload();
+    const recordedSlowAttemptMs = 2047;
+    const simulatedSendTimeMs = attempts * recordedSlowAttemptMs;
+    let lockOwner = null;
+    let intakeWaitMs = null;
+    let elapsedMs = 0;
+    let busyReceipt = null;
+    receiver.context.LockService.getScriptLock = () => {
+      const owner = {};
+      return {
+        tryLock(waitMs) {
+          if (lockOwner) {
+            intakeWaitMs = waitMs;
+            return false;
+          }
+          lockOwner = owner;
+          return true;
+        },
+        releaseLock() {
+          assert.equal(lockOwner, owner);
+          lockOwner = null;
+        },
+      };
+    };
+    const originalSend = receiver.context.MailApp.sendEmail;
+    receiver.context.MailApp.sendEmail = (message) => {
+      assert.ok(lockOwner, 'The shared intake lock is held inside the provider call');
+      if (elapsedMs === 0) {
+        busyReceipt = receiver.post(arrival);
+        assert.equal(receiver.rows.length, attempts + 1, 'BUSY must append no intake row');
+        assert.ok(lockOwner, 'The denied intake cannot unlock the sender');
+      }
+      elapsedMs += recordedSlowAttemptMs;
+      originalSend(message);
+    };
+
+    assert.equal(receiver.context.processLeadOutbox().sent, attempts);
+    assert.deepEqual(busyReceipt, {accepted: false, code: 'BUSY', retryable: true});
+    assert.equal(intakeWaitMs, 10000);
+    assert.equal(elapsedMs, simulatedSendTimeMs);
+    assert.ok(simulatedSendTimeMs > intakeWaitMs);
+    assert.equal(lockOwner, null);
+
+    const retry = receiver.post(arrival);
+    assert.equal(retry.accepted, true);
+    assert.deepEqual(receiver.post(arrival), retry);
+    assert.equal(receiver.post({...arrival, area: 'Changed'}).code, 'REQUEST_ID_CONFLICT');
+    assert.equal(receiver.rows.length, attempts + 2);
+    assert.equal(receiver.rows.at(-1)[6], 'QUEUED');
+    assert.equal(receiver.mail.length, attempts);
+  });
+}
+
 test('recipient quota on the sixth stays pre-send and retries only when due', () => {
   const l = lab(candidate);
   let clock = Date.now();
