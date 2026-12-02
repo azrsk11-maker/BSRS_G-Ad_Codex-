@@ -437,6 +437,13 @@ def check_release(manifest_path, approved_review_sha256, *, now=None):
         report["india_english_postlaunch"] = postlaunch_section(
             documents, pins, INDIA_POSTLAUNCH_DOCUMENTS, archived_ads, **time_window, fixture=fixture, route=INDIA,
             release=release)
+        paid_match = "SYNTHETIC_FIXTURE_ONLY" if fixture else "MATCHED"
+        if report["postlaunch"]["status"] == report["india_english_postlaunch"]["status"] == paid_match:
+            uae_receipt = documents["provider_paid_evidence"]["receipt"]
+            india_receipt = documents["india_provider_paid_evidence"]["receipt"]
+            if uae_receipt["transaction_id_sha256"] == india_receipt["transaction_id_sha256"]:
+                for key in ("postlaunch", "india_english_postlaunch"):
+                    report[key] = {"status": "HOLD", "reason": "SAME_TRANSACTION_ACROSS_PAID_ROUTES"}
     elif INDIA in (archived_ads or ads or {}).get("routes", {}):
         report["india_english_postlaunch"] = {"status": "AWAITING_GENUINE_PAID_EVIDENCE"}
 
