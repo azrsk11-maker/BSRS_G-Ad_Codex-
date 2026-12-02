@@ -1,3 +1,7 @@
+## Staff and receiver capacity evidence · 2 December 2026
+
+The current release checker now requires separately pinned staff and receiver capacity evidence bound to the account, reviewed budget, authority and Ads schedule. Both observed sources must support 345 enquiries per day under the agreed first-contact target. A reference alone or evidence below the target holds release. The 318 scoped tests passed, including missing, changed and below-target evidence. The actual rehearsal results and receiver capacity still require verification. [Staff evidence](https://github.com/azrsk11-maker/BSRS_G-Ad_Codex-/issues/4) · [Projection contract](../tools/offplan-lead-first/README.md#current-off-plan-release-review)
+
 ## Default-denied browser network review · 2 December 2026
 
 The optional offline inspector screens a pinned, whole-tab denied-consent capture from the exact landing route and time window. It flags first-party optional runtimes, recognized provider traffic, cross-origin requests and write methods without emitting raw request details. The existing prelaunch evidence gates and independent browser review remain in force. [Capture and review procedure](../tools/offplan-lead-first/README.md#screen-the-whole-tab-denial-capture)

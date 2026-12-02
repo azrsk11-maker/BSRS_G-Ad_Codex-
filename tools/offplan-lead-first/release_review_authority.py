@@ -8,8 +8,11 @@ from check_staffed_schedules import DAYS, SHIFT, ZONE
 from release_review_common import R7_RELEASE
 
 
-AUTHORITY_DOCUMENTS = ("authority",)
+AUTHORITY_DOCUMENTS = ("authority", "staffing_capacity")
 AUTHORITY_SCHEMA = "bsre.offplan.current-release-authority.v2"
+CAPACITY_SCHEMA = "bsre.offplan.staffing-capacity-evidence.v1"
+DAILY_ENQUIRY_TARGET = 345
+FIRST_CONTACT_MINUTES = 30
 MATCHED = "MATCHED_CURRENT_OFFPLAN_AUTHORITY_EVIDENCE"
 TIMESTAMP_FORMATS = (CAPTURE_TIME_FORMAT, "%Y-%m-%dT%H:%M:%SZ")
 HASH = re.compile(r"[0-9a-f]{64}")
@@ -22,6 +25,7 @@ TIME_HOLD = "Authority evidence is outside the action-time review window"
 OWNER_HOLD = "Exact conditional owner launch decision is unverified"
 INDEPENDENT_HOLD = "Independent release approval is unverified"
 STAFFING_HOLD = "Named coverage, rehearsal or workload evidence is unverified"
+CAPACITY_HOLD = "Current staff and receiver capacity evidence is unverified"
 MARKET_HOLD = "Market factual, regulatory or disclosure approval is unverified"
 ISSUER_HOLD = "UAE issuer permit applicability or required format is unverified"
 ADS_HOLD = "Effective inherited assets, negatives or URL review is unverified"
@@ -131,6 +135,46 @@ def check_staffing(staffing, routes, schedule_sha256):
         require(all(covers_shift(week[day]) for day in DAYS), STAFFING_HOLD)
 
 
+def check_capacity(capacity, authority, pins, *, not_before, now):
+    """Check the trusted reviewer's separate projection for staff and receiver capacity."""
+    staffing = authority["staffing"]
+    bindings = {
+        "authority_sha256": pins["authority"],
+        "account_id": authority["account_id"],
+        "scope_sha256": authority["scope_sha256"],
+        "schedule_receipt_sha256": staffing["schedule_receipt_sha256"],
+        "selected_average_daily_budget_aed": authority["selected_average_daily_budget_aed"],
+        "review_ref": staffing["capacity_review_ref"],
+    }
+    fields(capacity, bindings.keys() | {
+        "schema", "daily_enquiry_target", "first_contact_target_minutes",
+        "observed_at_utc", "valid_until_utc", "staff", "receiver",
+    }, CAPACITY_HOLD)
+    require(digest(pins.get("staffing_capacity"))
+            and capacity["schema"] == CAPACITY_SCHEMA
+            and all(capacity[key] == value for key, value in bindings.items())
+            and type(capacity["selected_average_daily_budget_aed"]) is int
+            and type(capacity["daily_enquiry_target"]) is int
+            and capacity["daily_enquiry_target"] == DAILY_ENQUIRY_TARGET
+            and type(capacity["first_contact_target_minutes"]) is int
+            and capacity["first_contact_target_minutes"] == FIRST_CONTACT_MINUTES, CAPACITY_HOLD)
+    check_time(capacity, not_before, now)
+
+    sources = {
+        "staff": ("OBSERVED_REAL_STAFF_WORKLOAD", "OBSERVED_STAFF_REHEARSAL"),
+        "receiver": ("AUTHENTICATED_MARKETING_RECEIVER",),
+    }
+    supported = []
+    for area, allowed in sources.items():
+        evidence = fields(capacity[area], {"source", "evidence_ref", "supported_daily_enquiries"}, CAPACITY_HOLD)
+        daily = evidence["supported_daily_enquiries"]
+        require(evidence["source"] in allowed and reference(evidence["evidence_ref"])
+                and type(daily) is int and daily >= DAILY_ENQUIRY_TARGET, CAPACITY_HOLD)
+        supported.append(daily)
+    require(capacity["staff"]["evidence_ref"] != capacity["receiver"]["evidence_ref"], CAPACITY_HOLD)
+    return min(supported)
+
+
 def check_market_reviews(reviews, markets):
     fields(reviews, set(markets), MARKET_HOLD)
     references = {"factual_review_ref", "regulatory_review_ref", "disclosure_review_ref"}
@@ -164,7 +208,7 @@ def check_ads_review(review, documents, pins):
 
 
 def verify_authority_evidence(documents, pins, ads, *, not_before, now, release=R7_RELEASE):
-    """Check a projection whose file digest and provenance come from the trusted reviewer."""
+    """Check projections whose file digests and provenance come from the trusted reviewer."""
     require(isinstance(documents, dict) and isinstance(pins, dict) and isinstance(ads, dict)
             and digest(pins.get("authority")), AUTHORITY_HOLD)
     authority = fields(documents.get("authority"), {
@@ -180,9 +224,12 @@ def verify_authority_evidence(documents, pins, ads, *, not_before, now, release=
     check_staffing(authority["staffing"], routes, ads.get("schedule_receipt_sha256"))
     check_market_reviews(authority["market_reviews"], markets)
     check_ads_review(authority["ads_review"], documents, pins)
+    supported = check_capacity(documents.get("staffing_capacity"), authority, pins, not_before=not_before, now=now)
     return {
         "status": MATCHED,
         "authority_sha256": pins["authority"],
+        "capacity_evidence_sha256": pins["staffing_capacity"],
+        "supported_daily_enquiries": supported,
         "reviewed_markets": len(markets),
         "covered_routes": len(routes),
         "independently_authenticated_here": False,
