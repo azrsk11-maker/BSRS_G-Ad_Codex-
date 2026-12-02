@@ -1,3 +1,7 @@
+## Full Ads account roster review · 2 December 2026
+
+The integrated off-plan release review now verifies both pinned Campaigns → Settings captures. It compares all 24 campaign IDs and Paused or Removed states with the frozen reference, rechecks the five configured budget pools and binds the current capture to the staged schedule. The 323 off-plan and 101 measurement tests passed. The release review still requires current action-window evidence.
+
 ## Staff and receiver capacity evidence · 2 December 2026
 
 The current release checker now requires separately pinned staff and receiver capacity evidence bound to the account, reviewed budget, authority and Ads schedule. Both observed sources must support 345 enquiries per day under the agreed first-contact target. A reference alone or evidence below the target holds release. The 318 scoped tests passed, including missing, changed and below-target evidence. The actual rehearsal results and receiver capacity still require verification. [Staff evidence](https://github.com/azrsk11-maker/BSRS_G-Ad_Codex-/issues/4) · [Projection contract](../tools/offplan-lead-first/README.md#current-off-plan-release-review)
