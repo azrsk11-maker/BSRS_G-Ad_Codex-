@@ -1,3 +1,7 @@
+## Exact private first-30 reviewer handoff · 2 December 2026
+
+A single checksum-verified private archive now carries the 27 exact corrected drafts, the retained factual references, two prior insertion fragments and a blank decision sheet keyed by each body hash. Earlier approvals remain attached to the original drafts. Three held subjects remain outside the packet. No private draft, workbook, decision data or approval artifact was committed. [Owner review queue](https://github.com/azrsk11-maker/BSRS_G-Ad_Codex-/issues/2#first-30-factual-review-queue--2-december-2026)
+
 ## First-30 contact review variants · 2 December 2026
 
 The 27 active draft subjects now have separate contact-only review variants for the confirmed Real Estate number ending 8663. The offline review checked 54 call and WhatsApp targets, 22 displayed labels and exact restoration of all source bytes. The stock WordPress parser matched all 1,674 blocks after reversal of the contact values. The two prior private approvals stay tied to their original versions. The withdrawn item and two jurisdiction guides remain held. Review the corrected variants at their exact hashes before CMS import or publication. [Owner review queue](https://github.com/azrsk11-maker/BSRS_G-Ad_Codex-/issues/2#first-30-factual-review-queue--2-december-2026)
