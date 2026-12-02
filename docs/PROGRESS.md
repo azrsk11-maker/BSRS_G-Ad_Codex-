@@ -1,3 +1,7 @@
+## Exact first-30 decision intake · 2 December 2026
+
+The returned reviewer CSV now has an offline verifier for the exact private packet, page routes and corrected body hashes. It preserves pending and incomplete entries, keeps factual and insertion choices distinct and omits private review text from output. All 35 focused content-evidence tests passed. Replaying the actual 27-row blank sheet confirmed zero recorded approvals. Identity verification, hosted review and publication remain separate. [Decision intake procedure](../tools/content-evidence/README.md#returned-reviewer-decisions)
+
 ## Localized service protected-intent screen · 2 December 2026
 
 The retained 14,000-row negative research screen now has offline coverage for 4,534 held resale, rentals, seller, landlord and brand placements alongside the earlier 3,266 off-plan placements. The new check returned zero exact lexical matches or PHRASE and BROAD counterfactual matches, and reproduced 58 known control hits. All 420,000 direct matcher calls over ten actual default and local language samples agreed with the indexed results. The 198 technical hold placements remain held. This applies only to the pinned research and draft inputs. No provider applicability, approval or Ads change was established.
