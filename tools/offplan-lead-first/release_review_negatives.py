@@ -1,5 +1,6 @@
 """Check the effective negative inventory against the reviewed off-plan keyword roster."""
 
+from functools import lru_cache
 from pathlib import Path
 import sys
 
@@ -99,13 +100,20 @@ def verify_effective_negatives(documents, pins, *, not_before, now):
     shared_negatives = shared_criteria(inventory["shared_lists"], campaign_ids)
 
     comparisons = 0
+    # Reuse lexical results only inside this review. Each effective pair still
+    # enters its original group, order, count and conflict/ambiguity checks.
+    cached_verdict = lru_cache(maxsize=4096)(review_negative_match)
     for group_id, group in groups.items():
         campaign = group["campaign_id"]
         effective = (account_negatives + campaign_negatives[campaign] + shared_negatives[campaign]
                      + criteria(ad_groups[group_id]))
         for positive_keyword in group["criteria"].values():
+            query = positive_keyword["text"]
+            cacheable = type(query) is str and len(query) <= 512
             for text, match_type in effective:
-                verdict = review_negative_match(text, match_type, positive_keyword["text"])
+                regular_pair = cacheable and type(text) is str and type(match_type) is str
+                matcher = cached_verdict if regular_pair else review_negative_match
+                verdict = matcher(text, match_type, query)
                 require(verdict != ReviewResult.LEXICAL_MATCH, CONFLICT)
                 require(verdict != ReviewResult.HOLD_UNSEGMENTED_HAN, AMBIGUOUS)
                 comparisons += 1

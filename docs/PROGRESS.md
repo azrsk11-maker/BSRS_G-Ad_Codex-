@@ -1,3 +1,9 @@
+## Reuse exact keyword checks within one review · 3 December 2026
+
+The effective negative verifier reuses exact lexical verdicts within one invocation. It still evaluates all campaign- and group-bound pairs in the original order and retains separate conflict and unsegmented Han holds. With the archived UAE wording in a synthetic review envelope, 64 checks produced the same result with 32 rather than 64 matcher executions. The median for 150 invocations fell from 0.260 to 0.144 seconds across five alternating pairs. The pinned keyword matcher stayed unchanged.
+
+The independent local five-market reference replay traverses the same 5,502,000 matcher calls by negative first. Median replay time fell from 22.93 to 6.63 seconds across two paired fresh workers. Both orders reproduced the exact output bytes, all 131 lexical sequences and the 58-hit control. These are measured offline verification timings. No provider state or eligibility changed.
+
 ## Five-market off-plan Planner coverage · 3 December 2026
 
 The exact five-market roster contains 16 saved UAE, 336 held international and 46 separately held Hindi placements. Five retained country-and-language Planner captures bind 20 direct supplied terms to 40 international placements. Five terms carry numeric estimates, including one explicit zero. Twelve have displayed ranges only, and three returned without a recovered volume. Historical UAE wording matches and generated ideas stay outside those direct-seed totals.
