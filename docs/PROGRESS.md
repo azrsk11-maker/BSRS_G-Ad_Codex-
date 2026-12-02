@@ -1,3 +1,9 @@
+## Off-plan Trends phrase review · 3 December 2026
+
+Sixteen retained priority phrases have bounded review dispositions across the UAE, India and Germany. Two new UAE spellings and word orders map to the wording of an existing saved UAE Exact and Phrase keyword. Other rows preserve whether property location, buying intent, completion stage, or property type is unspecified. Two literals already occur in the provisional queue. No volume or CPC was imputed. The private replay reproduced the full review in 0.610 seconds. No new canonical, admission or Ads change occurred. [Close variant guidance](https://support.google.com/google-ads/answer/9342105) · [Trends source definitions](https://support.google.com/trends/answer/4355000)
+
+The 40 French and German Trends literals and 42 market occurrences had zero lexical hits against the pinned 14,000-row research negative corpus in 588,000 pairs per mode. The direct Source matcher agreed on the two German purchase phrases across 84,000 calls. The known retained hit control passed. The research scope applies to rental slot `BSRE-C0301`. Live effective exclusions and all admission gates remain open.
+
 ## Inherited location and feed asset-set evidence · 3 December 2026
 
 The off-plan read-only asset audit now prepares three scoped Ads Search reads for account, campaign and ad-group set links. Complete captures identify deduplicated enabled sets and yield paired metadata and member reads. Missing pages, foreign ownership, status ambiguity and mismatched set or asset IDs hold the review. The captures support inspection of inherited page URLs and location Place IDs. A successful read leaves actual asset approval, automatic asset configuration, Business Profile ownership, advertiser verification and activation open. [Evidence procedure](../tools/offplan-lead-first/README.md#read-inherited-location-and-feed-asset-sets)
