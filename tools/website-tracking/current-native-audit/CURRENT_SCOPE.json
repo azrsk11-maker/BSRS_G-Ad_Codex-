@@ -220,10 +220,14 @@
         "sha256": "1ba30b03d86114fa86d2092e319afda0cfd3957fbfab4300ae5bb5cacdddc52b"
       },
       "after": {
-        "bytes": 31200,
-        "sha256": "608199f32e0c4ba39a2371899158c24c1aa028980112e6fea6ea2439477b6748"
+        "bytes": 32419,
+        "sha256": "77846ff99a719ed479e724d8a88b705729c5d9cbce5ffeb341f5d491f8b65708"
       },
       "inverse_edits": [
+        {
+          "before": "\n    def test_attribution_after_qualification_is_not_rounded_into_eligibility(self):\n        from qualification_core import _inspect\n\n        for separator in (\".\", \",\"):\n            with self.subTest(separator=separator):\n                parts = fixture()\n                ledger, purpose, binding, _ = parts\n                purpose[0][\"attribution_captured_at_utc\"] = f\"2026-11-01T08:00:00{separator}123455000Z\"\n                report, preview, _ = _inspect(ledger, binding, purpose, NOW)\n                self.assertEqual(report[\"export_held\"], [])\n                self.assertEqual(len(preview[\"rows\"]), 1)\n                candidate, = snapshot(parts).evaluate(NOW)[\"candidates\"].values()\n                self.assertEqual(candidate[\"holds\"], [])\n\n                purpose[0][\"attribution_captured_at_utc\"] = f\"2026-11-01T08:00:00{separator}1234567Z\"\n                report, preview, _ = _inspect(ledger, binding, purpose, NOW)\n                self.assertEqual(preview[\"rows\"], [])\n                self.assertIn(\"INVALID_PURPOSE_TIMESTAMP\", report[\"export_held\"][0][\"codes\"])\n                with self.assertRaisesRegex(source.SourceError, \"INPUT_OR_VALIDATION_ERROR\"):\n                    snapshot(parts).evaluate(NOW)\n",
+          "after": ""
+        },
         {
           "before": "import tempfile\nimport unittest\nfrom unittest.mock import patch\n\nimport source_queue as source\n",
           "after": "import tempfile\nimport unittest\n\nimport source_queue as source\n"

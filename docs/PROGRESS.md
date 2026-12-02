@@ -1,3 +1,7 @@
+## Exact native audit source binding · 3 December 2026
+
+The private audit preparation for the current off-plan integration exposed a stale test-file pin. The auditor now restores the exact frozen bytes across the later queue timestamp regression. The full source binding succeeds against verification draft #116 while preserving 13 inverse paths and all historical assertions. The isolated native run and raw-log audit remain separate. [Audit procedure](../tools/website-tracking/current-native-audit/README.md)
+
 ## Direct GA4 import check · 2 December 2026
 
 The release review checks the Real Estate account's conversion ownership and searches the owned GA4 property's Ads imports for the exact `generate_lead` event. Enabled duplicates hold even when the native action is Secondary. Hidden and removed imports are inactive. All 373 off-plan tests passed, including 12 focused cases. Fresh authenticated Ads rows are still needed. [Capture procedure](../tools/offplan-lead-first/README.md#check-the-owned-ga4-event-for-a-direct-ads-import)
