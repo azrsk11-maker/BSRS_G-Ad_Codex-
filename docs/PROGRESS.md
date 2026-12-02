@@ -1,3 +1,7 @@
+## Receiver quota diagnostic for staffed launch · 2 December 2026
+
+The Apps Script editor helper reads the remaining recipient slots and logs the count with its UTC observation time. Five isolated tests passed, including invalid quota and provider exceptions. The receiver's deployed Version 2 source remains pinned. An authenticated sample from the existing Marketing trigger owner is still needed, alongside actual shift delivery and staffing evidence. [Diagnostic instructions](../tools/offplan-lead-first/README.md#read-the-receiver-recipient-quota)
+
 ## Hindi intake privacy notice draft · 2 December 2026
 
 The Hindi review block translates the complete property-enquiry notice and adds a first-layer disclosure for the Hindi off-plan form's intake-only behavior. It carries the original effective date, enquiry handling, closure-based retention and Marketing contact. An opt-in preview validates the separate draft while the three current release notice blocks retain their exact bytes. All 324 off-plan tests passed. The stock WordPress 7.1.5 parser and serializer reproduced the 10,452-byte Hindi editor block. Human wording review, native notice binding and hosted acceptance remain open. [Draft review instructions](../tools/offplan-lead-first/privacy-addendum/README.md#review-the-hindi-intake-notice)

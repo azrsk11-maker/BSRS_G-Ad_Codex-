@@ -86,6 +86,14 @@ Use a fresh authenticated Google Ads budget readback to build `ads_budget_assign
 
 For postlaunch reconciliation, supply `ads_serving_budget_assignments` in the same format. Bind it to the serving Settings capture. The observed resources, amounts and assignments must match the verified paused configuration.
 
+### Read the receiver recipient quota
+
+The [manual diagnostic](receiver-quota/inspect.gs) uses the same MailApp quota method as the existing receiver. It produces one execution-log entry containing its schema, UTC observation time and remaining recipient slots. It accesses no workbook, intake records or mailbox contents. [Google MailApp recipient quota](https://developers.google.com/apps-script/reference/mail/mail-app#getRemainingDailyQuota())
+
+After review and authorization to add the separate file to the existing Apps Script project, verify the Marketing trigger owner in the native UI. Run `inspectBsreReceiverMailQuota` from the editor as that account. Preserve the existing manifest, scopes, triggers and deployment. If Google requests a new permission, stop and retain the existing project configuration. Store the aggregate log privately with the verified trigger owner, project and observation time. Use the same time window as the shift and carry-in review.
+
+The result is the remaining recipient quota for that execution. Receiver capacity evidence still needs the same-period queue, existing commitments and actual delivery timing. The current receiver defers a quota-blocked row for 60 minutes. The staff review must account for whether enquiries can meet the 30-minute first-contact target when email is delayed. [Google Apps Script quotas](https://developers.google.com/apps-script/guides/services/quotas)
+
 ### Official Google Ads readback
 
 The [MCP ToolsConfig](official-ads-tools-config.yaml) is for the official Google Ads MCP 0.0.6 server. Set `GOOGLE_ADS_MCP_TOOLS_CONFIG` to its absolute path when using an authorized connection. The tool inventory should contain only `search_search` and `metadata_get_resource_metadata`. The YAML controls exposed tools. Google Ads credentials control account access. [Official MCP server](https://github.com/googleads/google-ads-mcp)
