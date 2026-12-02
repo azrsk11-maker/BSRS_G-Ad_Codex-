@@ -1,3 +1,7 @@
+## Accepted-enquiry bidding guard · 2 December 2026
+
+The off-plan release now requires native evidence that the accepted-enquiry action is Secondary and outside any selected campaign's custom bidding goal. The checker requires a complete selected campaign roster and action membership for any attached custom goal. All 361 off-plan tests passed. Authenticated goal evidence and launch review remain open. [Capture and campaign checks](../tools/offplan-lead-first/README.md#verify-the-selected-campaigns-conversion-goals)
+
 ## Postlaunch conversion reconciliation · 2 December 2026
 
 The combined release review now reruns the standalone checks against the pinned paid click, signed receipt and Ads conversion. It binds the approved action and verified live GTM version and checks one attributed conversion and zero duplicates. Nine independently repinned contradictory provider observations held. All 351 off-plan and 101 measurement tests passed. Live event-level attribution is still unverified. [Postlaunch evidence contract](../tools/offplan-lead-first/README.md#current-off-plan-release-review)

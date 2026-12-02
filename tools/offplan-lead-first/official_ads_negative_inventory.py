@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 import re
 
-from ads_search_pages import complete_rows
+from ads_search_pages import complete_rows, search_request as search
 from check_ads_settings_readback import pinned_capture
 from check_official_ads_readback import ACCOUNT, CUSTOMER
 from check_offplan_activation_scope import valid_group_id
@@ -24,13 +24,6 @@ LIST_TYPES = {ACCOUNT_TYPE, CAMPAIGN_TYPE, "BRANDS", "NEGATIVE_PLACEMENTS", "RET
               "VERTICAL_ADS_ITEM_GROUP_RULE_LIST", "WEBPAGES"}
 SET_FIELDS = ("resource_name", "id", "type", "status", "member_count")
 CRITERION_FIELDS = ("resource_name", "criterion_id", "type", "keyword.text", "keyword.match_type")
-
-
-def search(owner, resource, fields, condition, attributed=()):
-    select = ", ".join([*(f"{resource}.{field}" for field in fields), *attributed])
-    query = f"SELECT {select} FROM {resource} WHERE {condition}"
-    return {"method": "POST", "url": f"https://googleads.googleapis.com/v26/customers/{owner}/googleAds:search",
-            "body": {"query": query, "searchSettings": {"returnTotalResultsCount": True}}}
 
 
 def resource_name(owner, collection, identity):
