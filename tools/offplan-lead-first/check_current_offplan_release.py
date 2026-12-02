@@ -7,8 +7,9 @@ import json
 from math import isfinite
 from pathlib import Path
 import re
+import sys
 
-from check_ads_settings_readback import CAPTURE_TIME_FORMAT
+from check_ads_settings_readback import CAPTURE_TIME_FORMAT, read_plan
 from check_hosted_native_routes import INDIA, SITE, UAE
 from check_offplan_activation_scope import MATCHED as ADS_SCOPE_MATCHED
 from check_offplan_ad_destinations import DUBAI
@@ -29,6 +30,12 @@ from release_review_hosted import (
 )
 from release_review_negatives import DOCUMENT as NEGATIVE_INVENTORY_DOCUMENT, verify_effective_negatives
 from release_review_provider_health import PROVIDER_HEALTH_DOCUMENT, verify_provider_health
+
+sys.path.insert(0, str(Path(__file__).with_name("measurement-release")))
+try:
+    from check_provider_receipt import verify_paid
+finally:
+    sys.path.pop(0)
 
 
 REVIEW_SCHEMA = "bsre.offplan.current-release-review.v1"
@@ -58,6 +65,7 @@ POSTLAUNCH_DOCUMENTS = ("ads_serving", "ads_serving_destinations", "provider_pai
 INDIA_POSTLAUNCH_DOCUMENTS = POSTLAUNCH_DOCUMENTS[:2] + ("india_provider_paid_receipt", "india_provider_paid_evidence")
 SERVING_BUDGET_DOCUMENT = "ads_serving_budget_assignments"
 KEYWORD_URL_DOCUMENTS = ("ads_url_options_capture", "ads_keyword_review")
+FIXTURE_GTM_VERSION = "2"
 DOCUMENTS = (
     {TECHNICAL_DOCUMENT, PROVIDER_HEALTH_DOCUMENT, DISCOVERY_DOCUMENT} | set(ADS_DOCUMENTS) | set(HOSTED_DOCUMENTS) |
     set(MEASUREMENT_DOCUMENTS) | set(INDIA_MEASUREMENT_DOCUMENTS) | set(GERMAN_MEASUREMENT_DOCUMENTS) |
@@ -201,7 +209,7 @@ def section(documents, needed, evaluate, *, prerequisite=True):
     return {"status": "MATCHED", "evidence": evidence}
 
 
-def verify_postlaunch(documents, pins, ads, now, *, route=UAE, release=R7_RELEASE):
+def verify_postlaunch(documents, pins, ads, now, *, configured_at, live_gtm_version, route=UAE, release=R7_RELEASE):
     require(route in (UAE, INDIA))
     india = route == INDIA
     country = "IN" if india else "AE"
@@ -235,35 +243,33 @@ def verify_postlaunch(documents, pins, ads, now, *, route=UAE, release=R7_RELEAS
             and outcome["configuration_sha256"] == configuration_pin
             and outcome["paid_sha256"] == pins[paid_name] and outcome["activation_authorized"] is False)
     click = paid["paid_click"]
-    receipt = paid["receipt"]
+    bindings = None
     if india:
         bindings = {
             "route_path": INDIA, "scope_sha256": pins["ads_scope"], "ads_staged_sha256": pins["ads_staged"],
             "ads_destination_review_sha256": pins["ads_destination_review"],
             "ads_destinations_sha256": pins["ads_destinations"],
         }
-        require(all(paid[key] == outcome[key] == value for key, value in bindings.items())
-                and type(receipt["page_id"]) is int and receipt["page_id"] == INDIA_PAGE_ID)
-    require(paid["schema"] == "bsre.offplan.genuine-paid-receipt.v1" and paid["configuration_sha256"] == configuration_pin
-            and click["account"] == ads["account_id"] and click["url"] == receipt["url"] == SITE + route
-            and receipt["record_kind"] == "GENUINE_ENQUIRY" and receipt["measurement_eligible"] is True
-            and receipt["archive_sha256"] == release.forward_sha256 and receipt["replayed"] is False
-            and any(row["country"] == country and all(row[key] == click[key] for key in ("campaign_id", "ad_group_id", "ad_id"))
-                    and row["final_url"] == click["url"] for row in documents["ads_destination_review"]["ads"]))
-    if release in STRICT_RELEASES:
-        page_id = INDIA_PAGE_ID if india else CANONICAL_PAGE_ID
-        transaction = receipt["transaction_id_sha256"]
-        require(type(receipt["page_id"]) is int and receipt["page_id"] == page_id
-                and digest(transaction) and transaction != EXCLUDED_TEST_TRANSACTION_SHA256
-                and paid["provider"]["transaction_id_sha256"] == transaction)
+        require(all(outcome[key] == value for key, value in bindings.items()))
+    identity_fields = ("campaign_id", "ad_group_id", "ad_id")
+    url = SITE + route
+    approved = {tuple(row[key] for key in identity_fields) for row in documents["ads_destination_review"]["ads"]
+                if row["country"] == country and row["final_url"] == url}
+    identity = tuple(click[key] for key in identity_fields)
+    require(identity in approved and type(paid["receipt"]["page_id"]) is int)
+    plan, _ = read_plan()
+    scope = {"account": ads["account_id"], "action_id": plan["accepted_conversion_policy"]["action_id"],
+             "url": url, "page_id": INDIA_PAGE_ID if india else CANONICAL_PAGE_ID,
+             "approved_ads": approved, **dict(zip(identity_fields, identity))}
+    verify_paid(paid, configuration_pin, scope, configured_at, live_gtm_version, EXCLUDED_TEST_TRANSACTION_SHA256, now,
+                forward_sha256=release.forward_sha256, binding=bindings)
     staged_at = instant(before["latest_readback_utc"])
     paused_ads_at = instant(documents["ads_destinations"]["latest_ad_readback_utc"])
     serving_window = instant(transitions["not_before_utc"])
     require(staged_at <= paused_ads_at < serving_window <= instant(serving["earliest_readback_utc"])
             <= instant(serving["latest_readback_utc"])
             <= instant(transitions["latest_ad_readback_utc"]) <= now
-            and serving_window <= instant(click["clicked_at_utc"]) <= instant(receipt["accepted_at_utc"])
-            <= instant(paid["provider"]["conversion_at_utc"]) <= now)
+            and serving_window <= instant(click["clicked_at_utc"]))
     _, pools, _, _ = planned_scope(documents["ads_scope"])
     budgets = documents[SERVING_BUDGET_DOCUMENT]
     check_budget_assignments(budgets, serving, ads["account_id"], pools,
@@ -333,19 +339,20 @@ def verify_archived_postlaunch(documents, pins, ads, *, not_before, now, route, 
     verify_discovery_evidence(documents, pins, ads, hosted, not_before=not_before, now=serving_window, release=release)
     configuration = verify_measurement_evidence(
         documents, pins, ads, hosted, not_before=not_before, now=serving_window, release=release, fixture=fixture,
+        require_native_gtm=not fixture,
     )
     require(route in configuration["configured_routes"] and not configuration["provider_binding_holds"])
     verify_provider_health(documents, pins, ads, configuration, not_before=not_before, now=serving_window)
-    if release in STRICT_RELEASES and not fixture:
-        paid_name = (INDIA_POSTLAUNCH_DOCUMENTS if route == INDIA else POSTLAUNCH_DOCUMENTS)[-1]
-        require(documents[paid_name]["provider"]["live_gtm_version"]
-                == configuration["native_gtm_publication"]["live_version_id"])
-    return verify_postlaunch(documents, pins, ads, now, route=route, release=release)
+    live_gtm_version = (FIXTURE_GTM_VERSION if fixture else configuration["native_gtm_publication"]["live_version_id"])
+    return verify_postlaunch(documents, pins, ads, now, route=route, release=release,
+        configured_at=instant(configuration["configured_routes"][route]["observed_at_utc"]),
+        live_gtm_version=live_gtm_version)
 
 
 def postlaunch_section(documents, pins, names, ads, *, not_before, now, fixture, route, release=R7_RELEASE):
-    needed = (*names, SERVING_BUDGET_DOCUMENT, *ADS_DOCUMENTS, *KEYWORD_URL_DOCUMENTS, *HOSTED_DOCUMENTS, DISCOVERY_DOCUMENT,
-              *measurement_documents(ads, release=release, fixture=fixture), PROVIDER_HEALTH_DOCUMENT)
+    needed = (*names, SERVING_BUDGET_DOCUMENT, *ADS_DOCUMENTS, *KEYWORD_URL_DOCUMENTS, NEGATIVE_INVENTORY_DOCUMENT,
+              *HOSTED_DOCUMENTS, DISCOVERY_DOCUMENT, *measurement_documents(ads, release=release, fixture=fixture),
+              *(() if fixture or release in STRICT_RELEASES else GTM_PUBLICATION_DOCUMENTS), PROVIDER_HEALTH_DOCUMENT)
     result = section(
         documents, needed,
         lambda: verify_archived_postlaunch(documents, pins, ads, not_before=not_before, now=now, route=route,

@@ -11,6 +11,7 @@ from unittest.mock import patch
 import check_current_offplan_release as checker
 import check_offplan_url_options as url_options
 import release_review_hosted as hosted_review
+from check_ads_settings_readback import read_plan
 from release_review_ads import verify_ads_evidence
 from release_review_hosted import DESTINATION_SHA256
 from release_review_negatives import SCHEMA as NEGATIVE_SCHEMA, SOURCE as NEGATIVE_SOURCE
@@ -498,9 +499,6 @@ class CurrentOffplanReleaseTests(TestCase):
                 capture_pin = self.bind_native_gtm(docs, published=published, time=time)
                 pin, pins = self.make_review(docs, scope="business", release=release)
                 self.add_paid(docs, pins, checker.UAE, 1000, release=release)
-                paid = docs["provider_paid_evidence"]
-                paid["provider"]["live_gtm_version"] = "2"
-                docs["provider_paid_receipt"]["paid_sha256"] = self.write("provider_paid_evidence", paid)
                 pin, _ = self.make_review(docs, scope="business", release=release)
                 with patch.object(hosted_review, "GTM_CAPTURE_SHA256", capture_pin):
                     report = self.report(pin)
@@ -512,6 +510,7 @@ class CurrentOffplanReleaseTests(TestCase):
         self.assertEqual(unrecognized_capture["prelaunch"]["measurement_configuration"]["status"], "HOLD")
         self.assertEqual(unrecognized_capture["postlaunch"]["status"], "HOLD")
 
+        paid = docs["provider_paid_evidence"]
         paid["provider"]["live_gtm_version"] = "3"
         docs["provider_paid_receipt"]["paid_sha256"] = self.write("provider_paid_evidence", paid)
         pin, _ = self.make_review(docs, scope="business", release=release)
@@ -526,6 +525,7 @@ class CurrentOffplanReleaseTests(TestCase):
         config = "india_provider_configuration" if india else "provider_configuration"
         outcome, paid = (checker.INDIA_POSTLAUNCH_DOCUMENTS if india else checker.POSTLAUNCH_DOCUMENTS)[2:]
         account = docs["ads_staged"]["account_id"]
+        action_id = read_plan()[0]["accepted_conversion_policy"]["action_id"]
         ad = next(row for row in docs["ads_destination_review"]["ads"] if row["final_url"] == checker.SITE + route)
         bindings = {
             "route_path": route, "scope_sha256": pins["ads_scope"], "ads_staged_sha256": pins["ads_staged"],
@@ -536,23 +536,33 @@ class CurrentOffplanReleaseTests(TestCase):
                    "latest_readback_utc": utc("19:48:00"),
                    "settings_capture_sha256": "1" * 64,
                    "enabled_daily_budget_aed": budget}
+        click_link = {"click_id_kind": "gclid", "click_id_sha256": "4" * 64}
+        transaction = {"transaction_id_sha256": "6" * 64}
         paid_data = {
             **bindings, "schema": "bsre.offplan.genuine-paid-receipt.v1", "configuration_sha256": pins[config],
-            "paid_click": {**{key: ad[key] for key in ("campaign_id", "ad_group_id", "ad_id")},
-                           "url": ad["final_url"], "account": account, "clicked_at_utc": utc("19:48:05")},
-            "receipt": {"url": ad["final_url"], "record_kind": "GENUINE_ENQUIRY", "measurement_eligible": True,
-                        "archive_sha256": release.forward_sha256, "replayed": False,
-                        "accepted_at_utc": utc("19:48:15")},
-            "provider": {"conversion_at_utc": utc("19:49:22")},
+            "paid_click": {
+                **click_link, **{key: ad[key] for key in ("campaign_id", "ad_group_id", "ad_id")},
+                "url": ad["final_url"], "account": account, "clicked_at_utc": "2026-11-27T19:48:05Z",
+                "provenance": "AUTHENTICATED_GOOGLE_ADS_PAID_CLICK_READBACK",
+                "observed_at_utc": "2026-11-27T19:49:30Z", "source_evidence_sha256": "3" * 64,
+            },
+            "receipt": {
+                **click_link, **transaction, "url": ad["final_url"],
+                "page_id": checker.INDIA_PAGE_ID if india else checker.CANONICAL_PAGE_ID,
+                "record_kind": "GENUINE_ENQUIRY", "measurement_eligible": True,
+                "archive_sha256": release.forward_sha256, "replayed": False,
+                "accepted_at_utc": "2026-11-27T19:48:15Z", "provenance": "VERIFIED_SIGNED_INTAKE_RECEIPT",
+                "observed_at_utc": "2026-11-27T19:49:31Z", "source_evidence_sha256": "5" * 64,
+            },
+            "provider": {
+                **click_link, **transaction, "account": account, "action_id": action_id,
+                "destination_sha256": DESTINATION_SHA256, "live_gtm_version": checker.FIXTURE_GTM_VERSION,
+                "conversion_at_utc": "2026-11-27T19:49:22Z",
+                "provenance": "AUTHENTICATED_GOOGLE_ADS_ATTRIBUTION_AND_DEDUPLICATION",
+                "observed_at_utc": "2026-11-27T19:49:32Z", "source_evidence_sha256": "7" * 64,
+                "producer": "NATIVE_WEBSITE_ACTION", "attributed_count": 1, "duplicate_count": 0,
+            },
         }
-        if india:
-            paid_data["receipt"]["page_id"] = checker.INDIA_PAGE_ID
-        if release == checker.PHONE_RELEASE:
-            paid_data["receipt"].update(
-                page_id=checker.INDIA_PAGE_ID if india else checker.CANONICAL_PAGE_ID,
-                transaction_id_sha256="6" * 64,
-            )
-            paid_data["provider"]["transaction_id_sha256"] = "6" * 64
         pins["ads_serving"] = self.write("ads_serving", serving)
         pins[paid] = self.write(paid, paid_data)
         docs.update(
@@ -571,7 +581,8 @@ class CurrentOffplanReleaseTests(TestCase):
         docs[outcome] = {
             **bindings, "status": "MATCHED_GENUINE_PAID_RECEIPT_EVIDENCE", "configuration_evidence_matched": True,
             "paid_attribution_evidence_matched": True, "configuration_sha256": pins[config],
-            "paid_sha256": pins[paid], "activation_authorized": False,
+            "paid_sha256": pins[paid], "provider_independently_checked": False,
+            "launch_ready": False, "activation_authorized": False,
         }
         serving_budgets = deepcopy(docs["ads_budget_assignments"])
         serving_budgets.update(settings_capture_sha256=serving["settings_capture_sha256"],
@@ -586,7 +597,9 @@ class CurrentOffplanReleaseTests(TestCase):
         ads = verify_ads_evidence(docs, pins, not_before=checker.instant(utc("19:00:00")), now=self.now)
         pins["provider_configuration"] = "a" * 64
         self.add_paid(docs, pins, checker.UAE, 1000)
-        self.assertEqual(checker.verify_postlaunch(docs, pins, ads, self.now),
+        configuration = {"configured_at": checker.instant(utc("19:43:00")),
+                         "live_gtm_version": checker.FIXTURE_GTM_VERSION}
+        self.assertEqual(checker.verify_postlaunch(docs, pins, ads, self.now, **configuration),
                          {"supported_route": checker.UAE, "genuine_paid_receipt_matched": True})
         for name, key, value in (("ads_serving", "enabled_daily_budget_aed", 2500),
                                  ("ads_serving", "earliest_readback_utc", utc("19:46:59")),
@@ -596,15 +609,49 @@ class CurrentOffplanReleaseTests(TestCase):
             altered = deepcopy(docs)
             altered[name][key] = value
             with self.assertRaises(ValueError):
-                checker.verify_postlaunch(altered, pins, ads, self.now)
+                checker.verify_postlaunch(altered, pins, ads, self.now, **configuration)
         changed_budget = deepcopy(docs)
         assignment = changed_budget[checker.SERVING_BUDGET_DOCUMENT]["assignments"]["AE"]
         assignment["budget_resource_name"] = assignment["budget_resource_name"].rsplit("/", 1)[0] + "/999888777"
         with self.assertRaises(ValueError):
-            checker.verify_postlaunch(changed_budget, pins, ads, self.now)
-        docs["provider_paid_evidence"]["paid_click"]["clicked_at_utc"] = utc("19:46:00")
+            checker.verify_postlaunch(changed_budget, pins, ads, self.now, **configuration)
+        docs["provider_paid_evidence"]["paid_click"]["clicked_at_utc"] = "2026-11-27T19:46:00Z"
         with self.assertRaises(ValueError):
-            checker.verify_postlaunch(docs, pins, ads, self.now)
+            checker.verify_postlaunch(docs, pins, ads, self.now, **configuration)
+
+    def test_business_successor_rechecks_repinned_paid_provider_observations(self):
+        release = checker.WITHDRAWAL_REVIEW_RELEASE
+        docs = self.full_prelaunch_fixture(release)
+        capture_pin = self.bind_native_gtm(docs)
+        _, pins = self.make_review(docs, scope="business", release=release)
+        self.add_paid(docs, pins, checker.UAE, 1000, release=release)
+        with patch.object(hosted_review, "GTM_CAPTURE_SHA256", capture_pin):
+            pin, _ = self.make_review(docs, scope="business", release=release)
+            report = self.report(pin)
+            self.assertEqual(report["postlaunch"]["status"], "MATCHED")
+            for field, value in (
+                ("account", "000-000-0000"),
+                ("action_id", "1234567890"),
+                ("destination_sha256", "f" * 64),
+                ("provenance", "AUTHENTICATED_GOOGLE_ADS_AGGREGATE_ACTION_REPORT"),
+                ("source_evidence_sha256", docs["provider_paid_evidence"]["receipt"]["source_evidence_sha256"]),
+                ("click_id_sha256", "f" * 64),
+                ("producer", "GA4_IMPORT"),
+                ("attributed_count", 0),
+                ("duplicate_count", 2),
+            ):
+                with self.subTest(field=field):
+                    altered = deepcopy(docs)
+                    paid = altered["provider_paid_evidence"]
+                    paid["provider"][field] = value
+                    altered["provider_paid_receipt"]["paid_sha256"] = self.write("provider_paid_evidence", paid)
+                    pin, _ = self.make_review(altered, scope="business", release=release)
+                    report = self.report(pin)
+                    self.assertEqual(report["prelaunch"]["measurement_configuration"]["status"], "MATCHED")
+                    self.assertEqual(report["postlaunch"], {
+                        "status": "HOLD", "reason": "INCONSISTENT_OR_OUT_OF_SCOPE_EVIDENCE",
+                    })
+                    self.assert_no_authority(report)
 
     def test_phone_archived_review_preserves_genuine_paid_boundary(self):
         release = checker.PHONE_RELEASE

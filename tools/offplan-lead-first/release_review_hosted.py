@@ -501,7 +501,8 @@ def _verify_granted_ads_transport(row, path, page_id, configuration, earliest, l
     return row["source_evidence_sha256"]
 
 
-def verify_measurement_evidence(documents, pins, ads, hosted, *, not_before, now, release=R7_RELEASE, fixture=False):
+def verify_measurement_evidence(documents, pins, ads, hosted, *, not_before, now, release=R7_RELEASE, fixture=False,
+                                require_native_gtm=False):
     """Check deployed privacy without sending conversions and match supported prelaunch configuration."""
     earliest, latest = _bounds(not_before, now)
     selected = _selected_routes(ads)
@@ -555,8 +556,8 @@ def verify_measurement_evidence(documents, pins, ads, hosted, *, not_before, now
     supported_routes = (UAE, INDIA)
     if release in STRICT_RELEASES:
         supported_routes += tuple(regional_measurement_documents(release))
-        if not fixture:
-            gtm_publication = _gtm_publication(documents, pins, cutover_at, observed)
+    if not fixture and (release in STRICT_RELEASES or require_native_gtm):
+        gtm_publication = _gtm_publication(documents, pins, cutover_at, observed)
     for path in supported_routes:
         if path in selected:
             configured[path] = _provider_configuration(
