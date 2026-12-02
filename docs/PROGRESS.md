@@ -1,3 +1,7 @@
+## UAE Arabic off-plan intake privacy draft · 3 December 2026
+
+The opt-in Arabic draft translates the pinned English notice and adds the form-specific intake disclosure. Stock WordPress 7.1.5 parsed and serialized one 6,792-byte HTML block without changing it. The four existing localized previews remained byte-identical. The exact block still needs language and privacy review, a native notice ID and verified hosted linkage. [Draft and review instructions](../tools/offplan-lead-first/privacy-addendum/README.md#review-the-uae-arabic-intake-notice)
+
 ## One bounded enquiry retry for explicit receiver contention · 3 December 2026
 
 An exact 0.2.35 derivation prepares review files for a single automatic retry after an explicit receiver BUSY. The original body, UUID, consent choice and endpoint stay bound. Edits, consent or page changes and a stale delay cancel the automatic request. An ambiguous response or a second busy response stays manual. The seven exact browser scripts passed 26 checks across ten route configurations. The derived PHP mapper passed 11 cases. This prepares a separate review and leaves the installed behavior, approved website package, receiver and Ads unchanged. [Review and test procedure](../tools/offplan-lead-first/receiver-busy-retry/README.md)

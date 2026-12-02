@@ -78,6 +78,27 @@ class LocalizedPrivacyEvidenceTest(unittest.TestCase):
         self.assertEqual([link.attrib["href"] for link in article.iter("a")],
                          ["mailto:marketing@blackswanrealestate.ae"] * 3)
 
+    def test_arabic_draft_is_opt_in_rtl_and_outside_the_release_inventory(self):
+        with TemporaryDirectory() as out:
+            subprocess.run([sys.executable, "-B", str(PREVIEW_SCRIPT), "--include-arabic-draft", "--out", out],
+                           check=True, capture_output=True)
+            drafts = {path.name.removeprefix("PROPERTY-ENQUIRY-NOTICE.").removesuffix(".draft.html"):
+                      path.read_bytes().decode("utf-8") for path in Path(out).glob("*.draft.html")}
+        arabic = drafts.pop("ar-AE")
+        self.assertEqual(drafts, reviewed_blocks())
+        self.assertNotIn("ar-AE", NOTICE_DRAFT_PINS)
+        self.assertNotIn("/off-plan-dubai-ar-ae/", LOCALIZED_PRIVACY_ROUTES)
+        self.assertTrue(arabic.startswith(WORDPRESS_BLOCK_START) and arabic.endswith(WORDPRESS_BLOCK_END))
+        article = ElementTree.fromstring(arabic.removeprefix(WORDPRESS_BLOCK_START).removesuffix(WORDPRESS_BLOCK_END))
+        self.assertEqual((article.attrib["lang"], article.attrib["dir"]), ("ar-AE", "rtl"))
+        self.assertEqual(article[11].tag, "section")
+        self.assertEqual((article[11].attrib["lang"], article[11].attrib["dir"]), ("ar-AE", "rtl"))
+        self.assertEqual(article[11][0].attrib["id"], DISCLOSURE_ID)
+        self.assertEqual(article[12].tag, "h2")
+        self.assertEqual([link.attrib["href"] for link in article.iter("a")],
+                         ["mailto:marketing@blackswanrealestate.ae"] * 3)
+        self.assertEqual([link.attrib["dir"] for link in article.iter("a")], ["ltr"] * 3)
+
     def test_actual_reviewed_blocks_and_public_articles_for_all_three_routes(self):
         for path, link_count in ((DE, 1), (FR, 0), (TW, 0)):
             with self.subTest(path=path):
