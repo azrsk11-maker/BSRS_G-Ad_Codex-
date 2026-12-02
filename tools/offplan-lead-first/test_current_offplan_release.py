@@ -14,7 +14,7 @@ import release_review_hosted as hosted_review
 from release_review_ads import verify_ads_evidence
 from release_review_hosted import DESTINATION_SHA256
 from test_release_review_ads import evidence as staged_evidence, utc
-from test_release_review_authority import fixture as authority_fixture
+from test_release_review_authority import capacity_fixture, fixture as authority_fixture
 from test_release_review_discovery import discovery_document
 from test_release_review_hosted import fixture as hosted_fixture
 from test_release_review_hosted import gtm_publication_fixture
@@ -234,12 +234,40 @@ class CurrentOffplanReleaseTests(TestCase):
         authority["ads_review"].update(staged_receipt_sha256=pins["ads_staged"],
                                        settings_capture_sha256=inputs["ads_staged"]["settings_capture_sha256"],
                                        destination_receipt_sha256=pins["ads_destinations"])
-        inputs.update(hosted, authority=authority, technical_preflight=technical_receipt(release))
+        inputs.update(hosted, authority=authority, technical_preflight=technical_receipt(release),
+                      staffing_capacity=capacity_fixture(authority, self.write("authority", authority)))
         inputs[checker.DISCOVERY_DOCUMENT] = public_discovery(
             ads["scope_sha256"], hosted_pin, hosted["hosted_route_receipt"]["public_routes"], release=release,
         )
         inputs[checker.PROVIDER_HEALTH_DOCUMENT] = healthy_provider(ads, {checker.UAE: config_pin})
         return inputs
+
+    def test_full_release_holds_without_pinned_capacity_or_below_the_target(self):
+        inputs = self.full_prelaunch_fixture()
+        capacity = inputs.pop("staffing_capacity")
+        pin, _ = self.make_review(inputs)
+        result = self.report(pin)
+        gate = result["prelaunch"]["owner_staff_market_and_review"]
+        self.assertEqual(gate["status"], "HOLD")
+        self.assertEqual(gate["missing"], ["staffing_capacity"])
+        self.assert_no_authority(result)
+
+        inputs["staffing_capacity"] = capacity
+        capacity["receiver"]["supported_daily_enquiries"] = 344
+        pin, _ = self.make_review(inputs)
+        result = self.report(pin)
+        self.assertEqual(result["prelaunch"]["paused_ads"]["status"], "MATCHED")
+        self.assertEqual(result["prelaunch"]["owner_staff_market_and_review"]["status"], "HOLD")
+        self.assert_no_authority(result)
+
+        capacity["receiver"]["supported_daily_enquiries"] = 345
+        pin, _ = self.make_review(inputs)
+        changed = self.root / "staffing_capacity.json"
+        changed.write_bytes(changed.read_bytes() + b" ")
+        result = self.report(pin)
+        self.assertEqual(result["input_failures"]["staffing_capacity"], "MISSING_CHANGED_OR_UNREADABLE")
+        self.assertEqual(result["prelaunch"]["owner_staff_market_and_review"]["status"], "HOLD")
+        self.assert_no_authority(result)
 
     def test_all_real_sections_join_one_canonical_fixture_on_the_same_reviewed_bytes(self):
         inputs = self.full_prelaunch_fixture()
@@ -254,13 +282,16 @@ class CurrentOffplanReleaseTests(TestCase):
         self.assert_no_authority(result)
 
         sunday = coverage[checker.UAE]["weekly_coverage"]["Sunday"]
+        authority = inputs["authority"]
         sunday[0]["end"] = "18:59"
+        inputs["staffing_capacity"] = capacity_fixture(authority, self.write("authority", authority))
         pin, _ = self.make_review(inputs)
         held = self.report(pin)["prelaunch"]
         self.assertEqual(held["paused_ads"]["status"], "MATCHED")
         self.assertEqual(held["owner_staff_market_and_review"]["status"], "HOLD")
         self.assertEqual(held["owner_staff_market_and_review"]["reason"], "INCONSISTENT_OR_OUT_OF_SCOPE_EVIDENCE")
         sunday[0]["end"] = "19:00"
+        inputs["staffing_capacity"] = capacity_fixture(authority, self.write("authority", authority))
 
         cutover = inputs["hosted_cutover"]
         preimage = cutover.pop("installed_preimage")

@@ -7,7 +7,8 @@ import unittest
 
 from check_staffed_schedules import DAYS, ZONE
 from release_review_authority import (
-    ADS_HOLD, AUTHORITY_DOCUMENTS, AUTHORITY_HOLD, AUTHORITY_SCHEMA, INDEPENDENT_HOLD, ISSUER_HOLD,
+    ADS_HOLD, AUTHORITY_DOCUMENTS, AUTHORITY_HOLD, AUTHORITY_SCHEMA, CAPACITY_HOLD, CAPACITY_SCHEMA,
+    DAILY_ENQUIRY_TARGET, FIRST_CONTACT_MINUTES, INDEPENDENT_HOLD, ISSUER_HOLD,
     MARKET_HOLD, MATCHED, OWNER_HOLD, SCOPE_HOLD, STAFFING_HOLD, TIME_HOLD, verify_authority_evidence,
 )
 from release_review_common import FORWARD_SHA256, PHONE_RELEASE, RECOVERY_SHA256, R7_RELEASE
@@ -24,6 +25,24 @@ def shift(start="10:00", end="19:00", responder="private:synthetic-responder"):
     return {"start": start, "end": end, "responder_ref": responder, "coverage_ref": "private:synthetic-coverage"}
 
 
+def capacity_fixture(authority, authority_sha256):
+    staffing = authority["staffing"]
+    return {
+        **{key: authority[key] for key in ("account_id", "scope_sha256", "selected_average_daily_budget_aed",
+                                         "observed_at_utc", "valid_until_utc")},
+        "schema": CAPACITY_SCHEMA,
+        "authority_sha256": authority_sha256,
+        "schedule_receipt_sha256": staffing["schedule_receipt_sha256"],
+        "daily_enquiry_target": DAILY_ENQUIRY_TARGET,
+        "first_contact_target_minutes": FIRST_CONTACT_MINUTES,
+        "review_ref": staffing["capacity_review_ref"],
+        "staff": {"source": "OBSERVED_STAFF_REHEARSAL", "evidence_ref": "private:synthetic-staff-workload",
+                  "supported_daily_enquiries": 350},
+        "receiver": {"source": "AUTHENTICATED_MARKETING_RECEIVER", "evidence_ref": "private:synthetic-receiver-quota",
+                     "supported_daily_enquiries": 345},
+    }
+
+
 def fixture(*, release=R7_RELEASE):
     ads = {
         "account_id": "synthetic-account",
@@ -36,7 +55,7 @@ def fixture(*, release=R7_RELEASE):
         },
         "selected_average_daily_budget_aed": 1350,
     }
-    pins = {"authority": "b" * 64, "ads_staged": "c" * 64,
+    pins = {"authority": "b" * 64, "staffing_capacity": "7" * 64, "ads_staged": "c" * 64,
             "ads_destinations": "d" * 64, "ads_schedule": "f" * 64}
     authority = {
         **deepcopy(ads),
@@ -96,7 +115,8 @@ def fixture(*, release=R7_RELEASE):
         "rsa_and_destination_format_verified": True,
     }
     ads["schedule_receipt_sha256"] = pins["ads_schedule"]
-    documents = {"authority": authority, "ads_staged": {"settings_capture_sha256": "e" * 64}}
+    documents = {"authority": authority, "staffing_capacity": capacity_fixture(authority, pins["authority"]),
+                 "ads_staged": {"settings_capture_sha256": "e" * 64}}
     return documents, pins, ads
 
 
@@ -114,11 +134,13 @@ class AuthorityEvidenceTests(unittest.TestCase):
         self.assertEqual(str(error.exception), reason)
 
     def test_matches_exact_scope_and_returns_no_private_records_or_authority(self):
-        self.assertEqual(AUTHORITY_DOCUMENTS, ("authority",))
+        self.assertEqual(AUTHORITY_DOCUMENTS, ("authority", "staffing_capacity"))
         result = self.verify()
         self.assertEqual(result, {
             "status": MATCHED,
             "authority_sha256": self.pins["authority"],
+            "capacity_evidence_sha256": self.pins["staffing_capacity"],
+            "supported_daily_enquiries": 345,
             "reviewed_markets": 2,
             "covered_routes": 3,
             "independently_authenticated_here": False,
@@ -152,6 +174,58 @@ class AuthorityEvidenceTests(unittest.TestCase):
     def test_requires_a_pinned_projection(self):
         del self.pins["authority"]
         self.held(AUTHORITY_HOLD)
+
+    def test_printable_reference_cannot_replace_pinned_capacity_evidence(self):
+        data = self.documents.pop("staffing_capacity")
+        self.authority["staffing"]["capacity_review_ref"] = "private:synthetic-344-no-review-artifact"
+        self.held(CAPACITY_HOLD)
+        self.documents["staffing_capacity"] = data
+        self.held(CAPACITY_HOLD)
+        self.authority["staffing"]["capacity_review_ref"] = data["review_ref"]
+        del self.pins["staffing_capacity"]
+        self.held(CAPACITY_HOLD)
+
+    def test_each_lane_requires_actual_typed_support_at_the_daily_target(self):
+        capacity = self.documents["staffing_capacity"]
+        for lane in ("staff", "receiver"):
+            accepted = capacity[lane]["supported_daily_enquiries"]
+            for value in (344, "345", True):
+                with self.subTest(lane=lane, value=value):
+                    capacity[lane]["supported_daily_enquiries"] = value
+                    self.held(CAPACITY_HOLD)
+            capacity[lane]["supported_daily_enquiries"] = accepted
+        self.assertEqual(self.verify()["supported_daily_enquiries"], 345)
+        capacity["receiver"]["supported_daily_enquiries"] = 400
+        self.assertEqual(self.verify()["supported_daily_enquiries"], 350)
+
+    def test_capacity_must_be_bound_to_this_authority_account_scope_schedule_and_budget(self):
+        capacity = self.documents["staffing_capacity"]
+        for key, value in (("authority_sha256", "c" * 64), ("account_id", "synthetic-unrelated"),
+                           ("scope_sha256", "c" * 64), ("schedule_receipt_sha256", "c" * 64),
+                           ("selected_average_daily_budget_aed", 1351), ("daily_enquiry_target", 344),
+                           ("first_contact_target_minutes", 31)):
+            with self.subTest(key=key):
+                old = capacity[key]
+                capacity[key] = value
+                self.held(CAPACITY_HOLD)
+                capacity[key] = old
+
+    def test_only_distinct_reviewed_actual_staff_and_receiver_sources_match(self):
+        capacity = self.documents["staffing_capacity"]
+        staff_source = capacity["staff"]["source"]
+        capacity["staff"]["source"] = "SYNTHETIC_STAFF_MODEL"
+        self.held(CAPACITY_HOLD)
+        capacity["staff"]["source"] = staff_source
+        receiver_source = capacity["receiver"]["source"]
+        capacity["receiver"]["source"] = "OBSERVED_TRIGGER_CADENCE_ONLY"
+        self.held(CAPACITY_HOLD)
+        capacity["receiver"]["source"] = receiver_source
+        capacity["receiver"]["evidence_ref"] = capacity["staff"]["evidence_ref"]
+        self.held(CAPACITY_HOLD)
+
+    def test_capacity_projection_must_be_current(self):
+        self.documents["staffing_capacity"]["valid_until_utc"] = "2026-11-30T07:00:00Z"
+        self.held(TIME_HOLD)
 
     def test_scope_and_package_drift_hold(self):
         for field, changed in (("scope_sha256", "f" * 64), ("account_id", "synthetic-unrelated"),
