@@ -1,3 +1,7 @@
+## First-30 contact review variants · 2 December 2026
+
+The 27 active draft subjects now have separate contact-only review variants for the confirmed Real Estate number ending 8663. The offline review checked 54 call and WhatsApp targets, 22 displayed labels and exact restoration of all source bytes. The stock WordPress parser matched all 1,674 blocks after reversal of the contact values. The two prior private approvals stay tied to their original versions. The withdrawn item and two jurisdiction guides remain held. Review the corrected variants at their exact hashes before CMS import or publication. [Owner review queue](https://github.com/azrsk11-maker/BSRS_G-Ad_Codex-/issues/2#first-30-factual-review-queue--2-december-2026)
+
 ## Exact first-30 factual review roster · 2 December 2026
 
 The current private roster reconciles all 30 selected editorial briefs. Twenty-five exact paragraph proposals await factual and insertion review. Two prior owner-approved private insertions passed the stock WordPress parser at their unchanged hashes. One withdrawal and two jurisdiction review holds remain in force. The five additional proposals passed 97 focused checks, and the 25-proposal index replayed byte for byte. All 30 selected editor bodies retain a phone or WhatsApp target ending 5677. The confirmed Real Estate target ends 8663. Contact corrections and hosted acceptance remain separate release checks. [Owner review queue](https://github.com/azrsk11-maker/BSRS_G-Ad_Codex-/issues/2#first-30-factual-review-queue--2-december-2026)
