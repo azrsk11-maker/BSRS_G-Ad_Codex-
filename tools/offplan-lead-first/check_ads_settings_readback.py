@@ -28,10 +28,10 @@ def unique_fields(pairs):
     return fields
 
 
-def pinned_capture(path, expected):
+def pinned_capture(path, expected, *, max_bytes=MAX_BYTES):
     with path.open("rb") as stream:
-        data = stream.read(MAX_BYTES + 1)
-    require(len(data) <= MAX_BYTES and sha256(data).hexdigest() == expected.lower(), "Capture size or SHA-256 mismatch")
+        data = stream.read(max_bytes + 1)
+    require(len(data) <= max_bytes and sha256(data).hexdigest() == expected.lower(), "Capture size or SHA-256 mismatch")
     return json.loads(data, object_pairs_hook=unique_fields)
 
 
