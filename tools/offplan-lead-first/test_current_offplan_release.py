@@ -15,11 +15,13 @@ from check_ads_settings_readback import read_plan
 from release_review_ads import verify_ads_evidence
 from release_review_hosted import DESTINATION_SHA256
 from release_review_conversion_goals import APPROVED_ACTION_NAME
+from release_review_ga4_imports import OWNED_PROPERTY_ID, SELF
 from release_review_negatives import SCHEMA as NEGATIVE_SCHEMA, SOURCE as NEGATIVE_SOURCE
 from test_release_review_ads import evidence as staged_evidence, utc
 from test_release_review_authority import capacity_fixture, fixture as authority_fixture
 from test_release_review_conversion_goals import goal_capture_fixture
 from test_release_review_discovery import discovery_document
+from test_release_review_ga4_imports import ga4_capture_fixture
 from test_release_review_hosted import fixture as hosted_fixture
 from test_release_review_hosted import gtm_publication_fixture
 
@@ -215,6 +217,7 @@ class CurrentOffplanReleaseTests(TestCase):
         inputs.update(dict.fromkeys(checker.KEYWORD_URL_DOCUMENTS, {}))
         inputs[checker.NEGATIVE_INVENTORY_DOCUMENT] = {}
         inputs[checker.CONVERSION_GOAL_DOCUMENT] = {}
+        inputs[checker.GA4_IMPORT_DOCUMENT] = {}
         inputs[checker.PROVIDER_HEALTH_DOCUMENT] = {}
         inputs[checker.DISCOVERY_DOCUMENT] = {}
         for scope in ("fixture", "business"):
@@ -222,6 +225,7 @@ class CurrentOffplanReleaseTests(TestCase):
             with (patch.object(checker, "R7_SHA256", pins["technical_preflight"]),
                   patch.object(checker, "verify_keyword_urls", return_value={}),
                   patch.object(checker, "verify_conversion_goals", return_value={}),
+                  patch.object(checker, "verify_ga4_imports", return_value={}),
                   patch.object(checker, "verify_hosted_evidence", return_value={"public_routes": {checker.UAE: 26751}}),
                   patch.object(checker, "verify_discovery_evidence", return_value={}),
                   patch.object(checker, "verify_measurement_evidence", return_value={"configured_routes": {checker.UAE: {}}}),
@@ -240,6 +244,7 @@ class CurrentOffplanReleaseTests(TestCase):
         self.add_keyword_urls(inputs, pins, release=release)
         inputs[checker.CONVERSION_GOAL_DOCUMENT] = goal_capture_fixture(inputs["ads_scope"], pins["ads_scope"],
                                                                       utc("19:04:15"))
+        inputs[checker.GA4_IMPORT_DOCUMENT] = ga4_capture_fixture(inputs["ads_scope"], pins["ads_scope"], utc("19:04:15"))
         ads = verify_ads_evidence(inputs, pins, not_before=checker.instant(utc("19:00:00")), now=self.now)
         hosted, _, _ = hosted_fixture(checker.UAE, release=release)
         hosted = json.loads(json.dumps(hosted).replace("2026-11-29", "2026-11-27"))
@@ -337,6 +342,18 @@ class CurrentOffplanReleaseTests(TestCase):
         self.assertEqual(held["paused_ads"]["status"], "MATCHED")
         self.assertEqual(held["conversion_goal_selection"]["status"], "HOLD")
         inputs[checker.CONVERSION_GOAL_DOCUMENT] = goal_capture_fixture(inputs["ads_scope"], scope_pin, utc("19:04:15"))
+
+        ga4 = inputs[checker.GA4_IMPORT_DOCUMENT]["requests"]["ga4_import_actions"][0]["response"]
+        ga4.update(totalResultsCount="1", results=[{"conversionAction": {
+            "resourceName": f"{SELF}/conversionActions/901", "id": "901", "ownerCustomer": SELF,
+            "status": "ENABLED", "type": "GOOGLE_ANALYTICS_4_GENERATE_LEAD",
+            "googleAnalytics4Settings": {"propertyId": OWNED_PROPERTY_ID, "eventName": "generate_lead"},
+        }}])
+        pin, _ = self.make_review(inputs)
+        held = self.report(pin)["prelaunch"]
+        self.assertEqual(held["conversion_goal_selection"]["status"], "MATCHED")
+        self.assertEqual(held["ga4_imports"]["status"], "HOLD")
+        inputs[checker.GA4_IMPORT_DOCUMENT] = ga4_capture_fixture(inputs["ads_scope"], scope_pin, utc("19:04:15"))
 
         sunday = coverage[checker.UAE]["weekly_coverage"]["Sunday"]
         authority = inputs["authority"]
@@ -710,6 +727,7 @@ class CurrentOffplanReleaseTests(TestCase):
                 self.add_keyword_urls(docs, pins, release=release)
                 docs[checker.CONVERSION_GOAL_DOCUMENT] = goal_capture_fixture(docs["ads_scope"], pins["ads_scope"],
                                                                             utc("19:04:15"))
+                docs[checker.GA4_IMPORT_DOCUMENT] = ga4_capture_fixture(docs["ads_scope"], pins["ads_scope"], utc("19:04:15"))
                 hosted, _, _ = hosted_fixture(*routes, release=release)
                 hosted = json.loads(json.dumps(hosted).replace("2026-11-29", "2026-11-27"))
                 hosted_pin = self.bind_hosted(hosted, pins["ads_scope"])

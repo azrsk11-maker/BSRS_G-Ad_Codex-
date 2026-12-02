@@ -1,3 +1,7 @@
+## Direct GA4 import check · 2 December 2026
+
+The release review checks the Real Estate account's conversion ownership and searches the owned GA4 property's Ads imports for the exact `generate_lead` event. Enabled duplicates hold even when the native action is Secondary. Hidden and removed imports are inactive. All 373 off-plan tests passed, including 12 focused cases. Fresh authenticated Ads rows are still needed. [Capture procedure](../tools/offplan-lead-first/README.md#check-the-owned-ga4-event-for-a-direct-ads-import)
+
 ## Accepted-enquiry bidding guard · 2 December 2026
 
 The off-plan release now requires native evidence that the accepted-enquiry action is Secondary and outside any selected campaign's custom bidding goal. The checker requires a complete selected campaign roster and action membership for any attached custom goal. All 361 off-plan tests passed. Authenticated goal evidence and launch review remain open. [Capture and campaign checks](../tools/offplan-lead-first/README.md#verify-the-selected-campaigns-conversion-goals)
