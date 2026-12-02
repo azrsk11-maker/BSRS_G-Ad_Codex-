@@ -35,6 +35,10 @@ DETAIL_FIELDS = NATIVE_IDENTITY | {
     "conversion_action_id", "blocking_issue", "provider_details", "settings_saved", "form_submissions",
     "conversion_requests",
 }
+BLOCKING_DETAIL_MESSAGES = (
+    "conversion has never received data",
+    "your conversion has never received a tag ping or attribution data",
+)
 
 
 def native_pair_digest(pins):
@@ -76,7 +80,11 @@ def verify_native_pair(documents, pins, health, *, earliest, latest):
             "Native Ads action pair observations are unordered or outside the current review window")
     require(summary["tracking_status"] == detail["tracking_status"] == health["summary_tracking_status"],
             "Native Ads action pair statuses do not match the health receipt")
-    require(detail["blocking_issue"] is None, "Native Ads action Details must show no blocking setup issue")
+    details = detail["provider_details"]
+    require(details is None or isinstance(details, str), "Native Ads action provider details must be text or null")
+    details_text = " ".join((details or "").casefold().split())
+    require(detail["blocking_issue"] is None and not any(message in details_text for message in BLOCKING_DETAIL_MESSAGES),
+            "Native Ads action Details must show no blocking setup issue")
     require(detail["settings_saved"] is False
             and all(zero_count(value) for value in (
                 summary["configuration_changes"], summary["test_conversion_requests"],

@@ -7,10 +7,37 @@ import check_offplan_ad_destinations as destinations
 import check_staffed_schedules as schedules
 import test_offplan_activation_scope as activation_fixture
 from release_review_ads import ADS_RECEIPT_DOCUMENTS, BUDGET_SCHEMA, BUDGET_SOURCE, verify_ads_evidence
+from release_review_budget_search import PAUSED_BUDGET_SEARCH, SCHEMA, SOURCE, prepare_budget_request
 
 
 pin = activation_fixture.pin
 utc = activation_fixture.utc
+
+
+def native_budget_fixture(summary, *, enabled_ids=()):
+    customer = summary["account_id"].replace("-", "")
+    result_rows = []
+    for row in summary["assignments"].values():
+        resource = row["budget_resource_name"]
+        campaign = row["nonremoved_attached_campaign_ids"][0]
+        result_rows.append({
+            "campaign": {"id": campaign, "status": "ENABLED" if campaign in enabled_ids else "PAUSED",
+                         "campaignBudget": resource},
+            "campaignBudget": {"resourceName": resource, "amountMicros": str(row["amount_micros"]),
+                               "period": row["period"]},
+            "customer": {"id": customer, "currencyCode": summary["currency_code"]},
+        })
+    capture = {
+        "schema": SCHEMA, "source": SOURCE, "changes_made": False,
+        **{key: summary[key] for key in ("account_id", "scope_sha256", "settings_capture_sha256", "observed_at_utc")},
+        "pages": [{"request": prepare_budget_request(summary["assignments"]), "http_status": 200,
+                   "response": {"fieldMask": "campaign.id,campaign.status,campaign.campaignBudget,"
+                                "campaignBudget.resourceName,campaignBudget.amountMicros,campaignBudget.period,"
+                                "customer.id,customer.currencyCode",
+                                "results": result_rows, "totalResultsCount": "5"}}],
+    }
+    summary["source_evidence_sha256"] = pin(capture)
+    return capture
 
 
 def evidence(*countries, protected_child_at=None):
@@ -143,6 +170,39 @@ class ReleaseAdsTests(TestCase):
         pins = {**self.pins, "ads_budget_assignments": pin(docs["ads_budget_assignments"])}
         with self.assertRaisesRegex(ValueError, "ADS_BUDGET_ASSIGNMENTS_INVALID"):
             self.verify(docs, pins)
+
+    def test_native_budget_search_required_and_bound_to_claims(self):
+        with self.assertRaisesRegex(ValueError, "ADS_NATIVE_BUDGET_ASSIGNMENTS_INVALID"):
+            verify_ads_evidence(self.documents, self.pins, not_before=self.start, now=self.now,
+                                require_native_budget=True)
+        summary = self.documents["ads_budget_assignments"]
+        capture = native_budget_fixture(summary)
+        self.documents[PAUSED_BUDGET_SEARCH] = capture
+        self.pins = {name: pin(value) for name, value in self.documents.items()}
+        result = verify_ads_evidence(self.documents, self.pins, not_before=self.start, now=self.now,
+                                     require_native_budget=True)
+        self.assertEqual(result["budget_assignment_search_sha256"], pin(capture))
+
+        # Re-pin both copies to exercise the source fields rather than their old digests.
+        actions = (
+            lambda page: page["response"]["results"][0]["campaignBudget"].update(amountMicros="1000000001"),
+            lambda page: page["response"]["results"][0]["campaignBudget"].update(period="CUSTOM_PERIOD"),
+            lambda page: page["response"]["results"][0]["campaign"].update(status="ENABLED"),
+            lambda page: page["response"]["results"][0]["campaign"].update(id="9876543210"),
+            lambda page: page["response"]["results"][0]["customer"].update(currencyCode="USD"),
+            lambda page: page["response"]["results"].__setitem__(1, deepcopy(page["response"]["results"][0])),
+            lambda page: page["response"].update(nextPageToken="missing-second-page"),
+            lambda page: page["request"]["body"].update(query=page["request"]["body"]["query"] + " LIMIT 5"),
+        )
+        for mutate in actions:
+            with self.subTest(mutate=mutate):
+                documents = deepcopy(self.documents)
+                source = documents[PAUSED_BUDGET_SEARCH]
+                mutate(source["pages"][0])
+                documents["ads_budget_assignments"]["source_evidence_sha256"] = pin(source)
+                pins = {name: pin(value) for name, value in documents.items()}
+                with self.assertRaisesRegex(ValueError, "ADS_NATIVE_BUDGET_ASSIGNMENTS_INVALID"):
+                    self.verify(documents, pins)
 
     def test_budget_must_cover_every_fixed_pool_and_only_its_own_campaign(self):
         for changes in (

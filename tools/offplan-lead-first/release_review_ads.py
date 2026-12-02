@@ -7,6 +7,7 @@ from check_ads_settings_readback import CAPTURE_TIME_FORMAT, SCHEDULES, read_pla
 from check_offplan_activation_scope import MATCHED, selected_groups
 from check_offplan_ad_destinations import DUBAI, HELD_GATES, LOCALES, SITE, capture_time, check_review, valid_digest
 from check_staffed_schedules import ZONE, exact_week
+from release_review_budget_search import PAUSED_BUDGET_SEARCH, verify_budget_search
 
 
 ADS_RECEIPT_DOCUMENTS = ("ads_scope", "ads_staged", "ads_destination_review", "ads_destinations", "ads_schedule",
@@ -260,7 +261,7 @@ def check_budget_assignments(evidence, staged, account, pools, settings_at, now)
     return observed_at
 
 
-def verify_ads_evidence(documents, pins, *, not_before, now):
+def verify_ads_evidence(documents, pins, *, not_before, now, require_native_budget=False):
     """Join readback receipts and recheck the underlying account Settings captures."""
     require(isinstance(documents, dict) and isinstance(pins, dict)
             and all(isinstance(documents.get(name), dict) and pin(pins.get(name)) for name in ADS_RECEIPT_DOCUMENTS),
@@ -281,7 +282,11 @@ def verify_ads_evidence(documents, pins, *, not_before, now):
             and settings_at <= schedule_at <= now,
             "ADS_READBACK_WINDOW_INVALID")
     check_account_roster(documents, pins, staged, settings_at, not_before)
-    budget_at = check_budget_assignments(documents["ads_budget_assignments"], staged, account, pools, settings_at, now)
+    budgets = documents["ads_budget_assignments"]
+    budget_at = check_budget_assignments(budgets, staged, account, pools, settings_at, now)
+    native_budget_present = PAUSED_BUDGET_SEARCH in documents
+    if require_native_budget or native_budget_present:
+        verify_budget_search(documents.get(PAUSED_BUDGET_SEARCH), pins.get(PAUSED_BUDGET_SEARCH), budgets)
     detail_at = check_campaign_details(documents.get("ads_campaign_details"), pins, staged, account, pools,
                                        selected, markets, not_before, now)
     return {
@@ -303,6 +308,7 @@ def verify_ads_evidence(documents, pins, *, not_before, now):
         "schedule_detail_sha256": schedule["weekly_detail_evidence"]["detail_sha256"],
         "schedule_original_source_sha256": schedule["weekly_detail_evidence"]["original_source_sha256"],
         "budget_assignments_sha256": pins["ads_budget_assignments"],
+        **({"budget_assignment_search_sha256": pins[PAUSED_BUDGET_SEARCH]} if native_budget_present else {}),
         "campaign_details_sha256": pins["ads_campaign_details"],
         "latest_readback_utc": max(latest_ad, schedule_at, budget_at, detail_at).strftime(CAPTURE_TIME_FORMAT),
     }

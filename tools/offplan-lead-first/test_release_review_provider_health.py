@@ -262,6 +262,19 @@ class NativeProviderHealthTests(unittest.TestCase):
             with self.subTest(schema=capture["schema"], field=field, value=value):
                 self.check_repinned_change(capture, field, value)
 
+    def test_rejects_repinned_blocking_diagnostic_in_provider_details(self):
+        for diagnostic in (
+            "Your conversion has never received a tag ping or attribution data.",
+            "Error: Conversion has never received data",
+        ):
+            with self.subTest(diagnostic=diagnostic):
+                self.check_repinned_change(self.detail, "provider_details", diagnostic)
+
+    def test_accepts_informational_provider_details_with_zero_history(self):
+        self.detail["provider_details"] = "No conversions in the selected date range."
+        pin_native_health(self.documents, self.pins)
+        self.assertEqual(self.verify()["status"], "PROVIDER_ACTION_HEALTH_MATCHED")
+
     def test_rejects_repinned_captures_with_actions_taken(self):
         for capture, field, value in (
             (self.summary, "configuration_changes", 1),

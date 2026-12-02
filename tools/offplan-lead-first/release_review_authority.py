@@ -62,6 +62,7 @@ def check_time(authority, not_before, now):
     observed = utc_instant(authority["observed_at_utc"])
     expiry = utc_instant(authority["valid_until_utc"])
     require(not_before <= observed <= now < expiry, TIME_HOLD)
+    return observed
 
 
 def check_scope(authority, ads, release):
@@ -208,7 +209,7 @@ def check_ads_review(review, documents, pins):
 
 
 def verify_authority_evidence(documents, pins, ads, *, not_before, now, release=R7_RELEASE):
-    """Check projections whose file digests and provenance come from the trusted reviewer."""
+    """Check the trusted review projections against the already verified Ads receipts."""
     require(isinstance(documents, dict) and isinstance(pins, dict) and isinstance(ads, dict)
             and digest(pins.get("authority")), AUTHORITY_HOLD)
     authority = fields(documents.get("authority"), {
@@ -219,11 +220,17 @@ def verify_authority_evidence(documents, pins, ads, *, not_before, now, release=
     }, AUTHORITY_HOLD)
     require(authority["schema"] == AUTHORITY_SCHEMA, AUTHORITY_HOLD)
     markets, routes = check_scope(authority, ads, release)
-    check_time(authority, not_before, now)
+    observed = check_time(authority, not_before, now)
     check_decisions(authority["owner"], authority["independent_review"])
     check_staffing(authority["staffing"], routes, ads.get("schedule_receipt_sha256"))
     check_market_reviews(authority["market_reviews"], markets)
     check_ads_review(authority["ads_review"], documents, pins)
+    reviewed_receipt_times = (
+        documents["ads_staged"]["latest_readback_utc"],
+        documents["ads_destinations"]["latest_ad_readback_utc"],
+        documents["ads_schedule"]["weekly_detail_evidence"]["captured_at_utc"],
+    )
+    require(all(utc_instant(value) <= observed for value in reviewed_receipt_times), TIME_HOLD)
     supported = check_capacity(documents.get("staffing_capacity"), authority, pins, not_before=not_before, now=now)
     return {
         "status": MATCHED,
