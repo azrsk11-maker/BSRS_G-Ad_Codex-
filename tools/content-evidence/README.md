@@ -68,3 +68,15 @@ CLI output is a sanitized report on stdout: exit 0 means locally consistent, 1 m
 `join_first30_review.py` replays a held proposal index from the independently pinned first-30 selection, prior index and new manifests. Each new entry must match the original WordPress body, metadata, page ID and route. Only the declared unique paragraph may change. Keep source material, exact candidate bodies, pins and output in private storage.
 
 Pass the historical source and private review roots using `--selection-root` and `--review-root`. Supply `--selection PATH SHA256`, `--base PATH SHA256` and one or more `--manifest PATH SHA256` pairs. Use relative paths under their named roots. `--output` creates a new index file. Repeat with `--verify` to compare with the saved bytes. The CLI prints only counts, index SHA-256 and elapsed time. Gutenberg parsing, factual review, insertion approval and publication use their existing gates.
+
+### Returned reviewer decisions
+
+`verify_first30_decisions.py` joins the returned 13-column CSV to the separately pinned private packet. The packet binds each page ID, route and exact body SHA-256. It also preserves the excluded subjects. The tool accepts UTF-8 CSV, including a BOM and CRLF from spreadsheet exports, and treats blank or omitted rows as pending.
+
+```text
+python3 -B tools/content-evidence/verify_first30_decisions.py PACKET_ZIP PACKET_SHA256 RETURNED_CSV RETURNED_CSV_SHA256 --as-of-dubai-date YYYY-MM-DD
+```
+
+Use `Approve`, `Correct` or `Hold` for each separate decision and `YYYY-MM-DD` for the Dubai dates. Record the factual reviewer, evidence references and dates, update owner and refresh trigger. Corrections and holds need a reason. Record the person and date for the separate private-insertion decision. A changed body or route, duplicate row or excluded subject holds the file. Incomplete rows remain visible as incomplete.
+
+The operator obtains the exact pins through the separate approved evidence process and verifies the reviewer identities and authority. The output shows structural decision states and omits reviewer names, rationale and references. Exit 0 confirms a consistent file, including a valid file with pending entries. Exit 2 means the source or scope failed verification. Prior approvals, hosted acceptance and production authorization remain distinct.
