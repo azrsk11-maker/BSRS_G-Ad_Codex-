@@ -1,0 +1,462 @@
+"""Join reviewed release evidence for the current off-plan Search scope."""
+
+from argparse import ArgumentParser
+from datetime import datetime, timezone
+from hashlib import sha256
+import json
+from math import isfinite
+from pathlib import Path
+import re
+import sys
+
+from check_ads_settings_readback import CAPTURE_TIME_FORMAT, read_plan
+from check_hosted_native_routes import INDIA, SITE, UAE
+from check_offplan_activation_scope import MATCHED as ADS_SCOPE_MATCHED
+from check_offplan_ad_destinations import DUBAI
+from check_offplan_url_options import SCHEMA_V2 as URL_OPTIONS_V2, verify as verify_url_options
+from release_review_ads import (
+    ADS_DOCUMENTS, check_budget_assignments, latest_campaign_detail_time, planned_scope, verify_ads_evidence,
+)
+from release_review_authority import AUTHORITY_DOCUMENTS, verify_authority_evidence
+from release_review_common import (
+    FORWARD_SHA256, FORWARD_VERSION, PHONE_RELEASE, R7_RELEASE, RECOVERY_SHA256, RECOVERY_VERSION,
+    STRICT_RELEASES, WITHDRAWAL_REVIEW_RELEASE,
+)
+from release_review_conversion_goals import DOCUMENT as CONVERSION_GOAL_DOCUMENT, verify_conversion_goals
+from release_review_discovery import DISCOVERY_DOCUMENT, verify_discovery_evidence
+from release_review_ga4_imports import DOCUMENT as GA4_IMPORT_DOCUMENT, verify_ga4_imports
+from release_review_hosted import (
+    CANONICAL_PAGE_ID, EXCLUDED_TEST_TRANSACTION_SHA256, GERMAN_MEASUREMENT_DOCUMENTS, GTM_PUBLICATION_DOCUMENTS,
+    HOSTED_DOCUMENTS, INDIA_MEASUREMENT_DOCUMENTS, INDIA_PAGE_ID, MAX_GTM_JSON_BYTES, MEASUREMENT_DOCUMENTS,
+    REGIONAL_MEASUREMENT_DOCUMENTS, regional_measurement_documents, verify_hosted_evidence, verify_measurement_evidence,
+)
+from release_review_negatives import DOCUMENT as NEGATIVE_INVENTORY_DOCUMENT, verify_effective_negatives
+from release_review_provider_health import PROVIDER_HEALTH_DOCUMENT, verify_provider_health
+
+sys.path.insert(0, str(Path(__file__).with_name("measurement-release")))
+try:
+    from check_provider_receipt import verify_paid
+finally:
+    sys.path.pop(0)
+
+
+REVIEW_SCHEMA = "bsre.offplan.current-release-review.v1"
+REPORT_SCHEMA = "bsre.offplan.current-release-report.v1"
+PHONE_REVIEW_SCHEMA = "bsre.offplan.current-release-review.v2"
+PHONE_REPORT_SCHEMA = "bsre.offplan.current-release-report.v2"
+PHONE_PROFILE = "phone-pattern"
+WITHDRAWAL_REVIEW_SCHEMA = "bsre.offplan.current-release-review.v3"
+WITHDRAWAL_REPORT_SCHEMA = "bsre.offplan.current-release-report.v3"
+WITHDRAWAL_PROFILE = "german-withdrawal"
+SUCCESSOR_PROFILES = {
+    PHONE_REVIEW_SCHEMA: (PHONE_PROFILE, PHONE_REPORT_SCHEMA, PHONE_RELEASE),
+    WITHDRAWAL_REVIEW_SCHEMA: (WITHDRAWAL_PROFILE, WITHDRAWAL_REPORT_SCHEMA, WITHDRAWAL_REVIEW_RELEASE),
+}
+R7_SHA256 = "26fcfdfd55b2a675a3a569a2ba2a60c02a825ee5f35e7fd374d1934481d90807"
+PHONE_PREFLIGHT_SHA256 = "83a6800f3193e8c5fa4ebb5eb249e580591640325c0d8a423346e09c9a869aa2"
+WITHDRAWAL_PREFLIGHT_SHA256 = "3c8b636e06cf7ee6705dc0abe6a525fb8d631f198f4e16e39cbd9bc2821eff55"
+PHONE_TECHNICAL_EVIDENCE = {
+    "archive_replay", "forward_native", "recovery_native", "scoped_recovery", "first_upgrade_restore",
+    "excluded_test",
+}
+WITHDRAWAL_TECHNICAL_EVIDENCE = PHONE_TECHNICAL_EVIDENCE | {
+    "forward_chrome_withdrawal", "recovery_chrome_withdrawal", "chrome_peer_invalidation",
+}
+TECHNICAL_DOCUMENT = "technical_preflight"
+POSTLAUNCH_DOCUMENTS = ("ads_serving", "ads_serving_destinations", "provider_paid_receipt", "provider_paid_evidence")
+INDIA_POSTLAUNCH_DOCUMENTS = POSTLAUNCH_DOCUMENTS[:2] + ("india_provider_paid_receipt", "india_provider_paid_evidence")
+SERVING_BUDGET_DOCUMENT = "ads_serving_budget_assignments"
+KEYWORD_URL_DOCUMENTS = ("ads_url_options_capture", "ads_keyword_review")
+FIXTURE_GTM_VERSION = "2"
+DOCUMENTS = (
+    {TECHNICAL_DOCUMENT, PROVIDER_HEALTH_DOCUMENT, DISCOVERY_DOCUMENT} | set(ADS_DOCUMENTS) | set(HOSTED_DOCUMENTS) |
+    set(MEASUREMENT_DOCUMENTS) | set(INDIA_MEASUREMENT_DOCUMENTS) | set(GERMAN_MEASUREMENT_DOCUMENTS) |
+    {name for route_documents in REGIONAL_MEASUREMENT_DOCUMENTS.values() for name in route_documents} |
+    set(AUTHORITY_DOCUMENTS) |
+    set(POSTLAUNCH_DOCUMENTS) | set(INDIA_POSTLAUNCH_DOCUMENTS) | set(KEYWORD_URL_DOCUMENTS) |
+    {SERVING_BUDGET_DOCUMENT, NEGATIVE_INVENTORY_DOCUMENT, CONVERSION_GOAL_DOCUMENT, GA4_IMPORT_DOCUMENT}
+)
+MAX_DOCUMENT_BYTES = 2_000_000
+DIGEST = re.compile(r"[a-f0-9]{64}")
+INVALID = (ValueError, TypeError, KeyError, AttributeError, OverflowError, RecursionError)
+
+
+def require(condition):
+    if not condition:
+        raise ValueError("The reviewed evidence is invalid or outside the declared scope")
+
+
+def exact_fields(value, fields):
+    return isinstance(value, dict) and set(value) == fields
+
+
+def digest(value):
+    return isinstance(value, str) and DIGEST.fullmatch(value) is not None
+
+
+def checked_pairs(pairs):
+    document = {}
+    for key, value in pairs:
+        require(key not in document)
+        document[key] = value
+    return document
+
+
+def reject_nonfinite(_):
+    raise ValueError("Non-finite JSON is outside the reviewed evidence format")
+
+
+def finite_float(raw):
+    value = float(raw)
+    require(isfinite(value))
+    return value
+
+
+def read_pinned(path, pin, *, max_bytes=MAX_DOCUMENT_BYTES):
+    require(digest(pin) and path.is_file() and not path.is_symlink())
+    with path.open("rb") as stream:
+        raw = stream.read(max_bytes + 1)
+    require(len(raw) <= max_bytes and sha256(raw).hexdigest() == pin)
+    return json.loads(raw.decode("utf-8"), object_pairs_hook=checked_pairs,
+                      parse_constant=reject_nonfinite, parse_float=finite_float)
+
+
+def instant(value):
+    require(isinstance(value, str))
+    for layout in ("%Y-%m-%dT%H:%M:%SZ", CAPTURE_TIME_FORMAT):
+        try:
+            observed = datetime.strptime(value, layout).replace(tzinfo=timezone.utc)
+        except ValueError:
+            continue
+        if observed.strftime(layout) == value:
+            return observed
+    raise ValueError("An exact UTC timestamp is required")
+
+
+def read_manifest(path, approved_review_sha256, now):
+    review = read_pinned(path, approved_review_sha256)
+    base_fields = {"schema", "scope", "not_before_utc", "documents"}
+    require(isinstance(review, dict))
+    if review.get("schema") in SUCCESSOR_PROFILES:
+        require(exact_fields(review, base_fields | {"profile"})
+                and review["profile"] == SUCCESSOR_PROFILES[review["schema"]][0])
+        allowed_documents = DOCUMENTS | set(GTM_PUBLICATION_DOCUMENTS)
+    else:
+        require(exact_fields(review, base_fields) and review["schema"] == REVIEW_SCHEMA)
+        allowed_documents = DOCUMENTS
+    require(review["scope"] in ("business", "fixture"))
+    pins = review["documents"]
+    require(isinstance(pins, dict) and pins.keys() <= allowed_documents and all(digest(value) for value in pins.values()))
+    not_before = instant(review["not_before_utc"])
+    require(not_before <= now)
+    return review, not_before
+
+
+def read_documents(directory, pins):
+    documents, failures = {}, {}
+    for name, pin in pins.items():
+        try:
+            limit = MAX_GTM_JSON_BYTES if name in GTM_PUBLICATION_DOCUMENTS else MAX_DOCUMENT_BYTES
+            documents[name] = read_pinned(directory / (name + ".json"), pin, max_bytes=limit)
+        except (OSError, *INVALID):
+            failures[name] = "MISSING_CHANGED_OR_UNREADABLE"
+    return documents, failures
+
+
+def verify_technical(document, pin, fixture, *, release=R7_RELEASE):
+    if release == WITHDRAWAL_REVIEW_RELEASE:
+        version, expected_pin, members = "v9", WITHDRAWAL_PREFLIGHT_SHA256, 62
+        evidence = WITHDRAWAL_TECHNICAL_EVIDENCE
+    elif release == PHONE_RELEASE:
+        version, expected_pin, members = "v8", PHONE_PREFLIGHT_SHA256, 59
+        evidence = PHONE_TECHNICAL_EVIDENCE
+    else:
+        version, expected_pin, members = "v7", R7_SHA256, 59
+        evidence = None
+    require(fixture or pin == expected_pin)
+    require(document["schema"] == f"bsre.private.offplan-current-release-preflight.{version}"
+            and document["status"] == "HOLD" and document["launch_ready"] is False
+            and document["production_change_authorized"] is False)
+    if evidence is not None:
+        require(exact_fields(document, {
+            "schema", "status", "launch_ready", "production_change_authorized", "archives",
+            "delivery_test", "evidence_sha256",
+        }) and exact_fields(document["evidence_sha256"], evidence)
+            and all(digest(value) for value in document["evidence_sha256"].values())
+            and exact_fields(document["archives"], {release.forward_version, release.recovery_version}))
+    forward = document["archives"][release.forward_version]
+    recovery = document["archives"][release.recovery_version]
+    require(forward["sha256"] == release.forward_sha256 and recovery["sha256"] == release.recovery_sha256
+            and recovery["base_archive_sha256"] == release.forward_sha256
+            and forward["members"] == recovery["members"] == members)
+    test = document["delivery_test"]
+    require(all(test[key] is False for key in ("conversion_sent", "eligible_for_measurement", "replayed_here"))
+            and all(type(test[key]) is int and test[key] == 1 for key in ("matched_inbox_messages", "matched_sheet_rows")))
+    return {"forward_version": release.forward_version, "recovery_version": release.recovery_version,
+            "delivery_test_excluded": True}
+
+
+def section(documents, needed, evaluate, *, prerequisite=True):
+    missing = sorted(set(needed) - documents.keys())
+    if missing:
+        return {"status": "HOLD", "reason": "REVIEWED_INPUT_REQUIRED", "missing": missing}
+    if not prerequisite:
+        return {"status": "HOLD", "reason": "PREREQUISITE_EVIDENCE_HELD"}
+    try:
+        evidence = evaluate()
+    except INVALID:
+        return {"status": "HOLD", "reason": "INCONSISTENT_OR_OUT_OF_SCOPE_EVIDENCE"}
+    if evidence.get("provider_binding_holds"):
+        return {"status": "HOLD", "reason": "ROUTE_PROVIDER_CONFIGURATION_REQUIRED", "evidence": evidence}
+    return {"status": "MATCHED", "evidence": evidence}
+
+
+def verify_postlaunch(documents, pins, ads, now, *, configured_at, live_gtm_version, route=UAE, release=R7_RELEASE):
+    require(route in (UAE, INDIA))
+    india = route == INDIA
+    country = "IN" if india else "AE"
+    _, _, outcome_name, paid_name = INDIA_POSTLAUNCH_DOCUMENTS if india else POSTLAUNCH_DOCUMENTS
+    configuration_name = "india_provider_configuration" if india else "provider_configuration"
+    serving = documents["ads_serving"]
+    before = documents["ads_staged"]
+    transitions = documents["ads_serving_destinations"]
+    outcome = documents[outcome_name]
+    paid = documents[paid_name]
+    configuration_pin = pins[configuration_name]
+    require(route in ads["routes"] and ads["routes"][route]["country"] == country)
+    require(serving["status"] == ADS_SCOPE_MATCHED and serving["stage"] == "serving" and serving["scope_match"] is True
+            and serving["account_id"] == ads["account_id"] and serving["scope_sha256"] == ads["scope_sha256"]
+            and serving["reference_sha256"] == before["reference_sha256"]
+            and serving["selected_markets"] == ads["selected_markets"]
+            and type(serving["enabled_daily_budget_aed"]) is int
+            and serving["enabled_daily_budget_aed"] == ads["selected_average_daily_budget_aed"]
+            and serving["uae_resale_ad_group_state"] == "Paused" and serving["launch_authorized"] is False)
+    require(transitions["status"] == "MATCHED_OFFPLAN_AD_STAGE_TRANSITION" and transitions["stage"] == "serving"
+            and transitions["ad_stage_transition_verified"] is True and transitions["account_id"] == ads["account_id"]
+            and transitions["activation_sha256"] == pins["ads_serving"]
+            and transitions["staged_sha256"] == pins["ads_staged"]
+            and transitions["staged_ad_receipt_sha256"] == pins["ads_destinations"]
+            and transitions["staged_ad_capture_sha256"] == documents["ads_destinations"]["capture_sha256"]
+            and transitions["review_sha256"] == pins["ads_destination_review"]
+            and transitions["reference_sha256"] == before["reference_sha256"]
+            and transitions["scope_sha256"] == ads["scope_sha256"] and transitions["launch_authorized"] is False)
+    require(outcome["status"] == "MATCHED_GENUINE_PAID_RECEIPT_EVIDENCE"
+            and outcome["configuration_evidence_matched"] is True and outcome["paid_attribution_evidence_matched"] is True
+            and outcome["configuration_sha256"] == configuration_pin
+            and outcome["paid_sha256"] == pins[paid_name] and outcome["activation_authorized"] is False)
+    click = paid["paid_click"]
+    bindings = None
+    if india:
+        bindings = {
+            "route_path": INDIA, "scope_sha256": pins["ads_scope"], "ads_staged_sha256": pins["ads_staged"],
+            "ads_destination_review_sha256": pins["ads_destination_review"],
+            "ads_destinations_sha256": pins["ads_destinations"],
+        }
+        require(all(outcome[key] == value for key, value in bindings.items()))
+    identity_fields = ("campaign_id", "ad_group_id", "ad_id")
+    url = SITE + route
+    approved = {tuple(row[key] for key in identity_fields) for row in documents["ads_destination_review"]["ads"]
+                if row["country"] == country and row["final_url"] == url}
+    identity = tuple(click[key] for key in identity_fields)
+    require(identity in approved and type(paid["receipt"]["page_id"]) is int)
+    plan, _ = read_plan()
+    scope = {"account": ads["account_id"], "action_id": plan["accepted_conversion_policy"]["action_id"],
+             "url": url, "page_id": INDIA_PAGE_ID if india else CANONICAL_PAGE_ID,
+             "approved_ads": approved, **dict(zip(identity_fields, identity))}
+    verify_paid(paid, configuration_pin, scope, configured_at, live_gtm_version, EXCLUDED_TEST_TRANSACTION_SHA256, now,
+                forward_sha256=release.forward_sha256, binding=bindings)
+    staged_at = instant(before["latest_readback_utc"])
+    paused_ads_at = instant(documents["ads_destinations"]["latest_ad_readback_utc"])
+    serving_window = instant(transitions["not_before_utc"])
+    require(staged_at <= paused_ads_at < serving_window <= instant(serving["earliest_readback_utc"])
+            <= instant(serving["latest_readback_utc"])
+            <= instant(transitions["latest_ad_readback_utc"]) <= now
+            and serving_window <= instant(click["clicked_at_utc"]))
+    _, pools, _, _ = planned_scope(documents["ads_scope"])
+    budgets = documents[SERVING_BUDGET_DOCUMENT]
+    check_budget_assignments(budgets, serving, ads["account_id"], pools,
+                             instant(serving["earliest_readback_utc"]), now)
+    require(serving["settings_capture_sha256"] != before["settings_capture_sha256"]
+            and budgets["assignments"] == documents["ads_budget_assignments"]["assignments"])
+    return {"supported_route": route, "genuine_paid_receipt_matched": True}
+
+
+def measurement_documents(ads, *, release=R7_RELEASE, fixture=False):
+    routes = {} if ads is None else ads["routes"]
+    documents = MEASUREMENT_DOCUMENTS if ads is None or UAE in routes else ("hosted_measurement_checks",)
+    if INDIA in routes:
+        documents += INDIA_MEASUREMENT_DOCUMENTS
+    if release in STRICT_RELEASES:
+        if not fixture:
+            documents += GTM_PUBLICATION_DOCUMENTS
+        for path, route_documents in regional_measurement_documents(release).items():
+            if path in routes:
+                documents += route_documents
+    return documents
+
+
+def verify_archived_stage(documents, pins, *, not_before, now):
+    """Recheck the frozen staging proof without treating it as today's readiness."""
+    staged_at = max(
+        instant(documents["ads_staged"]["latest_readback_utc"]),
+        instant(documents["ads_destinations"]["latest_ad_readback_utc"]),
+        instant(documents["ads_schedule"]["weekly_detail_evidence"]["captured_at_utc"]),
+        instant(documents["ads_budget_assignments"]["observed_at_utc"]),
+        latest_campaign_detail_time(documents["ads_campaign_details"]),
+    )
+    require(not_before <= staged_at <= now)
+    return verify_ads_evidence(documents, pins, not_before=not_before, now=staged_at)
+
+
+def verify_keyword_urls(documents, pins, *, not_before, now, release=R7_RELEASE):
+    capture_name, keyword_review_name = KEYWORD_URL_DOCUMENTS
+    capture = documents[capture_name]
+    configured = documents["ads_destinations"]
+    window = configured["not_before_utc"]
+    require(capture["schema"] == URL_OPTIONS_V2 and instant(window) == not_before)
+    result = verify_url_options(
+        capture, configured, documents["ads_destination_review"], documents["ads_scope"], window,
+        capture_sha256=pins[capture_name], configured_sha256=pins["ads_destinations"],
+        review_sha256=pins["ads_destination_review"], scope_sha256=pins["ads_scope"],
+        keyword_review=documents[keyword_review_name], keyword_review_sha256=pins[keyword_review_name], now=now,
+    )
+    require(result["account_auto_tagging_enabled"] is True)
+    if release in STRICT_RELEASES:
+        require(result.get("reviewed_positive_keyword_locales_matched") is True)
+    result["effective_negative_inventory"] = verify_effective_negatives(
+        documents, pins, not_before=not_before, now=now,
+    )
+    return result
+
+
+def verify_archived_postlaunch(documents, pins, ads, *, not_before, now, route, release=R7_RELEASE, fixture=False):
+    staged_at = instant(ads["latest_readback_utc"])
+    serving_window = instant(documents["ads_serving_destinations"]["not_before_utc"])
+    keyword_options_at = instant(documents[KEYWORD_URL_DOCUMENTS[0]]["completed_at_utc"])
+    discovery_at = instant(documents[DISCOVERY_DOCUMENT]["observed_at_utc"])
+    require(max(staged_at, keyword_options_at, discovery_at) < serving_window <= now
+            and staged_at.astimezone(DUBAI).date() == serving_window.astimezone(DUBAI).date())
+    verify_keyword_urls(documents, pins, not_before=not_before, now=serving_window, release=release)
+    verify_conversion_goals(documents, pins, ads, not_before=not_before, now=serving_window)
+    verify_ga4_imports(documents, pins, ads, not_before=not_before, now=serving_window)
+    hosted = verify_hosted_evidence(documents, pins, ads, not_before=not_before, now=serving_window, release=release)
+    verify_discovery_evidence(documents, pins, ads, hosted, not_before=not_before, now=serving_window, release=release)
+    configuration = verify_measurement_evidence(
+        documents, pins, ads, hosted, not_before=not_before, now=serving_window, release=release, fixture=fixture,
+        require_native_gtm=not fixture,
+    )
+    require(route in configuration["configured_routes"] and not configuration["provider_binding_holds"])
+    verify_provider_health(documents, pins, ads, configuration, not_before=not_before, now=serving_window)
+    live_gtm_version = (FIXTURE_GTM_VERSION if fixture else configuration["native_gtm_publication"]["live_version_id"])
+    return verify_postlaunch(documents, pins, ads, now, route=route, release=release,
+        configured_at=instant(configuration["configured_routes"][route]["observed_at_utc"]),
+        live_gtm_version=live_gtm_version)
+
+
+def postlaunch_section(documents, pins, names, ads, *, not_before, now, fixture, route, release=R7_RELEASE):
+    needed = (*names, SERVING_BUDGET_DOCUMENT, *ADS_DOCUMENTS, *KEYWORD_URL_DOCUMENTS, NEGATIVE_INVENTORY_DOCUMENT,
+              CONVERSION_GOAL_DOCUMENT, GA4_IMPORT_DOCUMENT, *HOSTED_DOCUMENTS, DISCOVERY_DOCUMENT,
+              *measurement_documents(ads, release=release, fixture=fixture),
+              *(() if fixture or release in STRICT_RELEASES else GTM_PUBLICATION_DOCUMENTS), PROVIDER_HEALTH_DOCUMENT)
+    result = section(
+        documents, needed,
+        lambda: verify_archived_postlaunch(documents, pins, ads, not_before=not_before, now=now, route=route,
+                                           release=release, fixture=fixture),
+        prerequisite=ads is not None,
+    )
+    if fixture and result["status"] == "MATCHED":
+        return {"status": "SYNTHETIC_FIXTURE_ONLY", "genuine_paid_receipt_matched": False}
+    return result
+
+
+def empty_report():
+    return {
+        "schema": REPORT_SCHEMA, "status": "HOLD", "prelaunch_evidence_matched": False,
+        "publication_authorized": False, "tracking_publication_authorized": False, "ads_configuration_authorized": False,
+        "activation_authorized": False, "expenditure_authorized": False, "network_calls": 0, "production_writes": 0,
+        "prelaunch": {}, "postlaunch": {"status": "AWAITING_GENUINE_PAID_EVIDENCE"},
+    }
+
+
+def check_release(manifest_path, approved_review_sha256, *, now=None):
+    report = empty_report()
+    now = datetime.now(timezone.utc) if now is None else now
+    try:
+        manifest, not_before = read_manifest(manifest_path, approved_review_sha256, now)
+        documents, failures = read_documents(manifest_path.resolve().parent, manifest["documents"])
+    except (OSError, *INVALID):
+        report["reason"] = "CURRENT_APPROVED_RELEASE_REVIEW_REQUIRED"
+        return report
+
+    pins = manifest["documents"]
+    fixture = manifest["scope"] == "fixture"
+    release = R7_RELEASE
+    if manifest["schema"] in SUCCESSOR_PROFILES:
+        profile, schema, release = SUCCESSOR_PROFILES[manifest["schema"]]
+        report.update(schema=schema, profile=profile)
+    time_window = {"not_before": not_before, "now": now}
+    gates = report["prelaunch"]
+    gates["technical_archives"] = section(documents, (TECHNICAL_DOCUMENT,),
+        lambda: verify_technical(documents[TECHNICAL_DOCUMENT], pins[TECHNICAL_DOCUMENT], fixture, release=release))
+    gates["paused_ads"] = section(documents, ADS_DOCUMENTS, lambda: verify_ads_evidence(documents, pins, **time_window))
+    ads = gates["paused_ads"].get("evidence")
+    gates["keyword_urls"] = section(documents, (*KEYWORD_URL_DOCUMENTS, NEGATIVE_INVENTORY_DOCUMENT),
+        lambda: verify_keyword_urls(documents, pins, **time_window, release=release), prerequisite=ads is not None)
+    gates["conversion_goal_selection"] = section(documents, (CONVERSION_GOAL_DOCUMENT,),
+        lambda: verify_conversion_goals(documents, pins, ads, **time_window), prerequisite=ads is not None)
+    gates["ga4_imports"] = section(documents, (GA4_IMPORT_DOCUMENT,),
+        lambda: verify_ga4_imports(documents, pins, ads, **time_window), prerequisite=ads is not None)
+    gates["hosted_routes"] = section(documents, HOSTED_DOCUMENTS,
+        lambda: verify_hosted_evidence(documents, pins, ads, **time_window, release=release),
+        prerequisite=ads is not None)
+    hosted = gates["hosted_routes"].get("evidence")
+    gates["public_discovery"] = section(documents, (DISCOVERY_DOCUMENT,),
+        lambda: verify_discovery_evidence(documents, pins, ads, hosted, **time_window, release=release),
+        prerequisite=hosted is not None)
+    gates["measurement_configuration"] = section(documents, measurement_documents(ads, release=release, fixture=fixture),
+        lambda: verify_measurement_evidence(documents, pins, ads, hosted, **time_window, release=release, fixture=fixture),
+        prerequisite=ads is not None and hosted is not None)
+    measurement = gates["measurement_configuration"]
+    gates["provider_action_health"] = section(documents, (PROVIDER_HEALTH_DOCUMENT,),
+        lambda: verify_provider_health(documents, pins, ads, measurement["evidence"], **time_window),
+        prerequisite=measurement["status"] == "MATCHED")
+    gates["owner_staff_market_and_review"] = section(documents, AUTHORITY_DOCUMENTS,
+        lambda: verify_authority_evidence(documents, pins, ads, **time_window, release=release),
+        prerequisite=ads is not None)
+
+    uae_paid_present = bool(set(POSTLAUNCH_DOCUMENTS[2:]).intersection(pins))
+    india_paid_present = bool(set(INDIA_POSTLAUNCH_DOCUMENTS[2:]).intersection(pins))
+    archived_ads = None
+    if uae_paid_present or india_paid_present or set(POSTLAUNCH_DOCUMENTS[:2]).intersection(pins):
+        archived_ads = section(documents, ADS_DOCUMENTS,
+            lambda: verify_archived_stage(documents, pins, **time_window)).get("evidence")
+    if uae_paid_present:
+        report["postlaunch"] = postlaunch_section(
+            documents, pins, POSTLAUNCH_DOCUMENTS, archived_ads, **time_window, fixture=fixture, route=UAE, release=release)
+    if india_paid_present:
+        report["india_english_postlaunch"] = postlaunch_section(
+            documents, pins, INDIA_POSTLAUNCH_DOCUMENTS, archived_ads, **time_window, fixture=fixture, route=INDIA,
+            release=release)
+    elif INDIA in (archived_ads or ads or {}).get("routes", {}):
+        report["india_english_postlaunch"] = {"status": "AWAITING_GENUINE_PAID_EVIDENCE"}
+
+    matched = all(gate["status"] == "MATCHED" for gate in gates.values())
+    report["status"] = "SYNTHETIC_FIXTURE_ONLY" if fixture else "MATCHED_RELEASE_EVIDENCE_FOR_REVIEW" if matched else "HOLD"
+    report["prelaunch_evidence_matched"] = matched and not fixture
+    report["approved_review_sha256"] = approved_review_sha256
+    report["input_failures"] = failures
+    return report
+
+
+def main():
+    parser = ArgumentParser(description=__doc__)
+    parser.add_argument("review", type=Path)
+    parser.add_argument("approved_review_sha256")
+    args = parser.parse_args()
+    report = check_release(args.review, args.approved_review_sha256)
+    print(json.dumps(report, sort_keys=True))
+    return 0 if report["prelaunch_evidence_matched"] else 3
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

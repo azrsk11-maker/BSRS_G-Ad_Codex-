@@ -1,0 +1,351 @@
+"""Check the staged Ads join using the existing synthetic receipt producers."""
+
+from copy import deepcopy
+from unittest import TestCase
+
+import check_offplan_ad_destinations as destinations
+import check_staffed_schedules as schedules
+import test_offplan_activation_scope as activation_fixture
+from release_review_ads import ADS_RECEIPT_DOCUMENTS, BUDGET_SCHEMA, BUDGET_SOURCE, verify_ads_evidence
+
+
+pin = activation_fixture.pin
+utc = activation_fixture.utc
+
+
+def evidence(*countries, protected_child_at=None):
+    fixture = activation_fixture.OffplanActivationScopeTest()
+    fixture.setUp()
+    settings, children, scope = fixture.fixture("staged", *countries)
+    selected = scope["markets"]
+    selected_campaigns = {row["campaign_id"] for row in selected.values()}
+    for row in settings["campaigns"][:5]:
+        row["language_display"] = "-"
+        row["serving_status_display"] = "Paused"
+        row["schedule_display"] = "All days, 10:00 AM - 7:00 PM" if row["campaign_id"] in selected_campaigns else "All day"
+    start = utc("19:00:00")
+    staged_start = start
+    if protected_child_at is not None:
+        children["AE"]["captured_at_utc"] = protected_child_at
+        staged_start = min(start, protected_child_at)
+    staged = fixture.verify("staged", (settings, children, scope), not_before=staged_start)
+    now = destinations.timestamp(utc("19:04:00"))
+    review = {"schema": destinations.REVIEW_SCHEMA, "account_id": fixture.account, "scope_sha256": pin(scope), "ads": []}
+    ads = {"schema": destinations.CAPTURE_SCHEMA, "account_id": fixture.account, "changes_made": False,
+           "staged_sha256": pin(staged), "views": []}
+    ad_id = 990000000050
+    for country, market in selected.items():
+        for index, group in enumerate(market["offplan_ad_group_ids"]):
+            locale = destinations.LOCALES[country][index]
+            path = "/enquire/off-plan/" if locale == "en-AE" else f"/off-plan-dubai-{locale.lower()}/"
+            url = destinations.SITE + path
+            parent = market["campaign_id"]
+            identity = {"ad_id": str(ad_id), "campaign_id": parent, "ad_group_id": group}
+            review["ads"].append({**identity, "country": country, "locale": locale, "final_url": url})
+            ads["views"].append({
+                "source": "AUTHENTICATED_GOOGLE_ADS_ADS_VIEW", "campaign_id": parent, "ad_group_id": group,
+                "ad_statuses": list(destinations.AD_STATUSES), "other_filters": [], "captured_at_utc": utc("19:02:00"),
+                "view_total": 1, "ads": [{**identity, "explicit_status": "Paused", "final_urls": [url], "final_mobile_urls": []}],
+            })
+            ad_id += 1
+    ad_receipt = destinations.verify(ads, review, scope, staged, staged_start, capture_sha256=pin(ads),
+                                     review_sha256=pin(review), scope_sha256=pin(scope), staged_sha256=pin(staged), now=now)
+    weekly = [{"day": day, "start": "10:00", "end": "19:00", "bid_adjustment_percent": 0} for day in schedules.DAYS]
+    detail = {"format": schedules.DETAIL_FORMAT, "account_id": fixture.account, "account_time_zone": schedules.ZONE,
+              "settings_sha256": pin(settings), "readback_sources": schedules.SOURCES.copy(),
+              "original_source_sha256": "b" * 64, "captured_at_utc": utc("19:03:00"),
+              "campaigns": [{"campaign_id": pool["id"], "schedule": deepcopy(weekly) if country in countries else []}
+                            for country, pool in fixture.pools.items()]}
+    schedule = schedules.build(settings, fixture.reference, pin(settings), pin(fixture.reference), detail=detail,
+                               evidence={"detail_sha256": pin(detail), "original_source_sha256": "b" * 64,
+                                         "not_before_utc": start}, now=now)
+    customer = fixture.account.replace("-", "")
+    budgets = {
+        "schema": BUDGET_SCHEMA, "provenance": BUDGET_SOURCE, "account_id": fixture.account,
+        "currency_code": "AED", "observed_at_utc": utc("19:03:00"),
+        "scope_sha256": pin(scope), "settings_capture_sha256": pin(settings), "source_evidence_sha256": "a" * 64,
+        "assignments": {
+            country: {"budget_resource_name": f"customers/{customer}/campaignBudgets/{9000000 + index}",
+                      "amount_micros": pool["average_daily_budget_AED"] * 1_000_000,
+                      "period": "DAILY", "nonremoved_attached_campaign_ids": [pool["id"]]}
+            for index, (country, pool) in enumerate(fixture.pools.items())
+        },
+    }
+    documents = dict(zip(ADS_RECEIPT_DOCUMENTS, (scope, staged, review, ad_receipt, schedule, budgets), strict=True))
+    detail_by_parent = {
+        row["campaign_id"]: row for row in settings["campaigns"] if row["campaign_id"] in selected_campaigns
+    }
+    campaign_details = {"schema": "bsre.offplan.campaign-detail-readback.v1", "account_id": fixture.account,
+                        "scope_sha256": pin(scope), "settings_capture_sha256": pin(settings), "campaigns": {}}
+    for country, market in selected.items():
+        row = detail_by_parent[market["campaign_id"]]
+        campaign_details["campaigns"][country] = {
+            "captured_at_utc": utc("19:03:30"), "account_id": fixture.account,
+            "capture_method": "Authenticated Google Ads Campaigns > Settings, individual Search campaign; direct UI observation",
+            "campaign_id": row["campaign_id"], "campaign_name": row["campaign_name"], "campaign_type": "Search",
+            "status_display": "Paused", "no_ads_running_banner": True, "provider_config_writes": 0,
+            "average_daily_budget_aed": fixture.pools[country]["average_daily_budget_AED"],
+            "bidding": {"strategy": "Maximize clicks", "maximum_cpc_enabled": True, "maximum_cpc_aed": 20},
+            "geography": {"location": row["location_display"],
+                          "target_option": "Presence: People in or regularly in your included locations"},
+        }
+    return {**documents, "ads_account_settings": settings, "ads_account_reference": fixture.reference,
+            "ads_campaign_details": campaign_details}
+
+
+def repin_account_captures(documents):
+    settings_pin = pin(documents["ads_account_settings"])
+    reference_pin = pin(documents["ads_account_reference"])
+    documents["ads_staged"].update(settings_capture_sha256=settings_pin, reference_sha256=reference_pin)
+    documents["ads_destinations"]["staged_sha256"] = pin(documents["ads_staged"])
+    documents["ads_schedule"].update(capture_sha256=settings_pin, reference_sha256=reference_pin)
+    documents["ads_budget_assignments"]["settings_capture_sha256"] = settings_pin
+    documents["ads_campaign_details"]["settings_capture_sha256"] = settings_pin
+    return {name: pin(document) for name, document in documents.items()}
+
+
+class ReleaseAdsTests(TestCase):
+    def setUp(self):
+        self.documents = evidence("AE", "DE")
+        self.pins = {key: pin(value) for key, value in self.documents.items()}
+        self.start = destinations.timestamp(utc("19:00:00"))
+        self.now = destinations.timestamp(utc("19:04:00"))
+
+    def verify(self, documents=None, pins=None, *, now=None):
+        return verify_ads_evidence(self.documents if documents is None else documents,
+                                   self.pins if pins is None else pins,
+                                   not_before=self.start, now=self.now if now is None else now)
+
+    def test_partial_scope_preserves_all_pools_and_returns_exact_routes(self):
+        result = self.verify()
+        self.assertEqual(result["selected_markets"], ["AE", "DE"])
+        self.assertEqual(result["selected_average_daily_budget_aed"], 1350)
+        self.assertEqual(result["configured_average_daily_budget_aed"], 2500)
+        self.assertEqual(result["enabled_average_daily_budget_aed"], 0)
+        self.assertIs(result["account_roster_verified"], True)
+        self.assertEqual(result["routes"], {
+            "/enquire/off-plan/": {"country": "AE", "locale": "en-AE"},
+            "/off-plan-dubai-en-de/": {"country": "DE", "locale": "en-DE"},
+            "/off-plan-dubai-de-de/": {"country": "DE", "locale": "de-DE"},
+        })
+        self.assertEqual(result["scope_sha256"], self.pins["ads_scope"])
+        self.assertEqual(result["staged_sha256"], self.pins["ads_staged"])
+        self.assertEqual(result["schedule_receipt_sha256"], self.pins["ads_schedule"])
+        self.assertEqual(result["budget_assignments_sha256"], self.pins["ads_budget_assignments"])
+        self.assertEqual(result["settings_capture_sha256"], self.documents["ads_schedule"]["capture_sha256"])
+        self.assertEqual(result["latest_readback_utc"], utc("19:03:30"))
+
+    def test_equal_visible_amounts_do_not_prove_independent_budget_resources(self):
+        docs = deepcopy(self.documents)
+        assignments = docs["ads_budget_assignments"]["assignments"]
+        self.assertEqual(assignments["DE"]["amount_micros"], assignments["TW"]["amount_micros"])
+        assignments["TW"]["budget_resource_name"] = assignments["DE"]["budget_resource_name"]
+        pins = {**self.pins, "ads_budget_assignments": pin(docs["ads_budget_assignments"])}
+        with self.assertRaisesRegex(ValueError, "ADS_BUDGET_ASSIGNMENTS_INVALID"):
+            self.verify(docs, pins)
+
+    def test_budget_must_cover_every_fixed_pool_and_only_its_own_campaign(self):
+        for changes in (
+            {"nonremoved_attached_campaign_ids": ["1234567890"]},
+            {"nonremoved_attached_campaign_ids": [
+                self.documents["ads_scope"]["markets"]["AE"]["campaign_id"], "1234567890",
+            ]},
+            {"period": "CUSTOM_PERIOD"}, {"amount_micros": 1000},
+            {"budget_resource_name": "customers/1234567890/campaignBudgets/99999"},
+        ):
+            with self.subTest(changes=changes):
+                docs = deepcopy(self.documents)
+                docs["ads_budget_assignments"]["assignments"]["AE"].update(changes)
+                pins = {**self.pins, "ads_budget_assignments": pin(docs["ads_budget_assignments"])}
+                with self.assertRaisesRegex(ValueError, "ADS_BUDGET_ASSIGNMENTS_INVALID"):
+                    self.verify(docs, pins)
+        docs = deepcopy(self.documents)
+        del docs["ads_budget_assignments"]["assignments"]["TW"]
+        pins = {**self.pins, "ads_budget_assignments": pin(docs["ads_budget_assignments"])}
+        with self.assertRaisesRegex(ValueError, "ADS_BUDGET_ASSIGNMENTS_INVALID"):
+            self.verify(docs, pins)
+
+    def test_budget_document_cannot_be_reused_with_another_grid_or_window(self):
+        for fields, error in (
+            ({"settings_capture_sha256": "f" * 64}, "ADS_BUDGET_ASSIGNMENTS_INVALID"),
+            ({"observed_at_utc": utc("18:59:59")}, "ADS_READBACK_WINDOW_INVALID"),
+            ({"observed_at_utc": utc("19:05:00")}, "ADS_READBACK_WINDOW_INVALID"),
+        ):
+            with self.subTest(fields=fields):
+                docs = deepcopy(self.documents)
+                docs["ads_budget_assignments"].update(fields)
+                pins = {**self.pins, "ads_budget_assignments": pin(docs["ads_budget_assignments"])}
+                with self.assertRaisesRegex(ValueError, error):
+                    self.verify(docs, pins)
+
+    def test_all_markets_keep_the_exact_budget_and_url_families(self):
+        documents = evidence("TW", "IN", "FR", "DE", "AE")
+        result = self.verify(documents, {key: pin(value) for key, value in documents.items()})
+        self.assertEqual(result["selected_markets"], ["AE", "DE", "FR", "IN", "TW"])
+        self.assertEqual(result["selected_average_daily_budget_aed"], 2500)
+        self.assertEqual({path for path, row in result["routes"].items() if row["locale"].startswith("en-")},
+                         {"/enquire/off-plan/", "/off-plan-dubai-en-de/", "/off-plan-dubai-en-fr/",
+                          "/off-plan-dubai-en-in/", "/off-plan-dubai-en-tw/"})
+
+    def test_selected_subset_excluding_uae_still_requires_its_protected_child_readback(self):
+        documents = evidence("IN")
+        pins = {key: pin(value) for key, value in documents.items()}
+        valid = self.verify(documents, pins)
+        self.assertEqual(valid["selected_average_daily_budget_aed"], 500)
+        self.assertEqual(valid["selected_markets"], ["IN"])
+        documents["ads_staged"]["child_readback_markets"] = ["IN"]
+        with self.assertRaisesRegex(ValueError, "^ADS_STAGED_RECEIPT_INVALID$"):
+            self.verify(documents, pins)
+
+    def test_selected_subset_rejects_staging_with_an_older_protected_child_capture(self):
+        stale_time = utc("18:59:59")
+        documents = evidence("IN", protected_child_at=stale_time)
+        staged = documents["ads_staged"]
+        self.assertEqual(staged["earliest_readback_utc"], stale_time)
+        self.assertEqual(staged["latest_readback_utc"], utc("19:01:00"))
+        # Keep the other join inputs aligned with the requested window.
+        documents["ads_destinations"]["not_before_utc"] = utc("19:00:00")
+        pins = {key: pin(value) for key, value in documents.items()}
+        with self.assertRaisesRegex(ValueError, "^ADS_READBACK_WINDOW_INVALID$"):
+            self.verify(documents, pins)
+
+        del staged["earliest_readback_utc"]
+        pins["ads_staged"] = pin(staged)
+        with self.assertRaisesRegex(ValueError, "^ADS_STAGED_RECEIPT_INVALID$"):
+            self.verify(documents, pins)
+
+    def test_staged_receipt_cannot_be_serving_unpaused_resale_or_reallocated(self):
+        for field, value in (("stage", "serving"), ("uae_resale_ad_group_state", "Enabled"),
+                             ("enabled_daily_budget_aed", False), ("configured_daily_budget_aed", 1350)):
+            with self.subTest(field=field), self.assertRaisesRegex(ValueError, "^ADS_STAGED_RECEIPT_INVALID$"):
+                documents = deepcopy(self.documents)
+                documents["ads_staged"][field] = value
+                self.verify(documents)
+
+    def test_reviewed_scope_cannot_select_resale_or_conflicting_market_child(self):
+        for country, group in (("AE", "204397706314"), ("DE", "204397706154")):
+            with self.subTest(country=country), self.assertRaisesRegex(ValueError, "^ADS_REVIEWED_SCOPE_INVALID$"):
+                documents = deepcopy(self.documents)
+                documents["ads_scope"]["markets"][country]["offplan_ad_group_ids"] = [group]
+                self.verify(documents)
+
+    def test_crossed_scope_review_and_stage_pins_or_inherited_claims_hold(self):
+        for field, changed in (("scope_sha256", "a" * 64), ("review_sha256", "a" * 64), ("staged_sha256", "a" * 64),
+                               ("inherited_assets_and_url_overrides_verified", True), ("reviewed_ads_matched", 1)):
+            with self.subTest(field=field), self.assertRaisesRegex(ValueError, "^ADS_DESTINATION_RECEIPT_INVALID$"):
+                documents = deepcopy(self.documents)
+                documents["ads_destinations"][field] = changed
+                self.verify(documents)
+
+    def test_review_binds_ads_to_exact_selected_groups_and_public_urls(self):
+        for field, changed in (("final_url", destinations.SITE + "/different/"), ("ad_group_id", "999999999990")):
+            with self.subTest(field=field), self.assertRaisesRegex(ValueError, "^ADS_DESTINATION_REVIEW_INVALID$"):
+                documents = deepcopy(self.documents)
+                documents["ads_destination_review"]["ads"][0][field] = changed
+                self.verify(documents)
+
+    def test_schedule_requires_same_settings_and_reference_and_detail(self):
+        for field, changed in (("capture_sha256", "a" * 64), ("reference_sha256", "b" * 64),
+                               ("weekly_detail_supplied", False), ("weekly_detail_evidence", None)):
+            with self.subTest(field=field), self.assertRaisesRegex(ValueError, "^ADS_SCHEDULE_RECEIPT_INVALID$"):
+                documents = deepcopy(self.documents)
+                documents["ads_schedule"][field] = changed
+                self.verify(documents)
+        documents = deepcopy(self.documents)
+        selected = next(row for row in documents["ads_schedule"]["campaigns"] if row["country"] == "AE")
+        selected["state"] = "GRID_OR_WEEKLY_DETAIL_DIFFERS"
+        with self.assertRaisesRegex(ValueError, "^ADS_SELECTED_SCHEDULE_NOT_MATCHED$"):
+            self.verify(documents)
+
+    def test_window_rejects_stale_future_or_unsequenced_readbacks(self):
+        for document, field, changed in (("ads_staged", "latest_readback_utc", utc("18:59:00")),
+                                         ("ads_destinations", "latest_ad_readback_utc", utc("19:01:00")),
+                                         ("ads_destinations", "latest_ad_readback_utc", utc("19:05:00")),
+                                         ("ads_schedule", "captured_at_utc", utc("19:02:00")),
+                                         ("ads_destinations", "not_before_utc", utc("19:00:01"))):
+            with self.subTest(document=document, field=field), self.assertRaisesRegex(ValueError, "^ADS_READBACK_WINDOW_INVALID$"):
+                documents = deepcopy(self.documents)
+                documents[document][field] = changed
+                self.verify(documents)
+        with self.assertRaisesRegex(ValueError, "^ADS_READBACK_WINDOW_INVALID$"):
+            self.verify(now=self.now.replace(tzinfo=None))
+
+    def test_missing_pins_or_document_hold(self):
+        for name in ADS_RECEIPT_DOCUMENTS:
+            with self.subTest(name=name), self.assertRaisesRegex(ValueError, "^ADS_REVIEWED_DOCUMENTS_REQUIRED$"):
+                self.verify(pins={key: value for key, value in self.pins.items() if key != name})
+        with self.assertRaisesRegex(ValueError, "^ADS_REVIEWED_DOCUMENTS_REQUIRED$"):
+            self.verify(documents={})
+
+    def test_account_captures_require_exact_original_document_pins(self):
+        for name in ("ads_account_settings", "ads_account_reference"):
+            with self.subTest(document=name), self.assertRaisesRegex(ValueError, "^ADS_ACCOUNT_ROSTER_INVALID$"):
+                self.verify(pins={**self.pins, name: "f" * 64})
+
+    def test_rechecks_legacy_states_even_when_repinning_the_normalized_receipts(self):
+        documents = deepcopy(self.documents)
+        settings = documents["ads_account_settings"]
+        settings["campaigns"][5]["campaign_state"] = "Enabled"
+        settings["observed_campaign_states"] = {"Paused": 20, "Removed": 3, "Enabled": 1}
+        with self.assertRaisesRegex(ValueError, "^ADS_ACCOUNT_ROSTER_INVALID$"):
+            self.verify(documents, repin_account_captures(documents))
+
+    def test_same_counts_cannot_hide_changed_legacy_identity_or_state(self):
+        for changed in ("identity", "status"):
+            documents = deepcopy(self.documents)
+            rows = documents["ads_account_settings"]["campaigns"]
+            if changed == "identity":
+                rows[5]["campaign_id"] = "999999999999"
+            else:
+                rows[5]["campaign_state"] = "Removed"
+                rows[-1]["campaign_state"] = "Paused"
+            with self.subTest(changed=changed), self.assertRaisesRegex(ValueError, "^ADS_ACCOUNT_ROSTER_INVALID$"):
+                self.verify(documents, repin_account_captures(documents))
+
+    def test_current_and_reference_capture_times_must_match_their_roles(self):
+        for name, time in (("ads_account_settings", "19:01:01"), ("ads_account_reference", "19:00:00")):
+            documents = deepcopy(self.documents)
+            documents[name]["captured_at_utc"] = utc(time)
+            with self.subTest(document=name), self.assertRaisesRegex(ValueError, "^ADS_READBACK_WINDOW_INVALID$"):
+                self.verify(documents, repin_account_captures(documents))
+
+    def test_search_detail_must_cover_the_exact_selected_parents(self):
+        for field, altered in (
+            ("scope_sha256", "a" * 64),
+            ("settings_capture_sha256", "a" * 64),
+            ("campaigns", {"AE": self.documents["ads_campaign_details"]["campaigns"]["AE"]}),
+        ):
+            with self.subTest(field=field):
+                documents = deepcopy(self.documents)
+                details = documents["ads_campaign_details"]
+                details[field] = altered
+                with self.assertRaisesRegex(ValueError, "^ADS_CAMPAIGN_DETAIL_INVALID$"):
+                    self.verify(documents, {**self.pins, "ads_campaign_details": pin(details)})
+
+    def test_search_detail_must_prove_native_presence_and_cpc_controls(self):
+        for section, field, altered in (
+            (None, "campaign_id", "999999999999"),
+            (None, "provider_config_writes", 1),
+            (None, "capture_method", "Settings grid only"),
+            (None, "average_daily_budget_aed", 320),
+            ("bidding", "maximum_cpc_enabled", False),
+            ("bidding", "maximum_cpc_aed", 21),
+            ("geography", "target_option", "Presence or interest"),
+            ("geography", "location", "Germany"),
+        ):
+            with self.subTest(field=field):
+                documents = deepcopy(self.documents)
+                details = documents["ads_campaign_details"]
+                ae = details["campaigns"]["AE"]
+                (ae[section] if section else ae)[field] = altered
+                with self.assertRaisesRegex(ValueError, "^ADS_CAMPAIGN_DETAIL_INVALID$"):
+                    self.verify(documents, {**self.pins, "ads_campaign_details": pin(details)})
+
+    def test_search_detail_must_be_within_the_current_action_window(self):
+        for changed in ("18:59:59", "19:04:01"):
+            with self.subTest(time=changed):
+                documents = deepcopy(self.documents)
+                details = documents["ads_campaign_details"]
+                details["campaigns"]["DE"]["captured_at_utc"] = utc(changed)
+                with self.assertRaisesRegex(ValueError, "^ADS_READBACK_WINDOW_INVALID$"):
+                    self.verify(documents, {**self.pins, "ads_campaign_details": pin(details)})

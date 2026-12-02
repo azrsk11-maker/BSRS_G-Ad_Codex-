@@ -1,0 +1,355 @@
+{
+  "schema": "bsre.offplan.global-geo-reference.v1",
+  "catalogue": {
+    "url": "https://developers.google.com/static/google-ads/api/data/geo/geotargets-2026-10-06.csv.zip",
+    "released": "2026-10-06",
+    "zip_sha256": "90172fb3c7c7bc9967f24d0ced519e6422041501d99550a8cbd3ed6d9f0f85ee",
+    "csv_sha256": "e2f2a2be6759005266986384001358affeca7d6f5931e52a3eae6eb2a2524e4e"
+  },
+  "review_plan_sha256": "c906acb4209fbdb898c6432f8b1b61d5fc114a93ec0c463f4daaeded1ba02abe",
+  "account_id": "573-038-4686",
+  "market_decision_status": "RESEARCH_ONLY",
+  "target_market_types": {
+    "Country": 33,
+    "Region": 2
+  },
+  "planned_markets": [
+    {
+      "code": "AT",
+      "name": "Austria",
+      "catalogue_name": "Austria",
+      "target_type": "Country",
+      "status": "Active",
+      "criteria_id": "2040",
+      "resource_name": "geoTargetConstants/2040"
+    },
+    {
+      "code": "BH",
+      "name": "Bahrain",
+      "catalogue_name": "Bahrain",
+      "target_type": "Country",
+      "status": "Active",
+      "criteria_id": "2048",
+      "resource_name": "geoTargetConstants/2048"
+    },
+    {
+      "code": "BE",
+      "name": "Belgium",
+      "catalogue_name": "Belgium",
+      "target_type": "Country",
+      "status": "Active",
+      "criteria_id": "2056",
+      "resource_name": "geoTargetConstants/2056"
+    },
+    {
+      "code": "CA",
+      "name": "Canada",
+      "catalogue_name": "Canada",
+      "target_type": "Country",
+      "status": "Active",
+      "criteria_id": "2124",
+      "resource_name": "geoTargetConstants/2124"
+    },
+    {
+      "code": "CN",
+      "name": "China",
+      "catalogue_name": "China",
+      "target_type": "Country",
+      "status": "Active",
+      "criteria_id": "2156",
+      "resource_name": "geoTargetConstants/2156"
+    },
+    {
+      "code": "EG",
+      "name": "Egypt",
+      "catalogue_name": "Egypt",
+      "target_type": "Country",
+      "status": "Active",
+      "criteria_id": "2818",
+      "resource_name": "geoTargetConstants/2818"
+    },
+    {
+      "code": "FR",
+      "name": "France",
+      "catalogue_name": "France",
+      "target_type": "Country",
+      "status": "Active",
+      "criteria_id": "2250",
+      "resource_name": "geoTargetConstants/2250"
+    },
+    {
+      "code": "DE",
+      "name": "Germany",
+      "catalogue_name": "Germany",
+      "target_type": "Country",
+      "status": "Active",
+      "criteria_id": "2276",
+      "resource_name": "geoTargetConstants/2276"
+    },
+    {
+      "code": "HK",
+      "name": "Hong Kong",
+      "catalogue_name": "Hong Kong",
+      "target_type": "Region",
+      "status": "Active",
+      "criteria_id": "2344",
+      "resource_name": "geoTargetConstants/2344"
+    },
+    {
+      "code": "IN",
+      "name": "India",
+      "catalogue_name": "India",
+      "target_type": "Country",
+      "status": "Active",
+      "criteria_id": "2356",
+      "resource_name": "geoTargetConstants/2356"
+    },
+    {
+      "code": "ID",
+      "name": "Indonesia",
+      "catalogue_name": "Indonesia",
+      "target_type": "Country",
+      "status": "Active",
+      "criteria_id": "2360",
+      "resource_name": "geoTargetConstants/2360"
+    },
+    {
+      "code": "IE",
+      "name": "Ireland",
+      "catalogue_name": "Ireland",
+      "target_type": "Country",
+      "status": "Active",
+      "criteria_id": "2372",
+      "resource_name": "geoTargetConstants/2372"
+    },
+    {
+      "code": "JP",
+      "name": "Japan",
+      "catalogue_name": "Japan",
+      "target_type": "Country",
+      "status": "Active",
+      "criteria_id": "2392",
+      "resource_name": "geoTargetConstants/2392"
+    },
+    {
+      "code": "KE",
+      "name": "Kenya",
+      "catalogue_name": "Kenya",
+      "target_type": "Country",
+      "status": "Active",
+      "criteria_id": "2404",
+      "resource_name": "geoTargetConstants/2404"
+    },
+    {
+      "code": "KW",
+      "name": "Kuwait",
+      "catalogue_name": "Kuwait",
+      "target_type": "Country",
+      "status": "Active",
+      "criteria_id": "2414",
+      "resource_name": "geoTargetConstants/2414"
+    },
+    {
+      "code": "MY",
+      "name": "Malaysia",
+      "catalogue_name": "Malaysia",
+      "target_type": "Country",
+      "status": "Active",
+      "criteria_id": "2458",
+      "resource_name": "geoTargetConstants/2458"
+    },
+    {
+      "code": "NP",
+      "name": "Nepal",
+      "catalogue_name": "Nepal",
+      "target_type": "Country",
+      "status": "Active",
+      "criteria_id": "2524",
+      "resource_name": "geoTargetConstants/2524"
+    },
+    {
+      "code": "NL",
+      "name": "Netherlands",
+      "catalogue_name": "Netherlands",
+      "target_type": "Country",
+      "status": "Active",
+      "criteria_id": "2528",
+      "resource_name": "geoTargetConstants/2528"
+    },
+    {
+      "code": "NG",
+      "name": "Nigeria",
+      "catalogue_name": "Nigeria",
+      "target_type": "Country",
+      "status": "Active",
+      "criteria_id": "2566",
+      "resource_name": "geoTargetConstants/2566"
+    },
+    {
+      "code": "OM",
+      "name": "Oman",
+      "catalogue_name": "Oman",
+      "target_type": "Country",
+      "status": "Active",
+      "criteria_id": "2512",
+      "resource_name": "geoTargetConstants/2512"
+    },
+    {
+      "code": "PH",
+      "name": "Philippines",
+      "catalogue_name": "Philippines",
+      "target_type": "Country",
+      "status": "Active",
+      "criteria_id": "2608",
+      "resource_name": "geoTargetConstants/2608"
+    },
+    {
+      "code": "QA",
+      "name": "Qatar",
+      "catalogue_name": "Qatar",
+      "target_type": "Country",
+      "status": "Active",
+      "criteria_id": "2634",
+      "resource_name": "geoTargetConstants/2634"
+    },
+    {
+      "code": "SA",
+      "name": "Saudi Arabia",
+      "catalogue_name": "Saudi Arabia",
+      "target_type": "Country",
+      "status": "Active",
+      "criteria_id": "2682",
+      "resource_name": "geoTargetConstants/2682"
+    },
+    {
+      "code": "SG",
+      "name": "Singapore",
+      "catalogue_name": "Singapore",
+      "target_type": "Country",
+      "status": "Active",
+      "criteria_id": "2702",
+      "resource_name": "geoTargetConstants/2702"
+    },
+    {
+      "code": "ZA",
+      "name": "South Africa",
+      "catalogue_name": "South Africa",
+      "target_type": "Country",
+      "status": "Active",
+      "criteria_id": "2710",
+      "resource_name": "geoTargetConstants/2710"
+    },
+    {
+      "code": "KR",
+      "name": "South Korea",
+      "catalogue_name": "South Korea",
+      "target_type": "Country",
+      "status": "Active",
+      "criteria_id": "2410",
+      "resource_name": "geoTargetConstants/2410"
+    },
+    {
+      "code": "LK",
+      "name": "Sri Lanka",
+      "catalogue_name": "Sri Lanka",
+      "target_type": "Country",
+      "status": "Active",
+      "criteria_id": "2144",
+      "resource_name": "geoTargetConstants/2144"
+    },
+    {
+      "code": "CH",
+      "name": "Switzerland",
+      "catalogue_name": "Switzerland",
+      "target_type": "Country",
+      "status": "Active",
+      "criteria_id": "2756",
+      "resource_name": "geoTargetConstants/2756"
+    },
+    {
+      "code": "TW",
+      "name": "Taiwan",
+      "catalogue_name": "Taiwan",
+      "target_type": "Region",
+      "status": "Active",
+      "criteria_id": "2158",
+      "resource_name": "geoTargetConstants/2158"
+    },
+    {
+      "code": "TH",
+      "name": "Thailand",
+      "catalogue_name": "Thailand",
+      "target_type": "Country",
+      "status": "Active",
+      "criteria_id": "2764",
+      "resource_name": "geoTargetConstants/2764"
+    },
+    {
+      "code": "TR",
+      "name": "Türkiye",
+      "catalogue_name": "Turkiye",
+      "target_type": "Country",
+      "status": "Active",
+      "criteria_id": "2792",
+      "resource_name": "geoTargetConstants/2792"
+    },
+    {
+      "code": "AE",
+      "name": "United Arab Emirates",
+      "catalogue_name": "United Arab Emirates",
+      "target_type": "Country",
+      "status": "Active",
+      "criteria_id": "2784",
+      "resource_name": "geoTargetConstants/2784"
+    },
+    {
+      "code": "GB",
+      "name": "United Kingdom",
+      "catalogue_name": "United Kingdom",
+      "target_type": "Country",
+      "status": "Active",
+      "criteria_id": "2826",
+      "resource_name": "geoTargetConstants/2826"
+    },
+    {
+      "code": "US",
+      "name": "United States",
+      "catalogue_name": "United States",
+      "target_type": "Country",
+      "status": "Active",
+      "criteria_id": "2840",
+      "resource_name": "geoTargetConstants/2840"
+    },
+    {
+      "code": "VN",
+      "name": "Vietnam",
+      "catalogue_name": "Vietnam",
+      "target_type": "Country",
+      "status": "Active",
+      "criteria_id": "2704",
+      "resource_name": "geoTargetConstants/2704"
+    }
+  ],
+  "planned_exclusions": [
+    {
+      "code": "BD",
+      "name": "Bangladesh",
+      "catalogue_name": "Bangladesh",
+      "target_type": "Country",
+      "status": "Active",
+      "criteria_id": "2050",
+      "resource_name": "geoTargetConstants/2050"
+    },
+    {
+      "code": "PK",
+      "name": "Pakistan",
+      "catalogue_name": "Pakistan",
+      "target_type": "Country",
+      "status": "Active",
+      "criteria_id": "2586",
+      "resource_name": "geoTargetConstants/2586"
+    }
+  ],
+  "existing_five_market_reference_matches": true,
+  "application_or_serving_verified": false
+}
