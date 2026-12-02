@@ -1,3 +1,7 @@
+## Free the intake lock during a reserved email send · 3 December 2026
+
+The review-only Version 2 derivation persists one mail reservation before releasing the shared lock for the provider call. Signed intake can continue, and a second mail worker holds on the reservation. The worker finalizes only the matching lead, payload and attempt or keeps it for explicit reconciliation. The 345-enquiry controlled simulation delivered 345 distinct mock notifications in 69 batches in both versions. The candidate retained 69 full table reads and added 690 exact row reads. Hosted latency, mail capacity and staff throughput still require verification. [Candidate and tests](../tools/offplan-lead-first/receiver-outbox-candidate/README.md#review-the-five-attempt-worker-that-unlocks-during-delivery)
+
 ## Native Ads action health evidence · 3 December 2026
 
 Replaying the saved Google Ads Summary and exact Details for action 7873290954 reproduced one proof gap. The previous release verifier accepted a synthetic healthy receipt despite both underlying views reporting Misconfigured. Business prelaunch and archived post-launch checks now read the hash-bound native pair and reject status, account, identity or time mismatches. This preserves the prelaunch path for a healthy action with zero conversion history. No provider or production change occurred. [Native capture procedure](../tools/offplan-lead-first/README.md#capture-the-approved-ads-actions-health)
