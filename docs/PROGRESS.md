@@ -1,3 +1,9 @@
+## UAE and India Google Trends discovery · 3 December 2026
+
+Two native Google Trends Related queries exports supplied 75 rows and 60 distinct literal phrases. Comparing all rows against the 30 retained Planner captures found 54 literal absences. Six UAE phrases with explicit off-plan wording and six India phrases with general purchase wording have new research evidence within that comparison. The India purchase phrases need construction-stage evidence before consideration for off-plan. The exact comparisons and independent replay are retained in the private evidence workspace. [UAE Trends view](https://trends.google.com/trends/explore?date=today%205-y&geo=AE&q=Dubai%20off%20plan) · [India Trends view](https://trends.google.com/trends/explore?date=today%205-y&geo=IN&q=Dubai%20property)
+
+The observations cover Web Search and all categories from 2 December 2021 to 2 December 2026. Top scores and Rising labels retain their source meaning. They supply neither monthly volume nor CPC. Semantic novelty, market fit and admission remain open. No keyword or campaign changed. [Google Trends definitions](https://support.google.com/trends/answer/4355000)
+
 ## UAE off-plan advertisement format review · 3 December 2026
 
 The saved UAE English ad has 15 headlines and four descriptions. The company name occurs in two assets, both unpinned. RERA Circular 2-2022 addresses company identification in property ads and specifies separate details for off-plan project ads. DLD guidance also addresses QR display for written ads. These sources leave the classification and accepted format of the exact general buyer-enquiry ad to DLD. [RERA circular](https://dubailand.gov.ae/en/about-dubai-land-department/license-circulars/real-estate-ads-terms-and-conditions/) · [DLD advertising guidance](https://dubailand.gov.ae/en/news-media/dubai-land-department-strengthens-transparency-with-ai-enabled-real-estate-advertising-governance/)
