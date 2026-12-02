@@ -801,6 +801,31 @@ class CurrentOffplanReleaseTests(TestCase):
                     self.assertEqual(self.report(pin)["india_english_postlaunch"]["missing"],
                                      ["provider_configuration_receipt"])
 
+                    both_paid = deepcopy(docs)
+                    self.add_paid(both_paid, pins, checker.UAE, 1500, release=release)
+                    pin, _ = self.make_review(both_paid, release=release)
+                    report = self.report(pin)
+                    for key in ("postlaunch", "india_english_postlaunch"):
+                        self.assertEqual(report[key], {
+                            "status": "HOLD", "reason": "SAME_TRANSACTION_ACROSS_PAID_ROUTES",
+                        })
+
+                    india_paid = both_paid["india_provider_paid_evidence"]
+                    for key in ("paid_click", "receipt", "provider"):
+                        india_paid[key]["click_id_sha256"] = "8" * 64
+                    for key in ("receipt", "provider"):
+                        india_paid[key]["transaction_id_sha256"] = "9" * 64
+                    india_paid["receipt"]["source_evidence_sha256"] = "a" * 64
+                    both_paid["india_provider_paid_receipt"]["paid_sha256"] = self.write(
+                        "india_provider_paid_evidence", india_paid)
+                    pin, _ = self.make_review(both_paid, release=release)
+                    report = self.report(pin)
+                    for key in ("postlaunch", "india_english_postlaunch"):
+                        self.assertEqual(report[key], {
+                            "status": "SYNTHETIC_FIXTURE_ONLY", "genuine_paid_receipt_matched": False,
+                        })
+                    self.assert_no_authority(report)
+
                 receipt = docs["india_provider_paid_receipt"]
                 receipt["ads_destination_review_sha256"] = "f" * 64
                 pin, _ = self.make_review(docs, release=release)

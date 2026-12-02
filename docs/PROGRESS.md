@@ -1,3 +1,9 @@
+## GA4 enquiry alias screening · 3 December 2026
+
+The off-plan release and archived paid receipt review now screen enabled imports from the owned Analytics property for alternate event names. If the Ads inventory has no enabled imports, the Ads readback alone resolves this check. Otherwise the review requires complete and current Analytics Admin pages for the owned web stream's edit and create rules and the property's audience triggers. Ordered edits can feed independent creation rules. An imported alias that could be produced by the enquiry, an unresolved dynamic rename, or an imported audience trigger holds this check. The fixtures perform no Google requests. Live rule configuration and conversion processing remain unverified. [Evidence procedure](../tools/offplan-lead-first/README.md#check-analytics-rules-for-imported-enquiry-aliases)
+
+The combined paid review also holds both results if the UAE and India sections use the same accepted-enquiry transaction in one packet. Two distinct transactions can still match. This checks the packet against counted-twice evidence without submitting a conversion.
+
 ## Six-attempt receiver candidate · 3 December 2026
 
 The held candidate changes one byte in a derived copy of the pinned Version 2 receiver and leaves the baseline, trigger and live configuration untouched. Under the sampled schedule and instantaneous mock sends, the 35-enquiry burst cleared before 30 minutes, with about four seconds to spare. One simulated second per send left one late. One busy trigger left five late. The two near-close arrivals still queued. The candidate preserves the per-row quota retry and ambiguous-send handling in synthetic checks. Provider and shared-lock timing remain unverified, and this candidate is held. [Candidate review](../tools/offplan-lead-first/receiver-outbox-candidate/README.md)

@@ -4,6 +4,7 @@ from copy import deepcopy
 from unittest import TestCase
 
 from check_offplan_ad_destinations import timestamp
+from ga4_event_rules import requests as event_rule_requests
 from release_review_ads import verify_ads_evidence
 from release_review_ga4_imports import DOCUMENT, SCHEMA, SOURCE, OWNED_PROPERTY_ID, prepare, verify_ga4_imports
 from test_release_review_ads import evidence, pin, utc
@@ -63,6 +64,24 @@ class ReleaseGA4ImportsTests(TestCase):
         request = capture["requests"]["ga4_import_actions"][0]["request"]
         capture["requests"]["ga4_import_actions"] = [page(request, list(rows))]
 
+    def set_admin(self, *, edits=(), creates=(), audiences=()):
+        inventories = dict(zip(event_rule_requests(), (edits, creates, audiences)))
+        admin = {"source": "AUTHENTICATED_GOOGLE_ANALYTICS_ADMIN_REST", "observed_at_utc": utc("19:03:50"),
+                 "requests": {}}
+        for kind, request in event_rule_requests().items():
+            prefix = request["url"].split("/v1alpha/", 1)[1]
+            rows = [{"name": f"{prefix}/{i}", **row} for i, row in enumerate(inventories[kind], 1)]
+            admin["requests"][kind] = [{"request": request, "response": {kind: rows} if rows else {}}]
+        self.capture["analytics_admin"] = admin
+        return admin
+
+    def condition(self, event, *, operator="EQUALS", field="event_name", **extra):
+        return {"field": field, "comparisonType": operator, "value": event, **extra}
+
+    def edit(self, condition, destination, order):
+        return {"eventConditions": [condition], "processingOrder": str(order),
+                "parameterMutations": [{"parameter": "event_name", "parameterValue": destination}]}
+
     def test_complete_empty_inventory_passes(self):
         self.assertEqual(OWNED_PROPERTY_ID, "559502861")
         result = self.verify(self.capture)
@@ -92,9 +111,87 @@ class ReleaseGA4ImportsTests(TestCase):
         rows = [self.action(event, kind=kind, status=status, action_id=str(990000000001 + index))
                 for index, (event, kind, status) in enumerate(cases)]
         self.set_actions(self.capture, *rows)
+        self.set_admin()
         result = self.verify(self.capture)
         self.assertEqual(result["actions_checked"], len(rows))
         self.assertEqual(result["active_duplicate_imports"], 0)
+
+    def test_enabled_alternative_needs_current_complete_admin_inventory(self):
+        self.set_actions(self.capture, self.action("accepted_copy"))
+        with self.assertRaisesRegex(ValueError, "Analytics Admin rule evidence"):
+            self.verify(self.capture)
+        admin = self.set_admin()
+        self.assertEqual(self.verify(self.capture)["analytics_rules"]["create_rules_checked"], 0)
+        admin["observed_at_utc"] = utc("19:03:44")
+        with self.assertRaisesRegex(ValueError, "Analytics Admin rule evidence"):
+            self.verify(self.capture)
+
+    def test_ordered_edits_can_feed_independent_create_rules(self):
+        self.set_actions(self.capture, self.action("accepted_copy"))
+        edits = [self.edit(self.condition("intermediate"), "source_name", 10),
+                 self.edit(self.condition("generate_lead"), "intermediate", 2)]
+        creates = [{"eventConditions": [self.condition("source_name")], "destinationEvent": "accepted_copy"}]
+        self.set_admin(edits=edits, creates=creates)
+        with self.assertRaisesRegex(ValueError, "derived event"):
+            self.verify(self.capture)
+        edits[0]["processingOrder"] = "1"
+        self.set_admin(edits=edits, creates=creates)
+        self.assertEqual(self.verify(self.capture)["analytics_rules"]["edit_rules_checked"], 2)
+
+    def test_create_is_not_recursive_and_event_names_stay_case_sensitive(self):
+        creates = [
+            {"eventConditions": [self.condition("generate_lead")], "destinationEvent": "intermediate"},
+            {"eventConditions": [self.condition("intermediate")], "destinationEvent": "accepted_copy"},
+        ]
+        self.set_actions(self.capture, self.action("accepted_copy"))
+        self.set_admin(creates=creates)
+        self.assertEqual(self.verify(self.capture)["analytics_rules"]["create_rules_checked"], 2)
+        creates[0]["destinationEvent"] = "Accepted_copy"
+        self.set_admin(creates=creates)
+        self.assertEqual(self.verify(self.capture)["analytics_rules"]["create_rules_checked"], 2)
+
+    def test_localized_event_alias_is_matched_exactly(self):
+        self.set_actions(self.capture, self.action("demande_acceptée"))
+        self.set_admin(creates=[{"eventConditions": [self.condition("generate_lead")],
+                                 "destinationEvent": "demande_acceptée"}])
+        with self.assertRaisesRegex(ValueError, "derived event"):
+            self.verify(self.capture)
+
+    def test_unknown_predicate_holds_unless_exact_name_excludes_receipt(self):
+        self.set_actions(self.capture, self.action("accepted_copy"))
+        rule = {"eventConditions": [self.condition(".*lead", operator="REGULAR_EXPRESSION")],
+                "destinationEvent": "accepted_copy"}
+        self.set_admin(creates=[rule])
+        with self.assertRaisesRegex(ValueError, "derived event"):
+            self.verify(self.capture)
+        rule["eventConditions"].append(self.condition("GENERATE_LEAD", operator="EQUALS_CASE_INSENSITIVE",
+                                                       negated=True))
+        self.set_admin(creates=[rule])
+        self.assertEqual(self.verify(self.capture)["analytics_rules"]["create_rules_checked"], 1)
+
+    def test_possible_dynamic_rename_and_audience_import_hold(self):
+        self.set_actions(self.capture, self.action("accepted_copy"))
+        self.set_admin(edits=[self.edit(self.condition("generate_lead"), "[[dynamic_name]]", 0)])
+        with self.assertRaisesRegex(ValueError, "Runtime event rename"):
+            self.verify(self.capture)
+        self.set_admin(audiences=[{"eventTrigger": {"eventName": "accepted_copy", "logCondition": "AUDIENCE_JOINED"}}])
+        with self.assertRaisesRegex(ValueError, "audience trigger"):
+            self.verify(self.capture)
+
+    def test_complete_pagination_and_exact_stream_binding(self):
+        self.set_actions(self.capture, self.action("accepted_copy"))
+        pages = self.set_admin()["requests"]["eventCreateRules"]
+        first = pages[0]
+        first["response"]["nextPageToken"] = "next"
+        with self.assertRaisesRegex(ValueError, "Incomplete or repeated"):
+            self.verify(self.capture)
+        second_request = deepcopy(first["request"])
+        second_request["query"]["pageToken"] = "next"
+        pages.append({"request": second_request, "response": {}})
+        self.assertEqual(self.verify(self.capture)["analytics_rules"]["create_rules_checked"], 0)
+        second_request["url"] = second_request["url"].replace("16159906474", "999")
+        with self.assertRaisesRegex(ValueError, "Unexpected Analytics Admin request"):
+            self.verify(self.capture)
 
     def test_inactive_import_may_omit_owner_but_foreign_owner_holds(self):
         cases = (("HIDDEN", None), ("REMOVED", ""))
