@@ -179,10 +179,38 @@
         "sha256": "efc094cd32b60702fa65ba53f11a5d079ba5713f25bed86c2b3346547ba65392"
       },
       "after": {
-        "bytes": 31649,
-        "sha256": "064bd24f70c066963b8324cb228ad8928074d31ea090b500a7a5e65cac466391"
+        "bytes": 33267,
+        "sha256": "dfe60ebee341b7ccf2295a8fab1a9140768a6fff95b9e833b59c6444fa718f25"
       },
       "inverse_edits": [
+        {
+          "before": "import argparse\nfrom calendar import monthrange\nfrom collections import Counter, defaultdict\nfrom datetime import datetime, timezone\nimport hashlib\n",
+          "after": "import argparse\nfrom calendar import monthrange\nfrom collections import Counter\nfrom datetime import datetime, timezone\nimport hashlib\n"
+        },
+        {
+          "before": "from audit_history import (KNOWN_EXCLUSIONS, MAX_ROWS, AuditInputError,\n                           audit_history, read_bounded, validate_envelope)\nfrom qualification_core import (QUALIFIED_ADS_ACTION_ID, QUALIFIED_ADS_ACTION_NAME,\n                                _inspect, schema_errors, strict_json, strict_json_bytes, when)\n\nOUTCOME_SCHEMA = strict_json(HISTORY / \"schema/outcome-register-schema.json\")\nOUTCOME_FIELDS = frozenset(OUTCOME_SCHEMA[\"properties\"])\n\nSCHEMA = \"bsre-private-qualified-queue-v1\"\n",
+          "after": "from audit_history import (KNOWN_EXCLUSIONS, MAX_ROWS, AuditInputError,\n                           audit_history, read_bounded, validate_envelope)\nfrom qualification_core import _inspect, strict_json, strict_json_bytes, when\n\nOUTCOME_FIELDS = frozenset(strict_json(HISTORY / \"schema/outcome-register-schema.json\")[\"properties\"])\n\nSCHEMA = \"bsre-private-qualified-queue-v1\"\n"
+        },
+        {
+          "before": "                    \"review_verified\", \"evidence_reference\"}\nINPUT_NAMES = (\"ledger\", \"purpose\", \"binding\", \"retention\", \"review\")\nSUBMITTED_STATES = {\"EXPORTED\", \"PENDING_RESULT\", \"IMPORTED\"}\n\n\n",
+          "after": "                    \"review_verified\", \"evidence_reference\"}\nINPUT_NAMES = (\"ledger\", \"purpose\", \"binding\", \"retention\", \"review\")\n\n\n"
+        },
+        {
+          "before": "            cleanup_required = True\n    return cleanup_required\n\n\ndef conversion_identity_collisions(outcomes, previews, test_leads):\n    \"\"\"Find eligible outcomes sharing an identity with another outcome.\"\"\"\n    identities = defaultdict(set)\n    for oid, row in outcomes.items():\n        if oid not in previews:\n            # Submitted outcomes still count when absent from the current preview.\n            if (row.get(\"export_state\") not in SUBMITTED_STATES or row.get(\"stage\") != \"qualified_prospect\" or\n                    row.get(\"conversion_action_id\") != QUALIFIED_ADS_ACTION_ID or\n                    row.get(\"conversion_name\") != QUALIFIED_ADS_ACTION_NAME or row.get(\"click_id_type\") != \"GCLID\" or\n                    schema_errors(row, OUTCOME_SCHEMA) or {row[\"lead_id\"], row[\"canonical_lead_id\"]} & test_leads or\n                    re.fullmatch(r\"[A-Za-z0-9._~-]{1,256}\", row[\"click_id\"]) is None):\n                continue\n        identity = (row[\"click_id\"], row[\"conversion_name\"], utc(row[\"occurred_at_utc\"]))\n        identities[identity].add(oid)\n    return {oid for group in identities.values() if len(group) > 1 for oid in group if oid in previews}\n\n\n",
+          "after": "            cleanup_required = True\n    return cleanup_required\n\n\n"
+        },
+        {
+          "before": "        withdrawn_people = {person for person, leads in person_leads.items() if leads & withdrawn_leads}\n        previews = {row[\"outcome_id\"]: row for row in preview[\"rows\"]}\n        test_leads = {row[\"lead_id\"] for row in data[\"intake\"] if row[\"is_test\"] is True}\n        collisions = conversion_identity_collisions(original, previews, test_leads)\n        withheld = {row[\"outcome_id\"]: row[\"codes\"] for row in report[\"export_held\"]}\n        candidates = {}\n",
+          "after": "        withdrawn_people = {person for person, leads in person_leads.items() if leads & withdrawn_leads}\n        previews = {row[\"outcome_id\"]: row for row in preview[\"rows\"]}\n        withheld = {row[\"outcome_id\"]: row[\"codes\"] for row in report[\"export_held\"]}\n        candidates = {}\n"
+        },
+        {
+          "before": "            if private_preview is None and not withheld.get(oid):\n                holds.append(\"QUALIFICATION_PREVIEW_NOT_ELIGIBLE\")\n            if oid in collisions:\n                holds.append(\"QUALIFIED_CONVERSION_IDENTITY_COLLISION\")\n            permission = [p for p in purposes if p[\"lead_id\"] == row[\"lead_id\"]]\n            latest = max(permission, key=lambda p: when(p[\"observed_at_utc\"]), default=None)\n",
+          "after": "            if private_preview is None and not withheld.get(oid):\n                holds.append(\"QUALIFICATION_PREVIEW_NOT_ELIGIBLE\")\n            permission = [p for p in purposes if p[\"lead_id\"] == row[\"lead_id\"]]\n            latest = max(permission, key=lambda p: when(p[\"observed_at_utc\"]), default=None)\n"
+        },
+        {
+          "before": "                holds.append(\"RETENTION_OR_PERMISSION_EXPIRED\")\n            payload = None\n            if private_preview is not None and oid not in collisions and not withdrawn and original_permission:\n                # This deliberately uses original Outcome40 time, including\n                # fractional seconds. The legacy preview formats whole seconds.\n",
+          "after": "                holds.append(\"RETENTION_OR_PERMISSION_EXPIRED\")\n            payload = None\n            if private_preview is not None and not withdrawn and original_permission:\n                # This deliberately uses original Outcome40 time, including\n                # fractional seconds. The legacy preview formats whole seconds.\n"
+        },
         {
           "before": "import stat\nimport sys\nimport tempfile\n\nHERE = Path(__file__).resolve().parent\n",
           "after": "import stat\nimport sys\n\nHERE = Path(__file__).resolve().parent\n"
@@ -421,14 +449,14 @@
       "path": "tools/website-tracking/g5-local-history-runtime/CURRENT_INPUT_CONTEXT.json",
       "pin": {
         "bytes": 1234,
-        "sha256": "7968ca4186e23cdf1182080ddbf566834f0cea7c67a73e0d1b7a3e3ea0fb73d7"
+        "sha256": "9e4b78672bd3a18ade3be5e04374977fd323d464c93920a0e98abdf5437c7514"
       }
     },
     {
       "path": "tools/website-tracking/g5-local-history-runtime/current-input-context.mjs",
       "pin": {
         "bytes": 3454,
-        "sha256": "1596978853e63c368421311caf1bee3731acb8930e0d5aaa67e5caaf2f4945a8"
+        "sha256": "5a3fd70564c676c3668e3deeef2901ad0ff09d97b0968960a854b4f1ea473557"
       }
     },
     {
@@ -498,11 +526,11 @@
     "retention_context": {
       "descriptor": {
         "bytes": 1234,
-        "sha256": "7968ca4186e23cdf1182080ddbf566834f0cea7c67a73e0d1b7a3e3ea0fb73d7"
+        "sha256": "9e4b78672bd3a18ade3be5e04374977fd323d464c93920a0e98abdf5437c7514"
       },
       "source_queue_alias": {
-        "bytes": 31649,
-        "sha256": "064bd24f70c066963b8324cb228ad8928074d31ea090b500a7a5e65cac466391"
+        "bytes": 33267,
+        "sha256": "dfe60ebee341b7ccf2295a8fab1a9140768a6fff95b9e833b59c6444fa718f25"
       }
     },
     "all_site_files_readback_verified": true,
