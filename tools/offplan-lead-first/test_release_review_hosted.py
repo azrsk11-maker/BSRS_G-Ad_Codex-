@@ -117,7 +117,7 @@ def fixture(*selected, release=R7_RELEASE):
            "selected_markets": sorted({route["country"] for route in routes.values()}),
            "selected_average_daily_budget_aed": 1000}
     regional = {
-        path: names for path, names in review.REGIONAL_MEASUREMENT_DOCUMENTS.items()
+        path: names for path, names in review.regional_measurement_documents(release).items()
         if release in STRICT_RELEASES and path in selected
     }
     pins.update({name: sha256(name.encode()).hexdigest() for names in regional.values() for name in names})
@@ -235,7 +235,7 @@ def fixture(*selected, release=R7_RELEASE):
                 ads_destinations_sha256=pins["ads_destinations"],
             )
         if path in regional:
-            documents[name]["wordpress"]["country_notice_version"] = REGIONAL_ADVERTISING_POLICIES[path][1]
+            documents[name]["wordpress"]["country_notice_version"] = review.regional_advertising_policy(path, release)[1]
             documents[receipt_name]["hosted_route_receipt_sha256"] = pins["hosted_route_receipt"]
     return documents, pins, ads
 
@@ -272,6 +272,40 @@ def gtm_publication_fixture(observed_at, *, published=True):
 
 
 class HostedReviewTests(unittest.TestCase):
+    def test_german_forward_matches_distinct_localized_provider_and_transport(self):
+        from check_current_offplan_release import measurement_documents
+
+        english = "/off-plan-dubai-en-de/"
+        german = review.GERMAN_ADVERTISING_ROUTE
+        release = WITHDRAWAL_REVIEW_RELEASE
+        docs, pins, ads = fixture(english, german, release=release)
+        config, receipt = review.GERMAN_MEASUREMENT_DOCUMENTS
+        self.assertIn(config, measurement_documents(ads, release=release, fixture=True))
+        self.assertIn(receipt, measurement_documents(ads, release=release, fixture=True))
+        self.assertNotIn(config, measurement_documents(ads, release=PHONE_RELEASE, fixture=True))
+        proof = measurement(docs, pins, ads, release=release)
+        self.assertEqual(proof["status"], "PRELAUNCH_CONFIGURATION_MATCHED")
+        self.assertEqual(proof["configured_routes"][german]["configuration_sha256"], pins[config])
+        self.assertNotEqual(proof["configured_routes"][english]["configuration_sha256"], pins[config])
+        self.assertEqual(proof["genuine_paid_attribution_status"], "SEPARATE_POSTLAUNCH")
+
+        wp = docs[config]["wordpress"]
+        original = dict(wp)
+        for key in ("url", "page_id", "country_notice_version"):
+            with self.subTest(field=key):
+                wp[key] = docs["de_provider_configuration"]["wordpress"][key]
+                with self.assertRaises(ValueError):
+                    measurement(docs, pins, ads, release=release)
+                wp.update(original)
+        transport = docs["hosted_measurement_checks"]["routes"][german]["granted_ads_transport"]
+        transport["landing_url"] = review.SITE + english
+        with self.assertRaisesRegex(ValueError, "must match the reviewed page"):
+            measurement(docs, pins, ads, release=release)
+        transport["landing_url"] = review.SITE + german
+        del docs[receipt]
+        with self.assertRaises(ValueError):
+            measurement(docs, pins, ads, release=release)
+
     def test_successor_intake_only_notices_match_and_provider_scope_stays_held(self):
         paths = ("/off-plan-dubai-fr-fr/", "/off-plan-dubai-zh-hant-tw/")
         docs, pins, ads = fixture(*paths, release=WITHDRAWAL_REVIEW_RELEASE)

@@ -15,7 +15,10 @@ from check_hosted_native_routes import LOCALES, OTHER_GATES, SITE, UAE, INDIA, V
 from check_uae_activation_scope import timestamp as hosted_timestamp
 from localized_privacy_evidence import LOCALIZED_PRIVACY_ROUTES, verify_localized_privacy
 from privacy_evidence_markup import verify_form_link, verify_notice
-from release_review_common import R7_RELEASE, REGIONAL_ADVERTISING_POLICIES, STRICT_RELEASES, WITHDRAWAL_REVIEW_RELEASE
+from release_review_common import (
+    GERMAN_ADVERTISING_ROUTE, R7_RELEASE, REGIONAL_ADVERTISING_POLICIES, STRICT_RELEASES,
+    WITHDRAWAL_REVIEW_RELEASE, regional_advertising_policy,
+)
 
 sys.path.insert(0, str(Path(__file__).with_name("measurement-release")))
 try:
@@ -33,6 +36,15 @@ REGIONAL_MEASUREMENT_DOCUMENTS = {
     path: (f"{country.lower()}_provider_configuration", f"{country.lower()}_provider_configuration_receipt")
     for path, (country, _) in REGIONAL_ADVERTISING_POLICIES.items()
 }
+GERMAN_MEASUREMENT_DOCUMENTS = ("de_de_provider_configuration", "de_de_provider_configuration_receipt")
+
+
+def regional_measurement_documents(release):
+    if release == WITHDRAWAL_REVIEW_RELEASE:
+        return {**REGIONAL_MEASUREMENT_DOCUMENTS, GERMAN_ADVERTISING_ROUTE: GERMAN_MEASUREMENT_DOCUMENTS}
+    return REGIONAL_MEASUREMENT_DOCUMENTS
+
+
 
 CUTOVER_SCHEMA = "bsre.offplan.hosted-cutover-evidence.v3"
 PREIMAGE_VERSION = "0.2.12"
@@ -403,10 +415,10 @@ def _provider_configuration(documents, pins, ads, hosted, path, earliest, latest
     if path == INDIA:
         names = INDIA_MEASUREMENT_DOCUMENTS
         subject, market = "India English", "India English"
-    elif path in REGIONAL_MEASUREMENT_DOCUMENTS:
-        country, policy_version = REGIONAL_ADVERTISING_POLICIES[path]
-        names = REGIONAL_MEASUREMENT_DOCUMENTS[path]
-        subject = market = f"{country} English"
+    elif path in (regional_documents := regional_measurement_documents(release)):
+        _, policy_version = regional_advertising_policy(path, release)
+        names = regional_documents[path]
+        subject = market = LOCALES[path]
         wp_fields.add("country_notice_version")
     else:
         names = MEASUREMENT_DOCUMENTS[1:]
@@ -542,7 +554,7 @@ def verify_measurement_evidence(documents, pins, ads, hosted, *, not_before, now
     gtm_publication = None
     supported_routes = (UAE, INDIA)
     if release in STRICT_RELEASES:
-        supported_routes += tuple(REGIONAL_MEASUREMENT_DOCUMENTS)
+        supported_routes += tuple(regional_measurement_documents(release))
         if not fixture:
             gtm_publication = _gtm_publication(documents, pins, cutover_at, observed)
     for path in supported_routes:

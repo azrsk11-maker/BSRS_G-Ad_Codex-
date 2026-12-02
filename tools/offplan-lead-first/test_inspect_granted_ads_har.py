@@ -12,7 +12,7 @@ import unittest
 from unittest.mock import patch
 
 import inspect_granted_ads_har as check
-from release_review_common import R7_RELEASE
+from release_review_common import GERMAN_ADVERTISING_ROUTE, R7_RELEASE
 from release_review_hosted import REGIONAL_MEASUREMENT_DOCUMENTS
 from test_release_review_hosted import fixture as hosted_fixture
 
@@ -22,6 +22,7 @@ SYNTHETIC_ADS_TAG_ID = "AW-9999999999"
 DE = "/off-plan-dubai-en-de/"
 FR = "/off-plan-dubai-en-fr/"
 TW = "/off-plan-dubai-en-tw/"
+GERMAN_NOTICE = "bsre-de-offplan-ads-local-notice-v2"
 
 
 def request(url, time, *, resource="document", method="GET", headers=()):
@@ -59,13 +60,18 @@ def document_bytes(document):
 
 def regional_fixture(path=DE, *, profile=check.PHONE_PROFILE):
     documents, _, _ = hosted_fixture(DE, FR, TW, release=check.PHONE_RELEASE)
-    configuration_name, receipt_name = REGIONAL_MEASUREMENT_DOCUMENTS[path]
+    template_path = DE if path == GERMAN_ADVERTISING_ROUTE else path
+    configuration_name, receipt_name = REGIONAL_MEASUREMENT_DOCUMENTS[template_path]
     configuration, receipt = documents[configuration_name], documents[receipt_name]
-    configuration["wordpress"]["archive_sha256"] = check.REGIONAL_PROFILES[profile].forward_sha256
+    wordpress = configuration["wordpress"]
+    if path == GERMAN_ADVERTISING_ROUTE:
+        wordpress.update(url=check.SITE + path, page_id=30901, country_notice_version=GERMAN_NOTICE)
+        receipt["route_path"] = path
+    wordpress["archive_sha256"] = check.REGIONAL_PROFILES[profile].forward_sha256
     configuration_pin = sha256(document_bytes(configuration)).hexdigest()
     receipt["configuration_sha256"] = configuration_pin
     har, descriptor, entries = fixture(
-        path, page_id=configuration["wordpress"]["page_id"],
+        path, page_id=wordpress["page_id"],
         runtime_path="/wp-json/bsre/v1/offplan-country/" + path.strip("/") + "/ad-runtime",
     )
     descriptor.update(schema=check.REGIONAL_SCHEMA, profile=profile, gtm_public_id=check.GTM_PUBLIC_ID,
@@ -148,8 +154,58 @@ class GrantedAdsHarTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "reviewed page, archive or advertising policy"):
                     self.project(har, descriptor, **provider)
                 wordpress["archive_sha256"] = check.WITHDRAWAL_REVIEW_RELEASE.forward_sha256
-                wordpress["country_notice_version"] = "bsre-de-offplan-ads-local-notice-v2"
+                wordpress["country_notice_version"] = GERMAN_NOTICE
                 with self.assertRaisesRegex(ValueError, "reviewed page, archive or advertising policy"):
+                    self.project(har, descriptor, **provider)
+
+    def test_withdrawal_profile_projects_the_exact_german_route(self):
+        path = GERMAN_ADVERTISING_ROUTE
+        har, descriptor, entries, provider = regional_fixture(path, profile=check.WITHDRAWAL_PROFILE)
+        entries[4]["request"]["url"] = f"{check.SITE}/wp-json/bsre/v1/offplan-country{path}ad-choice"
+
+        result = self.project(har, descriptor, **provider)
+        self.assertEqual(result["status"], "SYNTHETIC_FIXTURE_ONLY")
+        self.assertEqual(result["network_fields"]["landing_url"], check.SITE + path)
+        self.assertEqual(result["network_fields"]["page_id"], descriptor["page_id"])
+        self.assertEqual(result["network_fields"]["configuration_sha256"], descriptor["configuration_sha256"])
+        self.assertTrue(result["independent_browser_review_required"])
+        self.assertFalse(result["conversion_absence_verified"])
+        self.assertFalse(result["provider_health_verified"])
+        self.assertFalse(result["launch_authorized"])
+
+    def test_german_and_intake_only_routes_remain_profile_scoped(self):
+        _, descriptor, _, _ = regional_fixture(GERMAN_ADVERTISING_ROUTE, profile=check.WITHDRAWAL_PROFILE)
+        for changes in (
+            {"profile": check.PHONE_PROFILE},
+            {"landing_url": GERMAN_ADVERTISING_ROUTE},
+            {"landing_url": descriptor["landing_url"] + "?bsre_locale=de-DE"},
+            {"landing_url": check.SITE + "/off-plan-dubai-fr-fr/"},
+            {"landing_url": check.SITE + "/off-plan-dubai-zh-hant-tw/"},
+        ):
+            with self.subTest(changes=changes), self.assertRaisesRegex(ValueError, "reviewed regional route"):
+                check.reviewed_route(descriptor | changes)
+
+    def test_german_requires_its_own_provider_binding_and_clean_runtime(self):
+        path = GERMAN_ADVERTISING_ROUTE
+        har, descriptor, entries, provider = regional_fixture(path, profile=check.WITHDRAWAL_PROFILE)
+        _, _, english_entries, english_provider = regional_fixture(DE, profile=check.WITHDRAWAL_PROFILE)
+        for key in provider:
+            with self.subTest(english_document=key), self.assertRaises(ValueError):
+                self.project(har, descriptor, **(provider | {key: english_provider[key]}))
+
+        wordpress = provider["configuration"]["wordpress"]
+        for field, value in (
+            ("country_notice_version", english_provider["configuration"]["wordpress"]["country_notice_version"]),
+            ("archive_sha256", check.WITHDRAWAL_REVIEW_RELEASE.recovery_sha256),
+        ):
+            with self.subTest(field=field), patch.dict(wordpress, {field: value}):
+                with self.assertRaisesRegex(ValueError, "reviewed page, archive or advertising policy"):
+                    self.project(har, descriptor, **provider)
+
+        runtime_url = entries[1]["request"]["url"]
+        for url in (english_entries[1]["request"]["url"], runtime_url + "&gclid=synthetic"):
+            with self.subTest(runtime=url), patch.dict(entries[1]["request"], {"url": url}):
+                with self.assertRaises(ValueError):
                     self.project(har, descriptor, **provider)
 
     def test_regional_configuration_and_receipt_must_match_route_policy_and_hash(self):
