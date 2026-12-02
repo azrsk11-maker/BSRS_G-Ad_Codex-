@@ -1,3 +1,7 @@
+## Localized service protected-intent screen · 2 December 2026
+
+The retained 14,000-row negative research screen now has offline coverage for 4,534 held resale, rentals, seller, landlord and brand placements alongside the earlier 3,266 off-plan placements. The new check returned zero exact lexical matches or PHRASE and BROAD counterfactual matches, and reproduced 58 known control hits. All 420,000 direct matcher calls over ten actual default and local language samples agreed with the indexed results. The 198 technical hold placements remain held. This applies only to the pinned research and draft inputs. No provider applicability, approval or Ads change was established.
+
 ## Exact private first-30 reviewer handoff · 2 December 2026
 
 A single checksum-verified private archive now carries the 27 exact corrected drafts, the retained factual references, two prior insertion fragments and a blank decision sheet keyed by each body hash. Earlier approvals remain attached to the original drafts. Three held subjects remain outside the packet. No private draft, workbook, decision data or approval artifact was committed. [Owner review queue](https://github.com/azrsk11-maker/BSRS_G-Ad_Codex-/issues/2#first-30-factual-review-queue--2-december-2026)
