@@ -13,6 +13,7 @@ import check_offplan_url_options as url_options
 import release_review_hosted as hosted_review
 from release_review_ads import verify_ads_evidence
 from release_review_hosted import DESTINATION_SHA256
+from release_review_negatives import SCHEMA as NEGATIVE_SCHEMA, SOURCE as NEGATIVE_SOURCE
 from test_release_review_ads import evidence as staged_evidence, utc
 from test_release_review_authority import capacity_fixture, fixture as authority_fixture
 from test_release_review_discovery import discovery_document
@@ -135,7 +136,17 @@ class CurrentOffplanReleaseTests(TestCase):
                 "rows": {criterion_id: deepcopy(url_options.OPTIONS | url_options.KEYWORD_URLS) | criterion},
             }
         capture["keyword_review_sha256"] = self.write(review_key, review)
-        documents.update({capture_key: capture, review_key: review})
+        empty = {"total": 0, "other_filters": [], "rows": {}}
+        negatives = {
+            "schema": NEGATIVE_SCHEMA, "source": NEGATIVE_SOURCE, "account_id": scope["account_id"],
+            "scope_sha256": pins["ads_scope"], "keyword_review_sha256": capture["keyword_review_sha256"],
+            "keyword_url_capture_sha256": self.write(capture_key, capture),
+            "observed_at_utc": utc("19:04:15"), "changes_made": False,
+            "account": deepcopy(empty), "shared_lists": deepcopy(empty),
+            "campaigns": {campaign: deepcopy(empty) for campaign in capture["campaigns"]},
+            "ad_groups": {group: deepcopy(empty) for group in capture["groups"]},
+        }
+        documents.update({capture_key: capture, review_key: review, checker.NEGATIVE_INVENTORY_DOCUMENT: negatives})
 
     def assert_no_authority(self, report):
         for key in ("publication_authorized", "tracking_publication_authorized", "ads_configuration_authorized",
@@ -199,6 +210,7 @@ class CurrentOffplanReleaseTests(TestCase):
         for name in (*checker.HOSTED_DOCUMENTS, *checker.MEASUREMENT_DOCUMENTS, *checker.AUTHORITY_DOCUMENTS):
             inputs[name] = {}
         inputs.update(dict.fromkeys(checker.KEYWORD_URL_DOCUMENTS, {}))
+        inputs[checker.NEGATIVE_INVENTORY_DOCUMENT] = {}
         inputs[checker.PROVIDER_HEALTH_DOCUMENT] = {}
         inputs[checker.DISCOVERY_DOCUMENT] = {}
         for scope in ("fixture", "business"):
@@ -292,6 +304,20 @@ class CurrentOffplanReleaseTests(TestCase):
         self.assertEqual(result["status"], "SYNTHETIC_FIXTURE_ONLY")
         self.assertFalse(result["prelaunch_evidence_matched"])
         self.assert_no_authority(result)
+
+        inventory = inputs.pop(checker.NEGATIVE_INVENTORY_DOCUMENT)
+        pin, _ = self.make_review(inputs)
+        held = self.report(pin)["prelaunch"]
+        self.assertEqual(held["keyword_urls"]["missing"], [checker.NEGATIVE_INVENTORY_DOCUMENT])
+        inputs[checker.NEGATIVE_INVENTORY_DOCUMENT] = inventory
+        inventory["account"].update(total=1, rows={"190000000001": {
+            "text": "synthetic off-plan query", "match_type": "EXACT",
+        }})
+        pin, _ = self.make_review(inputs)
+        held = self.report(pin)["prelaunch"]
+        self.assertEqual(held["paused_ads"]["status"], "MATCHED")
+        self.assertEqual(held["keyword_urls"]["status"], "HOLD")
+        inventory["account"].update(total=0, rows={})
 
         sunday = coverage[checker.UAE]["weekly_coverage"]["Sunday"]
         authority = inputs["authority"]

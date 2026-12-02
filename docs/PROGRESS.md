@@ -1,3 +1,7 @@
+## Effective negative keyword inventory · 2 December 2026
+
+The off-plan keyword gate now binds a fresh negative inventory to the exact selected groups and reviewed positive capture. It checks account, campaign, ad group and attached shared-list criteria and holds for conflicts, incomplete views or ambiguous Han segmentation. All 335 off-plan tests passed locally. Authenticated inventory, Google matching behaviour and independent approval remain open. [Capture and review procedure](../tools/offplan-lead-first/README.md#current-off-plan-release-review)
+
 ## Current Search settings and geographic reference · 2 December 2026
 
 The paused Ads review now requires individual Settings evidence for every selected Search campaign. It verifies the approved Presence option, enabled AED20 Maximize Clicks cap, exact daily budget and action window. The saved 27 November example supplies the capture shape and is too old for a new action window. All 327 off-plan checks and 101 measurement checks passed locally.
