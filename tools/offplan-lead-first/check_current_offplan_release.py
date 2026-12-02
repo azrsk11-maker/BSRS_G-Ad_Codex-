@@ -18,6 +18,7 @@ from release_review_ads import (
     ADS_DOCUMENTS, check_budget_assignments, latest_campaign_detail_time, planned_scope, verify_ads_evidence,
 )
 from release_review_authority import AUTHORITY_DOCUMENTS, verify_authority_evidence
+from release_review_budget_search import PAUSED_BUDGET_SEARCH, SERVING_BUDGET_SEARCH, verify_budget_search
 from release_review_common import (
     FORWARD_SHA256, FORWARD_VERSION, PHONE_RELEASE, R7_RELEASE, RECOVERY_SHA256, RECOVERY_VERSION,
     STRICT_RELEASES, WITHDRAWAL_REVIEW_RELEASE,
@@ -75,7 +76,8 @@ DOCUMENTS = (
     {name for route_documents in REGIONAL_MEASUREMENT_DOCUMENTS.values() for name in route_documents} |
     set(AUTHORITY_DOCUMENTS) |
     set(POSTLAUNCH_DOCUMENTS) | set(INDIA_POSTLAUNCH_DOCUMENTS) | set(KEYWORD_URL_DOCUMENTS) |
-    {SERVING_BUDGET_DOCUMENT, NEGATIVE_INVENTORY_DOCUMENT, CONVERSION_GOAL_DOCUMENT, GA4_IMPORT_DOCUMENT}
+    {SERVING_BUDGET_DOCUMENT, PAUSED_BUDGET_SEARCH, SERVING_BUDGET_SEARCH,
+     NEGATIVE_INVENTORY_DOCUMENT, CONVERSION_GOAL_DOCUMENT, GA4_IMPORT_DOCUMENT}
 )
 MAX_DOCUMENT_BYTES = 2_000_000
 DIGEST = re.compile(r"[a-f0-9]{64}")
@@ -212,7 +214,8 @@ def section(documents, needed, evaluate, *, prerequisite=True):
     return {"status": "MATCHED", "evidence": evidence}
 
 
-def verify_postlaunch(documents, pins, ads, now, *, configured_at, live_gtm_version, route=UAE, release=R7_RELEASE):
+def verify_postlaunch(documents, pins, ads, now, *, configured_at, live_gtm_version, route=UAE, release=R7_RELEASE,
+                      require_native_budget=False):
     require(route in (UAE, INDIA))
     india = route == INDIA
     country = "IN" if india else "AE"
@@ -273,12 +276,15 @@ def verify_postlaunch(documents, pins, ads, now, *, configured_at, live_gtm_vers
             <= instant(serving["latest_readback_utc"])
             <= instant(transitions["latest_ad_readback_utc"]) <= now
             and serving_window <= instant(click["clicked_at_utc"]))
-    _, pools, _, _ = planned_scope(documents["ads_scope"])
+    _, pools, selected, _ = planned_scope(documents["ads_scope"])
     budgets = documents[SERVING_BUDGET_DOCUMENT]
     check_budget_assignments(budgets, serving, ads["account_id"], pools,
                              instant(serving["earliest_readback_utc"]), now)
     require(serving["settings_capture_sha256"] != before["settings_capture_sha256"]
             and budgets["assignments"] == documents["ads_budget_assignments"]["assignments"])
+    if require_native_budget or SERVING_BUDGET_SEARCH in documents:
+        verify_budget_search(documents.get(SERVING_BUDGET_SEARCH), pins.get(SERVING_BUDGET_SEARCH), budgets,
+                             enabled_ids={pools[country]["id"] for country in selected})
     return {"supported_route": route, "genuine_paid_receipt_matched": True}
 
 
@@ -296,7 +302,7 @@ def measurement_documents(ads, *, release=R7_RELEASE, fixture=False):
     return documents
 
 
-def verify_archived_stage(documents, pins, *, not_before, now):
+def verify_archived_stage(documents, pins, *, not_before, now, require_native_budget=False):
     """Recheck the frozen staging proof without treating it as today's readiness."""
     staged_at = max(
         instant(documents["ads_staged"]["latest_readback_utc"]),
@@ -306,7 +312,8 @@ def verify_archived_stage(documents, pins, *, not_before, now):
         latest_campaign_detail_time(documents["ads_campaign_details"]),
     )
     require(not_before <= staged_at <= now)
-    return verify_ads_evidence(documents, pins, not_before=not_before, now=staged_at)
+    return verify_ads_evidence(documents, pins, not_before=not_before, now=staged_at,
+                               require_native_budget=require_native_budget)
 
 
 def verify_keyword_urls(documents, pins, *, not_before, now, release=R7_RELEASE):
@@ -352,11 +359,12 @@ def verify_archived_postlaunch(documents, pins, ads, *, not_before, now, route, 
     live_gtm_version = (FIXTURE_GTM_VERSION if fixture else configuration["native_gtm_publication"]["live_version_id"])
     return verify_postlaunch(documents, pins, ads, now, route=route, release=release,
         configured_at=instant(configuration["configured_routes"][route]["observed_at_utc"]),
-        live_gtm_version=live_gtm_version)
+        live_gtm_version=live_gtm_version, require_native_budget=not fixture)
 
 
 def postlaunch_section(documents, pins, names, ads, *, not_before, now, fixture, route, release=R7_RELEASE):
     needed = (*names, SERVING_BUDGET_DOCUMENT, *ADS_DOCUMENTS, *KEYWORD_URL_DOCUMENTS, NEGATIVE_INVENTORY_DOCUMENT,
+              *(() if fixture else (PAUSED_BUDGET_SEARCH, SERVING_BUDGET_SEARCH)),
               CONVERSION_GOAL_DOCUMENT, GA4_IMPORT_DOCUMENT, *HOSTED_DOCUMENTS, DISCOVERY_DOCUMENT,
               *measurement_documents(ads, release=release, fixture=fixture),
               *(() if fixture or release in STRICT_RELEASES else GTM_PUBLICATION_DOCUMENTS),
@@ -401,7 +409,9 @@ def check_release(manifest_path, approved_review_sha256, *, now=None):
     gates = report["prelaunch"]
     gates["technical_archives"] = section(documents, (TECHNICAL_DOCUMENT,),
         lambda: verify_technical(documents[TECHNICAL_DOCUMENT], pins[TECHNICAL_DOCUMENT], fixture, release=release))
-    gates["paused_ads"] = section(documents, ADS_DOCUMENTS, lambda: verify_ads_evidence(documents, pins, **time_window))
+    ads_documents = ADS_DOCUMENTS + (() if fixture else (PAUSED_BUDGET_SEARCH,))
+    gates["paused_ads"] = section(documents, ads_documents,
+        lambda: verify_ads_evidence(documents, pins, **time_window, require_native_budget=not fixture))
     ads = gates["paused_ads"].get("evidence")
     gates["keyword_urls"] = section(documents, (*KEYWORD_URL_DOCUMENTS, NEGATIVE_INVENTORY_DOCUMENT),
         lambda: verify_keyword_urls(documents, pins, **time_window, release=release), prerequisite=ads is not None)
@@ -433,8 +443,8 @@ def check_release(manifest_path, approved_review_sha256, *, now=None):
     india_paid_present = bool(set(INDIA_POSTLAUNCH_DOCUMENTS[2:]).intersection(pins))
     archived_ads = None
     if uae_paid_present or india_paid_present or set(POSTLAUNCH_DOCUMENTS[:2]).intersection(pins):
-        archived_ads = section(documents, ADS_DOCUMENTS,
-            lambda: verify_archived_stage(documents, pins, **time_window)).get("evidence")
+        archived_ads = section(documents, ads_documents,
+            lambda: verify_archived_stage(documents, pins, **time_window, require_native_budget=not fixture)).get("evidence")
     if uae_paid_present:
         report["postlaunch"] = postlaunch_section(
             documents, pins, POSTLAUNCH_DOCUMENTS, archived_ads, **time_window, fixture=fixture, route=UAE, release=release)

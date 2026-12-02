@@ -1,3 +1,7 @@
+## Recheck the original Ads release evidence · 3 December 2026
+
+The combined release verifier checks complete campaign budget Search pages for all five exact budget resources in both business review windows. It compares the paused and serving evidence to the summary and holds on missing or contradictory provider rows. Authority reviews hold when their recorded time predates a staged, destination or staffed schedule receipt they bind. The native action health check also holds on the retained no-tag-ping Details diagnostic. These checks grant no publication, configuration or spend authority. [Budget capture contract](../tools/offplan-lead-first/README.md#current-off-plan-release-review)
+
 ## Bounded receiver batch for the off-plan opening burst · 3 December 2026
 
 The plain durable review candidate now has a separate nine-attempt derivation with a 60-second cutoff for new claims. A local replay of the observed schedule cleared the 35-arrival synthetic burst with the first eligible trigger busy at the largest sampled attempt duration. Three saturated 345-enquiry fixture runs per variant preserved all matching mock notifications and reduced full-table reads from 69 to 39. The focused tests retain the cutoff, durable reservation and ambiguity recovery. Actual service and staff capacity remain open. [Candidate and model assumptions](../tools/offplan-lead-first/receiver-outbox-candidate/README.md#bound-the-larger-batch-for-the-reviewed-opening-burst)

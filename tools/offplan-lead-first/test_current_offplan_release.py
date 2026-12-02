@@ -18,7 +18,7 @@ from release_review_conversion_goals import APPROVED_ACTION_NAME
 from release_review_ga4_imports import OWNED_PROPERTY_ID, SELF
 from release_review_negatives import SCHEMA as NEGATIVE_SCHEMA, SOURCE as NEGATIVE_SOURCE
 from release_review_provider_health import DETAIL_DOCUMENT, native_pair_digest
-from test_release_review_ads import evidence as staged_evidence, utc
+from test_release_review_ads import evidence as staged_evidence, native_budget_fixture, utc
 from test_release_review_authority import capacity_fixture, fixture as authority_fixture
 from test_release_review_conversion_goals import goal_capture_fixture
 from test_release_review_discovery import discovery_document
@@ -214,6 +214,7 @@ class CurrentOffplanReleaseTests(TestCase):
 
     def test_prelaunch_measurement_match_never_requires_postlaunch_paid_input(self):
         inputs = {**staged_evidence("AE"), "technical_preflight": technical_receipt()}
+        inputs[checker.PAUSED_BUDGET_SEARCH] = native_budget_fixture(inputs["ads_budget_assignments"])
         for name in (*checker.HOSTED_DOCUMENTS, *checker.MEASUREMENT_DOCUMENTS, *checker.AUTHORITY_DOCUMENTS):
             inputs[name] = {}
         inputs.update(dict.fromkeys(checker.KEYWORD_URL_DOCUMENTS, {}))
@@ -243,6 +244,7 @@ class CurrentOffplanReleaseTests(TestCase):
     def full_prelaunch_fixture(self, release=checker.R7_RELEASE):
         self.now = checker.instant(utc("19:50:00"))
         inputs = staged_evidence("AE")
+        inputs[checker.PAUSED_BUDGET_SEARCH] = native_budget_fixture(inputs["ads_budget_assignments"])
         _, pins = self.make_review(inputs)
         self.add_keyword_urls(inputs, pins, release=release)
         inputs[checker.CONVERSION_GOAL_DOCUMENT] = goal_capture_fixture(inputs["ads_scope"], pins["ads_scope"],
@@ -281,6 +283,15 @@ class CurrentOffplanReleaseTests(TestCase):
         inputs[checker.PROVIDER_HEALTH_DOCUMENT] = healthy_provider(ads, {checker.UAE: config_pin})
         self.bind_native_health(inputs)
         return inputs
+
+    def test_business_release_holds_without_saved_budget_search(self):
+        inputs = self.full_prelaunch_fixture()
+        del inputs[checker.PAUSED_BUDGET_SEARCH]
+        approved, _ = self.make_review(inputs, scope="business")
+        report = self.report(approved)
+        self.assertEqual(report["prelaunch"]["paused_ads"]["missing"], [checker.PAUSED_BUDGET_SEARCH])
+        self.assertIs(report["prelaunch_evidence_matched"], False)
+        self.assert_no_authority(report)
 
     def test_full_release_holds_without_pinned_capacity_or_below_the_target(self):
         inputs = self.full_prelaunch_fixture()
@@ -648,7 +659,11 @@ class CurrentOffplanReleaseTests(TestCase):
         serving_budgets = deepcopy(docs["ads_budget_assignments"])
         serving_budgets.update(settings_capture_sha256=serving["settings_capture_sha256"],
                                observed_at_utc=utc("19:48:02"))
+        enabled = {row["campaign_id"] for row in docs["ads_scope"]["markets"].values()}
+        capture = native_budget_fixture(serving_budgets, enabled_ids=enabled)
         docs[checker.SERVING_BUDGET_DOCUMENT] = serving_budgets
+        docs[checker.SERVING_BUDGET_SEARCH] = capture
+        pins[checker.SERVING_BUDGET_SEARCH] = self.write(checker.SERVING_BUDGET_SEARCH, capture)
         pins[checker.SERVING_BUDGET_DOCUMENT] = self.write(checker.SERVING_BUDGET_DOCUMENT, serving_budgets)
 
     def test_paid_receipt_and_serving_scope_are_joined_separately(self):
@@ -660,8 +675,12 @@ class CurrentOffplanReleaseTests(TestCase):
         self.add_paid(docs, pins, checker.UAE, 1000)
         configuration = {"configured_at": checker.instant(utc("19:43:00")),
                          "live_gtm_version": checker.FIXTURE_GTM_VERSION}
-        self.assertEqual(checker.verify_postlaunch(docs, pins, ads, self.now, **configuration),
+        self.assertEqual(checker.verify_postlaunch(docs, pins, ads, self.now, **configuration, require_native_budget=True),
                          {"supported_route": checker.UAE, "genuine_paid_receipt_matched": True})
+        absent = dict(docs)
+        del absent[checker.SERVING_BUDGET_SEARCH]
+        with self.assertRaisesRegex(ValueError, "ADS_NATIVE_BUDGET_ASSIGNMENTS_INVALID"):
+            checker.verify_postlaunch(absent, pins, ads, self.now, **configuration, require_native_budget=True)
         for name, key, value in (("ads_serving", "enabled_daily_budget_aed", 2500),
                                  ("ads_serving", "earliest_readback_utc", utc("19:46:59")),
                                  ("ads_serving_destinations", "stage", "rollback"),

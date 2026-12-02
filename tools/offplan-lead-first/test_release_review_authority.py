@@ -115,8 +115,13 @@ def fixture(*, release=R7_RELEASE):
         "rsa_and_destination_format_verified": True,
     }
     ads["schedule_receipt_sha256"] = pins["ads_schedule"]
-    documents = {"authority": authority, "staffing_capacity": capacity_fixture(authority, pins["authority"]),
-                 "ads_staged": {"settings_capture_sha256": "e" * 64}}
+    documents = {
+        "authority": authority,
+        "staffing_capacity": capacity_fixture(authority, pins["authority"]),
+        "ads_staged": {"settings_capture_sha256": "e" * 64, "latest_readback_utc": "2026-11-30 06:15:00 UTC"},
+        "ads_destinations": {"latest_ad_readback_utc": "2026-11-30 06:20:00 UTC"},
+        "ads_schedule": {"weekly_detail_evidence": {"captured_at_utc": "2026-11-30 06:25:00 UTC"}},
+    }
     return documents, pins, ads
 
 
@@ -249,6 +254,22 @@ class AuthorityEvidenceTests(unittest.TestCase):
                 self.authority[field] = changed
                 self.held(TIME_HOLD)
                 self.authority[field] = old
+
+    def test_authority_projection_cannot_predate_directly_bound_ads_receipts(self):
+        cases = (
+            (self.documents["ads_staged"], "latest_readback_utc"),
+            (self.documents["ads_destinations"], "latest_ad_readback_utc"),
+            (self.documents["ads_schedule"]["weekly_detail_evidence"], "captured_at_utc"),
+        )
+        self.ads["latest_readback_utc"] = "2026-11-30 06:45:00 UTC"
+        for receipt, time_key in cases:
+            with self.subTest(receipt=time_key):
+                original = receipt[time_key]
+                receipt[time_key] = "2026-11-30 06:30:01 UTC"
+                self.held(TIME_HOLD)
+                receipt[time_key] = self.authority["observed_at_utc"]
+                self.assertEqual(self.verify()["status"], MATCHED)
+                receipt[time_key] = original
 
     def test_owner_and_actual_independent_review_require_distinct_evidence(self):
         self.authority["owner"]["decision"] = "DRAFT"
