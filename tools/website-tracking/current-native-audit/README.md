@@ -42,4 +42,6 @@ The current scope extends its eleven prior source inverses with two exact, hash-
 
 The current scope binds the corrected qualified source queue and new regression test while preserving the existing 13 inverse paths. The current input descriptor and materializer accept the corrected queue digest. The fixture uses the same exact layered queue inverse to reconstruct the frozen input and verify that both versions produce the same 25 runtime files and 43 checks. The expected physical receipt binds the current descriptor and queue alias. Actual current lab evidence still needs to match that identity.
 
+The queue test inverse also removes the exact attribution timestamp regression added in `dbf6dc4`. That test adds 1,219 bytes to the current test file. The previous test bytes and then the frozen test bytes both recover exactly. The queue implementation, native fixture and 13 inverse paths retain their existing identities.
+
 The Dockerfile inverse also accounts for the earlier addition of the shared discovery helper to the existing COPY instruction. The forward image keeps that dependency, and the inverse restores the historical instruction for the frozen checks.
