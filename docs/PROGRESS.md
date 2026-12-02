@@ -1,3 +1,7 @@
+## Pinned receiver inbox capacity fixtures · 2 December 2026
+
+The existing Foundation receiver test now exercises 345 synthetic off-plan requests under four outbox conditions. The exact Version 2 worker drained 345 with 69 productive runs and sufficient fixture quota. The slower, shared-lock and insufficient-quota schedules left 165, five and one receipts pending, respectively. All 17 receiver cases passed locally with no Google service or mail transport. Current authenticated trigger cadence, usable quota and staff workload remain open. The six public route reads reconfirmed the UAE 0.2.12 form, four HTTP 404 international English routes, and no measurement disclosure in the public English notice.
+
 ## Localized service protected-intent screen · 2 December 2026
 
 The retained 14,000-row negative research screen now has offline coverage for 4,534 held resale, rentals, seller, landlord and brand placements alongside the earlier 3,266 off-plan placements. The new check returned zero exact lexical matches or PHRASE and BROAD counterfactual matches, and reproduced 58 known control hits. All 420,000 direct matcher calls over ten actual default and local language samples agreed with the indexed results. The 198 technical hold placements remain held. This applies only to the pinned research and draft inputs. No provider applicability, approval or Ads change was established.

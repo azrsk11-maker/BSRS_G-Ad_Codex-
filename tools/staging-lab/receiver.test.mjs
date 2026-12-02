@@ -90,3 +90,61 @@ test('five-role outbox batch keeps a sixth receipt queued without losing identit
   for(const receipt of receipts)assert.equal(l.mail.filter(mail=>mail.subject.endsWith(receipt.lead_id)&&mail.body.includes('Event ID: '+receipt.event_id+'\n')).length,1);
   l.context.processLeadOutbox();assert.equal(l.mail.length,6);
 });
+
+// The clock slots and recipient quota are supplied fixture inputs. Actual trigger
+// scheduling, lock availability, provider limits and staff capacity require live evidence.
+const launchOutboxCases = [
+  {name: 'five-minute opportunities', invocations: 108, busy: 0, quota: 345, sent: 345, productive: 69},
+  {name: 'fifteen-minute opportunities', invocations: 36, busy: 0, quota: 345, sent: 180, productive: 36},
+  {name: 'shared lock unavailable', invocations: 108, busy: 40, quota: 345, sent: 340, productive: 68},
+  {name: 'one recipient unit short', invocations: 108, busy: 0, quota: 344, sent: 344, productive: 69},
+];
+
+for (const example of launchOutboxCases) {
+  test(`345 synthetic off-plan receipts respect outbox bounds with ${example.name}`, () => {
+    const l = lab();
+    const payloads = Array.from({length: 345}, () => rolePayload(l, ...fiveRoleCases[0]));
+    const receipts = payloads.map(payload => l.post(payload));
+    assert.ok(receipts.every(receipt => receipt.accepted === true));
+    assert.equal(new Set(receipts.map(receipt => receipt.lead_id)).size, 345);
+    assert.equal(l.rows.length, 346);
+    assert.equal(l.mail.length, 0);
+
+    l.context.MailApp.getRemainingDailyQuota = () => Math.max(0, example.quota - l.mail.length);
+    let productiveRuns = 0;
+    for (let invocation = 0; invocation < example.invocations; invocation++) {
+      const blocked = invocation < example.busy;
+      l.setBusy(blocked);
+      const before = l.mail.length;
+      const result = l.context.processLeadOutbox();
+      const sent = l.mail.length - before;
+      assert.ok(sent <= 5);
+      if (blocked) {
+        assert.equal(result.busy, true);
+        assert.equal(sent, 0);
+      } else {
+        assert.equal(result.sent, sent);
+      }
+      productiveRuns += Number(sent > 0);
+    }
+    assert.equal(productiveRuns, example.productive);
+    assert.equal(l.mail.length, example.sent);
+    assert.equal(l.rows.slice(1).filter(row => row[6] === 'SENT').length, example.sent);
+    assert.deepEqual(l.rows.slice(1, example.sent + 1).map(row => row[7]), Array(example.sent).fill(1));
+    assert.deepEqual(l.rows.slice(example.sent + 1).map(row => row[7]), Array(345 - example.sent).fill(0));
+    for (const [index, simulatedMail] of l.mail.entries()) {
+      const receipt = receipts[index];
+      assert.ok(simulatedMail.subject.endsWith(receipt.lead_id));
+      assert.ok(simulatedMail.body.startsWith(`Lead ID: ${receipt.lead_id}\nEvent ID: ${receipt.event_id}\n`));
+    }
+    if (example.quota === 344) {
+      const last = l.rows.at(-1);
+      assert.equal(last[6], 'RETRY_WAIT');
+      assert.equal(last[9], 'MAIL_QUOTA_EXHAUSTED');
+      assert.ok(Date.parse(last[8]) > Date.now());
+    }
+    assert.deepEqual(l.post(payloads[0]), receipts[0]);
+    assert.equal(l.rows.length, 346);
+    assert.equal(l.mail.length, example.sent);
+  });
+}
