@@ -5,6 +5,7 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 import unittest
+from xml.etree import ElementTree
 
 from assemble_wordpress_review_kit import NOTICE_DRAFT_PINS
 from localized_privacy_evidence import (
@@ -17,13 +18,13 @@ from normalize_hosted_offplan_markup import CANONICAL_FORM_PATH
 DE = "/off-plan-dubai-de-de/"
 FR = "/off-plan-dubai-fr-fr/"
 TW = "/off-plan-dubai-zh-hant-tw/"
+PREVIEW_SCRIPT = Path(__file__).with_name("privacy-addendum") / "preview_localized_notices.py"
 
 
 @lru_cache(maxsize=1)
 def reviewed_blocks():
-    script = Path(__file__).with_name("privacy-addendum") / "preview_localized_notices.py"
     with TemporaryDirectory() as out:
-        subprocess.run([sys.executable, "-B", str(script), "--out", out], check=True, capture_output=True)
+        subprocess.run([sys.executable, "-B", str(PREVIEW_SCRIPT), "--out", out], check=True, capture_output=True)
         return {locale: (Path(out) / f"PROPERTY-ENQUIRY-NOTICE.{locale}.draft.html").read_bytes().decode("utf-8")
                 for locale in NOTICE_DRAFT_PINS}
 
@@ -58,6 +59,25 @@ def localized_privacy_fixture(route_path, form_page_id=51, notice_page_id=151):
 
 
 class LocalizedPrivacyEvidenceTest(unittest.TestCase):
+    def test_hindi_draft_preserves_existing_release_scope_and_block_bytes(self):
+        with TemporaryDirectory() as out:
+            subprocess.run([sys.executable, "-B", str(PREVIEW_SCRIPT), "--include-hindi-draft", "--out", out],
+                           check=True, capture_output=True)
+            drafts = {path.name.removeprefix("PROPERTY-ENQUIRY-NOTICE.").removesuffix(".draft.html"):
+                      path.read_bytes().decode("utf-8") for path in Path(out).glob("*.draft.html")}
+        hindi = drafts.pop("hi-IN")
+        self.assertEqual(drafts, reviewed_blocks())
+        self.assertNotIn("hi-IN", NOTICE_DRAFT_PINS)
+        self.assertNotIn("/off-plan-dubai-hi-in/", LOCALIZED_PRIVACY_ROUTES)
+        self.assertTrue(hindi.startswith(WORDPRESS_BLOCK_START) and hindi.endswith(WORDPRESS_BLOCK_END))
+        article = ElementTree.fromstring(hindi.removeprefix(WORDPRESS_BLOCK_START).removesuffix(WORDPRESS_BLOCK_END))
+        self.assertEqual(article.attrib["lang"], "hi-IN")
+        self.assertEqual(article[11].tag, "section")
+        self.assertEqual(article[11][0].attrib["id"], DISCLOSURE_ID)
+        self.assertEqual(article[12].tag, "h2")
+        self.assertEqual([link.attrib["href"] for link in article.iter("a")],
+                         ["mailto:marketing@blackswanrealestate.ae"] * 3)
+
     def test_actual_reviewed_blocks_and_public_articles_for_all_three_routes(self):
         for path, link_count in ((DE, 1), (FR, 0), (TW, 0)):
             with self.subTest(path=path):

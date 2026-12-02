@@ -1,4 +1,4 @@
-"""Compose the three local-language notice drafts for WordPress review."""
+"""Compose local-language notice drafts for WordPress review."""
 
 import argparse
 from hashlib import sha256
@@ -16,6 +16,8 @@ ARTICLE_CLASS = "bsre-enquiry-privacy"
 ARTICLE_STYLE = "max-width:840px;margin:3rem auto;padding:0 1.25rem;line-height:1.7;"
 MAIL = "mailto:" + EMAIL
 PROFILES = {"de-DE": "ads-only", "fr-FR": "intake-only", "zh-Hant-TW": "intake-only"}
+HINDI = "hi-IN"
+ENGLISH_ARTICLE_SHA256 = "03386137831a9666286786c69ad53d0db03124e2d6d221f6025dfbabfa4d1113"
 PARAGRAPHS_PER_HEADING = (1, 2, 3, 3, 3, 1)
 
 
@@ -63,8 +65,7 @@ def check_intake_section(raw, locale):
             and not len(contact[0]) and visible_text(contact[0]) == EMAIL, "intake-only contact differs")
 
 
-def compose(folder, locale, reviewed):
-    profile = PROFILES[locale]
+def compose(folder, locale, reviewed, profile):
     base = (folder / f"NOTICE_BASE.{locale}.html").read_bytes()
     section = (folder / f"NOTICE_ADDENDUM.{locale}.{profile}.html").read_bytes()
     require(reviewed == {"profile": profile, "base_sha256": sha256(base).hexdigest(),
@@ -83,18 +84,28 @@ def compose(folder, locale, reviewed):
     return b"<!-- wp:html -->\n" + before + disclosure + after + b"<!-- /wp:html -->"
 
 
-def previews(folder=HERE):
+def previews(folder=HERE, *, include_hindi_draft=False):
     review = json.loads((folder / "LOCALIZED_NOTICE_REVIEW.json").read_text(encoding="utf-8"))
     require(review["status"] == "PENDING_LANGUAGE_PRIVACY_AND_NATIVE_REVIEW"
             and set(review["drafts"]) == set(PROFILES), "review status or inventory differs")
-    return {locale: compose(folder, locale, review["drafts"][locale]) for locale in PROFILES}
+    drafts = {locale: compose(folder, locale, review["drafts"][locale], profile)
+              for locale, profile in PROFILES.items()}
+    if include_hindi_draft:
+        hindi = json.loads((folder / "HINDI_NOTICE_REVIEW.json").read_text(encoding="utf-8"))
+        require(hindi.keys() == {"status", "english_article_sha256", "locale", "draft"}
+                and hindi["status"] == "PENDING_LANGUAGE_PRIVACY_AND_NATIVE_REVIEW"
+                and hindi["english_article_sha256"] == ENGLISH_ARTICLE_SHA256
+                and hindi["locale"] == HINDI, "Hindi review scope or English source differs")
+        drafts[HINDI] = compose(folder, HINDI, hindi["draft"], "intake-only")
+    return drafts
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", type=Path, help="Directory for unpublished WordPress HTML block previews")
+    parser.add_argument("--include-hindi-draft", action="store_true", help="Include the separate Hindi intake-only draft")
     args = parser.parse_args()
-    drafts = previews()
+    drafts = previews(include_hindi_draft=args.include_hindi_draft)
     if args.out:
         args.out.mkdir(parents=True, exist_ok=True)
         for locale, raw in drafts.items():

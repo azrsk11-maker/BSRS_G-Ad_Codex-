@@ -1,0 +1,10 @@
+{
+  "status": "PENDING_LANGUAGE_PRIVACY_AND_NATIVE_REVIEW",
+  "english_article_sha256": "03386137831a9666286786c69ad53d0db03124e2d6d221f6025dfbabfa4d1113",
+  "locale": "hi-IN",
+  "draft": {
+    "profile": "intake-only",
+    "base_sha256": "e34d7e2ce4a6b1b871f4872d91e22e9902a05763b177c656cc886802cd984e3e",
+    "section_sha256": "fdd3b0cc41ebc20cf522d3316cc9c5f60afdfa51993ea671630ed1a8739b1356"
+  }
+}
