@@ -26,6 +26,14 @@ The custodian reviews the opening snapshot for complete coverage at Dubai midnig
 - `cases` uses the intake fields and includes only cases accepted before the selected day that were still awaiting a first human attempt at its opening. Case and acceptance identifiers must be distinct from the selected day's intake.
 - `contacts` uses the existing contact fields with occurrences in the selected day from opening inclusive to closing exclusive. Evidence may be recorded later, through the reviewed cutoff. A verified `human_attempt` clears a case from the opening queue. Inbound conversations, clicks and automated acknowledgments preserve its queue status. A reused contact event ID or source occurrence reference across the two validated contact streams makes both contact results unknown.
 
+### Measured delivery time
+
+Review schema `bsre-daily-lead-operations-review-v3` keeps the version 2 sections and emits `bsre-daily-lead-operations-report-v3`. A delivery row can add `delivered_at_utc` when the custodian can verify the arrival or durable creation time from evidence tied to the exact destination record. Use the inbox receipt time for mail and independently recorded durable row creation time for the Lead Sheet. Omit the field if the source only provides an observation time, an outbox status or a copy of the original acceptance time. Older rows still contribute identity and completeness counts.
+
+An explicit delivery time must be valid whole-second UTC. It can equal acceptance and the earliest authenticated observation. It must fall between those two times inclusive. All observations must arrive by the reviewed evidence cutoff. A reread can supply time for an existing untimed record once. Conflicting times or a time later than an earlier read hold the delivery stream. The report preserves other valid sections.
+
+Each destination reports measured and untimed single matches, nearest-rank p50 and p95, maximum elapsed wall-clock seconds, and the oldest acceptance with no matched record by the cutoff. The age measures a gap in the reviewed delivery evidence. The result for both destinations uses the later delivery only when both have exactly one timed record. Duplicate targets and TEST cases stay out of latency samples. Empty samples have null latency statistics. These metrics are independent of staffed first-contact timing and provider capacity.
+
 The result reports the opening case count, the number first attempted during the selected day, and the balance at close. It measures the first-attempt queue for earlier enquiries. A full case-disposition backlog, accountable follow-up and measured capacity require their own operating evidence.
 
 ## Original four-campaign release packet

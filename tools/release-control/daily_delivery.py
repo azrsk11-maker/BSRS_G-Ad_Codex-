@@ -15,6 +15,8 @@ DELIVERY_FIELDS = (
     "target_record_ref", "observed_at_utc", "source_kind",
 )
 DELIVERY_FIELD_SET = frozenset(DELIVERY_FIELDS)
+TIMED_DELIVERY_FIELDS = (*DELIVERY_FIELDS, "delivered_at_utc")
+TIMED_DELIVERY_FIELD_SET = frozenset(TIMED_DELIVERY_FIELDS)
 OPAQUE_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9:_-]{0,127}", re.ASCII)
 MAX_CASES = 10_000
 MAX_EVENTS = 40_000
@@ -54,7 +56,19 @@ def accepted_cases(cases, cutoff):
     return indexed
 
 
-def summarize_delivery(cases, events, as_of_utc):
+def latency_summary(samples, matched):
+    ordered = sorted(samples)
+    length = len(ordered)
+    return {
+        "measured_cases": length,
+        "matched_cases_without_time": matched - length,
+        "p50_seconds": ordered[(length * 50 + 99) // 100 - 1] if ordered else None,
+        "p95_seconds": ordered[(length * 95 + 99) // 100 - 1] if ordered else None,
+        "max_seconds": ordered[-1] if ordered else None,
+    }
+
+
+def summarize_delivery(cases, events, as_of_utc, *, include_timing=False):
     """Return only non-TEST counts; source completeness and approval belong to the caller."""
     cutoff = delivery_time(as_of_utc)
     indexed_cases = accepted_cases(cases, cutoff)
@@ -65,7 +79,8 @@ def summarize_delivery(cases, events, as_of_utc):
     target_owners = {}
     deliveries = {}
     for event in events:
-        require(isinstance(event, dict) and event.keys() == DELIVERY_FIELD_SET,
+        require(isinstance(event, dict) and (event.keys() == DELIVERY_FIELD_SET
+                or (include_timing and event.keys() == TIMED_DELIVERY_FIELD_SET)),
                 "DAILY_DELIVERY_EVENT_FIELDS_INVALID")
         event_id = event["event_id"]
         case_key = event["case_key"]
@@ -80,45 +95,81 @@ def summarize_delivery(cases, events, as_of_utc):
         require(case_key in indexed_cases, "DAILY_DELIVERY_CASE_UNKNOWN")
         expected_key, accepted_at, _ = indexed_cases[case_key]
         require(accepted_key == expected_key, "DAILY_DELIVERY_ACCEPTED_ID_MISMATCH")
-        require(accepted_at <= delivery_time(event["observed_at_utc"]) <= cutoff,
-                "DAILY_DELIVERY_TIME_OUTSIDE_CASE")
+        observed = delivery_time(event["observed_at_utc"])
+        require(accepted_at <= observed <= cutoff, "DAILY_DELIVERY_TIME_OUTSIDE_CASE")
+        delivered = None
+        fields = DELIVERY_FIELDS
+        if "delivered_at_utc" in event:
+            delivered = delivery_time(event["delivered_at_utc"])
+            require(accepted_at <= delivered <= observed, "DAILY_DELIVERY_TIMESTAMP_OUTSIDE_OBSERVATION")
+            fields = TIMED_DELIVERY_FIELDS
 
-        row = tuple(event[field] for field in DELIVERY_FIELDS)
+        row = tuple(event[field] for field in fields)
         if event_id in seen_events:
             require(seen_events[event_id] == row, "DAILY_DELIVERY_EVENT_ID_CONFLICT")
             continue
         seen_events[event_id] = row
         target = (destination, target_ref)
-        if target in target_owners:
-            require(target_owners[target] == case_key, "DAILY_DELIVERY_TARGET_CASE_CONFLICT")
-            continue
-        target_owners[target] = case_key
-        binding = (case_key, destination)
-        deliveries[binding] = deliveries.get(binding, 0) + 1
+        require(target_owners.setdefault(target, case_key) == case_key, "DAILY_DELIVERY_TARGET_CASE_CONFLICT")
+        records = deliveries.setdefault((case_key, destination), {})
+        if target_ref in records:
+            prior_observed, prior_delivered = records[target_ref]
+            require(delivered is None or prior_delivered is None or delivered == prior_delivered,
+                    "DAILY_DELIVERY_TARGET_TIMESTAMP_CONFLICT")
+            observed = min(observed, prior_observed)
+            delivered = delivered if delivered is not None else prior_delivered
+            require(delivered is None or delivered <= observed, "DAILY_DELIVERY_TIMESTAMP_OUTSIDE_OBSERVATION")
+        records[target_ref] = (observed, delivered)
 
     destinations = {
         name: {"missing_cases": 0, "single_match_cases": 0, "duplicate_cases": 0}
         for name in DESTINATION_SOURCES
     }
+    delays = {name: [] for name in destinations}
+    oldest_missing = dict.fromkeys(destinations)
+    both_delays = []
     genuine_cases = both_complete = 0
-    for case_key, (_, _, is_test) in indexed_cases.items():
+    for case_key, (_, accepted_at, is_test) in indexed_cases.items():
         if is_test:
             continue
         genuine_cases += 1
         single_matches = 0
+        case_delays = []
         for destination, counts in destinations.items():
-            count = deliveries.get((case_key, destination), 0)
+            records = deliveries.get((case_key, destination), {})
+            count = len(records)
             if count == 1:
                 counts["single_match_cases"] += 1
                 single_matches += 1
+                _, delivered = next(iter(records.values()))
+                if delivered is not None:
+                    delay = int((delivered - accepted_at).total_seconds())
+                    delays[destination].append(delay)
+                    case_delays.append(delay)
             elif count == 0:
                 counts["missing_cases"] += 1
+                if include_timing:
+                    age = int((cutoff - accepted_at).total_seconds())
+                    prior = oldest_missing[destination]
+                    oldest_missing[destination] = age if prior is None else max(prior, age)
             else:
                 counts["duplicate_cases"] += 1
         both_complete += single_matches == len(destinations)
-    return {
+        if len(case_delays) == len(destinations):
+            both_delays.append(max(case_delays))
+    result = {
         "accepted_cases": genuine_cases,
         "both_complete_cases": both_complete,
         "delivery_exception_cases": genuine_cases - both_complete,
         "destinations": destinations,
     }
+    if include_timing:
+        result["delivery_timing"] = {
+            "destinations": {
+                name: {**latency_summary(delays[name], counts["single_match_cases"]),
+                       "oldest_missing_record_age_seconds": oldest_missing[name]}
+                for name, counts in destinations.items()
+            },
+            "both_destinations": latency_summary(both_delays, both_complete),
+        }
+    return result
