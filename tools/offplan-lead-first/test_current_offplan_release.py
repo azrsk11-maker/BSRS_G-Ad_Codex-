@@ -158,12 +158,22 @@ class CurrentOffplanReleaseTests(TestCase):
         self.assert_no_authority(result)
 
     def test_changed_document_cannot_be_substituted_for_approved_exact_bytes(self):
-        pin, _ = self.make_review(staged_evidence("AE"))
-        path = self.root / "ads_scope.json"
-        path.write_bytes(path.read_bytes() + b" ")
+        for name in ("ads_scope", "ads_account_settings"):
+            with self.subTest(document=name):
+                pin, _ = self.make_review(staged_evidence("AE"))
+                path = self.root / (name + ".json")
+                path.write_bytes(path.read_bytes() + b" ")
+                result = self.report(pin)
+                self.assertEqual(result["input_failures"], {name: "MISSING_CHANGED_OR_UNREADABLE"})
+                self.assertEqual(result["prelaunch"]["paused_ads"]["missing"], [name])
+                self.assert_no_authority(result)
+
+    def test_missing_frozen_account_reference_holds_the_paused_ads_section(self):
+        inputs = staged_evidence("AE")
+        del inputs["ads_account_reference"]
+        pin, _ = self.make_review(inputs)
         result = self.report(pin)
-        self.assertEqual(result["input_failures"], {"ads_scope": "MISSING_CHANGED_OR_UNREADABLE"})
-        self.assertEqual(result["prelaunch"]["paused_ads"]["missing"], ["ads_scope"])
+        self.assertEqual(result["prelaunch"]["paused_ads"]["missing"], ["ads_account_reference"])
         self.assert_no_authority(result)
 
     def test_unapproved_or_unknown_document_manifest_cannot_open_inputs(self):

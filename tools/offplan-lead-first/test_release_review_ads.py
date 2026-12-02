@@ -6,7 +6,7 @@ from unittest import TestCase
 import check_offplan_ad_destinations as destinations
 import check_staffed_schedules as schedules
 import test_offplan_activation_scope as activation_fixture
-from release_review_ads import ADS_DOCUMENTS, BUDGET_SCHEMA, BUDGET_SOURCE, verify_ads_evidence
+from release_review_ads import ADS_RECEIPT_DOCUMENTS, BUDGET_SCHEMA, BUDGET_SOURCE, verify_ads_evidence
 
 
 pin = activation_fixture.pin
@@ -71,7 +71,18 @@ def evidence(*countries, protected_child_at=None):
             for index, (country, pool) in enumerate(fixture.pools.items())
         },
     }
-    return dict(zip(ADS_DOCUMENTS, (scope, staged, review, ad_receipt, schedule, budgets), strict=True))
+    documents = dict(zip(ADS_RECEIPT_DOCUMENTS, (scope, staged, review, ad_receipt, schedule, budgets), strict=True))
+    return {**documents, "ads_account_settings": settings, "ads_account_reference": fixture.reference}
+
+
+def repin_account_captures(documents):
+    settings_pin = pin(documents["ads_account_settings"])
+    reference_pin = pin(documents["ads_account_reference"])
+    documents["ads_staged"].update(settings_capture_sha256=settings_pin, reference_sha256=reference_pin)
+    documents["ads_destinations"]["staged_sha256"] = pin(documents["ads_staged"])
+    documents["ads_schedule"].update(capture_sha256=settings_pin, reference_sha256=reference_pin)
+    documents["ads_budget_assignments"]["settings_capture_sha256"] = settings_pin
+    return {name: pin(document) for name, document in documents.items()}
 
 
 class ReleaseAdsTests(TestCase):
@@ -92,6 +103,7 @@ class ReleaseAdsTests(TestCase):
         self.assertEqual(result["selected_average_daily_budget_aed"], 1350)
         self.assertEqual(result["configured_average_daily_budget_aed"], 2500)
         self.assertEqual(result["enabled_average_daily_budget_aed"], 0)
+        self.assertIs(result["account_roster_verified"], True)
         self.assertEqual(result["routes"], {
             "/enquire/off-plan/": {"country": "AE", "locale": "en-AE"},
             "/off-plan-dubai-en-de/": {"country": "DE", "locale": "en-DE"},
@@ -240,8 +252,40 @@ class ReleaseAdsTests(TestCase):
             self.verify(now=self.now.replace(tzinfo=None))
 
     def test_missing_pins_or_document_hold(self):
-        for name in ADS_DOCUMENTS:
+        for name in ADS_RECEIPT_DOCUMENTS:
             with self.subTest(name=name), self.assertRaisesRegex(ValueError, "^ADS_REVIEWED_DOCUMENTS_REQUIRED$"):
                 self.verify(pins={key: value for key, value in self.pins.items() if key != name})
         with self.assertRaisesRegex(ValueError, "^ADS_REVIEWED_DOCUMENTS_REQUIRED$"):
             self.verify(documents={})
+
+    def test_account_captures_require_exact_original_document_pins(self):
+        for name in ("ads_account_settings", "ads_account_reference"):
+            with self.subTest(document=name), self.assertRaisesRegex(ValueError, "^ADS_ACCOUNT_ROSTER_INVALID$"):
+                self.verify(pins={**self.pins, name: "f" * 64})
+
+    def test_rechecks_legacy_states_even_when_repinning_the_normalized_receipts(self):
+        documents = deepcopy(self.documents)
+        settings = documents["ads_account_settings"]
+        settings["campaigns"][5]["campaign_state"] = "Enabled"
+        settings["observed_campaign_states"] = {"Paused": 20, "Removed": 3, "Enabled": 1}
+        with self.assertRaisesRegex(ValueError, "^ADS_ACCOUNT_ROSTER_INVALID$"):
+            self.verify(documents, repin_account_captures(documents))
+
+    def test_same_counts_cannot_hide_changed_legacy_identity_or_state(self):
+        for changed in ("identity", "status"):
+            documents = deepcopy(self.documents)
+            rows = documents["ads_account_settings"]["campaigns"]
+            if changed == "identity":
+                rows[5]["campaign_id"] = "999999999999"
+            else:
+                rows[5]["campaign_state"] = "Removed"
+                rows[-1]["campaign_state"] = "Paused"
+            with self.subTest(changed=changed), self.assertRaisesRegex(ValueError, "^ADS_ACCOUNT_ROSTER_INVALID$"):
+                self.verify(documents, repin_account_captures(documents))
+
+    def test_current_and_reference_capture_times_must_match_their_roles(self):
+        for name, time in (("ads_account_settings", "19:01:01"), ("ads_account_reference", "19:00:00")):
+            documents = deepcopy(self.documents)
+            documents[name]["captured_at_utc"] = utc(time)
+            with self.subTest(document=name), self.assertRaisesRegex(ValueError, "^ADS_READBACK_WINDOW_INVALID$"):
+                self.verify(documents, repin_account_captures(documents))

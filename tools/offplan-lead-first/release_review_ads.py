@@ -3,14 +3,16 @@
 from datetime import datetime, timedelta
 import re
 
-from check_ads_settings_readback import CAPTURE_TIME_FORMAT, SCHEDULES, read_plan
+from check_ads_settings_readback import CAPTURE_TIME_FORMAT, SCHEDULES, read_plan, verify as verify_account_settings
 from check_offplan_activation_scope import MATCHED, selected_groups
 from check_offplan_ad_destinations import DUBAI, HELD_GATES, LOCALES, SITE, capture_time, check_review, valid_digest
 from check_staffed_schedules import ZONE, exact_week
 
 
-ADS_DOCUMENTS = ("ads_scope", "ads_staged", "ads_destination_review", "ads_destinations", "ads_schedule",
-                 "ads_budget_assignments")
+ADS_RECEIPT_DOCUMENTS = ("ads_scope", "ads_staged", "ads_destination_review", "ads_destinations", "ads_schedule",
+                         "ads_budget_assignments")
+ADS_DOCUMENTS = (*ADS_RECEIPT_DOCUMENTS, "ads_account_settings", "ads_account_reference")
+ADS_ACCOUNT_ROSTER_INVALID = "ADS_ACCOUNT_ROSTER_INVALID"
 BUDGET_SCHEMA = "bsre.offplan.campaign-budget-assignments.v1"
 BUDGET_SOURCE = "AUTHENTICATED_GOOGLE_ADS_CAMPAIGN_BUDGET_READBACK"
 STAGED_FIELDS = {
@@ -154,6 +156,21 @@ def check_schedule(schedule, staged, account, pools, selected, configured, not_b
     return read_time(schedule["captured_at_utc"]), read_time(detail["captured_at_utc"])
 
 
+def check_account_roster(documents, pins, staged, settings_at, not_before):
+    current = documents.get("ads_account_settings")
+    reference = documents.get("ads_account_reference")
+    require(isinstance(current, dict) and isinstance(reference, dict)
+            and pins.get("ads_account_settings") == staged["settings_capture_sha256"]
+            and pins.get("ads_account_reference") == staged["reference_sha256"], ADS_ACCOUNT_ROSTER_INVALID)
+    try:
+        verify_account_settings(current, reference)
+        current_at = read_time(current["captured_at_utc"])
+        reference_at = read_time(reference["captured_at_utc"])
+    except (AttributeError, KeyError, OSError, TypeError, ValueError):
+        raise ValueError(ADS_ACCOUNT_ROSTER_INVALID) from None
+    require(current_at == settings_at and reference_at < not_before, "ADS_READBACK_WINDOW_INVALID")
+
+
 def check_budget_assignments(evidence, staged, account, pools, settings_at, now):
     """Require distinct exact daily budget resources for the five existing pools."""
     code = "ADS_BUDGET_ASSIGNMENTS_INVALID"
@@ -185,9 +202,9 @@ def check_budget_assignments(evidence, staged, account, pools, settings_at, now)
 
 
 def verify_ads_evidence(documents, pins, *, not_before, now):
-    """Join normalized readback receipts. The caller pins their original JSON bytes."""
+    """Join readback receipts and recheck the underlying account Settings captures."""
     require(isinstance(documents, dict) and isinstance(pins, dict)
-            and all(isinstance(documents.get(name), dict) and pin(pins.get(name)) for name in ADS_DOCUMENTS),
+            and all(isinstance(documents.get(name), dict) and pin(pins.get(name)) for name in ADS_RECEIPT_DOCUMENTS),
             "ADS_REVIEWED_DOCUMENTS_REQUIRED")
     require(all(isinstance(value, datetime) and value.utcoffset() == timedelta(0) for value in (not_before, now))
             and not_before <= now and not_before.astimezone(DUBAI).date() == now.astimezone(DUBAI).date(),
@@ -204,6 +221,7 @@ def verify_ads_evidence(documents, pins, *, not_before, now):
     require(not_before <= first_staged_at <= settings_at <= staged_at < latest_ad <= now
             and settings_at <= schedule_at <= now,
             "ADS_READBACK_WINDOW_INVALID")
+    check_account_roster(documents, pins, staged, settings_at, not_before)
     budget_at = check_budget_assignments(documents["ads_budget_assignments"], staged, account, pools, settings_at, now)
     return {
         "account_id": account,
@@ -213,6 +231,7 @@ def verify_ads_evidence(documents, pins, *, not_before, now):
         "selected_average_daily_budget_aed": sum(pools[country]["average_daily_budget_AED"] for country in selected),
         "configured_average_daily_budget_aed": configured,
         "enabled_average_daily_budget_aed": 0,
+        "account_roster_verified": True,
         "settings_capture_sha256": staged["settings_capture_sha256"],
         "reference_sha256": staged["reference_sha256"],
         "staged_sha256": pins["ads_staged"],
