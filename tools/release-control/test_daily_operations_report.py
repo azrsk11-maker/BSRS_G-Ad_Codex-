@@ -311,6 +311,24 @@ class DailyOperationsReportTests(unittest.TestCase):
         self.assertEqual(json.loads(process.stdout), self.report(pin))
         self.assertEqual(process.stderr, "")
 
+    def test_v3_cli_reports_delivery_timing_only_under_fixture_counts(self):
+        self.add_opening_backlog()
+        self.documents["delivery"][1]["delivered_at_utc"] = "2026-11-29T14:55:00Z"
+        pin = self.write_inputs(scope="fixture", schema=TIMING_REVIEW_SCHEMA)
+        script = Path(__file__).with_name("daily_operations_report.py")
+        args = [sys.executable, "-B", str(script), str(self.review_path), pin, "--now-utc", NOW]
+        for section, path in self.paths.items():
+            args.extend(["--" + section.replace("_", "-"), str(path)])
+        process = run(args, capture_output=True, text=True, timeout=10)
+        self.assertEqual(process.returncode, 0)
+        self.assertEqual(process.stderr, "")
+        result = json.loads(process.stdout)
+        self.assertEqual(result, self.report(pin))
+        self.assertEqual(result["schema"], TIMING_REPORT_SCHEMA)
+        self.assertIsNone(result["counts"]["delivery"])
+        summary = result["fixture_counts"]["delivery"]["delivery_timing"]["destinations"]["marketing_inbox"]
+        self.assertEqual((summary["measured_cases"], summary["max_seconds"]), (1, 300))
+
 
 if __name__ == "__main__":
     unittest.main()

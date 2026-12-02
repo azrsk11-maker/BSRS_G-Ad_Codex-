@@ -1,6 +1,6 @@
 ## Exact destination delivery timing · 2 December 2026
 
-Daily operations review v3 measures acceptance to authenticated Lead Sheet and Marketing inbox delivery when the source supplies the actual destination time. Observation-only rows retain their counts and untimed status. Rereads enrich once, and conflicting timestamps hold only the delivery section. The existing versions and first-attempt backlog remain available. All 28 focused daily tests passed locally. Hosted custodian evidence and production throughput remain open. [Daily report contract](../tools/release-control/README.md#measured-delivery-time)
+Daily operations review v3 measures acceptance to authenticated Lead Sheet and Marketing inbox delivery when the source supplies the actual destination time. Observation-only rows retain their counts and untimed status. Rereads enrich once, and conflicting timestamps hold only the delivery section. The existing versions and first-attempt backlog remain available. All 29 focused daily tests passed locally, including the v3 CLI. Hosted custodian evidence and production throughput remain open. [Daily report contract](../tools/release-control/README.md#measured-delivery-time)
 
 ## Verified WordPress review kit · 30 November 2026
 
