@@ -1,3 +1,7 @@
+## Six-attempt receiver candidate · 3 December 2026
+
+The held candidate changes one byte in a derived copy of the pinned Version 2 receiver and leaves the baseline, trigger and live configuration untouched. Under the sampled schedule and instantaneous mock sends, the 35-enquiry burst cleared before 30 minutes, with about four seconds to spare. One simulated second per send left one late. One busy trigger left five late. The two near-close arrivals still queued. The candidate preserves the per-row quota retry and ambiguous-send handling in synthetic checks. Provider and shared-lock timing remain unverified, and this candidate is held. [Candidate review](../tools/offplan-lead-first/receiver-outbox-candidate/README.md)
+
 ## Receiver notification timing at 345 enquiries · 3 December 2026
 
 The local replay ran the exact Version 2 receiver at the 108 observed trigger starts in the 2 December Dubai shift. Under synthetic quota and arrivals, all 345 spread earlier in the day reached the mock send within five minutes. A 35-enquiry opening burst yielded five waits beyond 30 minutes, even though all 345 eventually cleared. Spreading 345 through 19:00 left two queued at close. Every simulated send matched the original lead and event IDs. Inbox availability, actual load and staff response remain unverified. No provider requests or emails were sent. [Staff evidence tracker](https://github.com/azrsk11-maker/BSRS_G-Ad_Codex-/issues/4#issuecomment-7358689109)
