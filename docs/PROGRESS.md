@@ -1,3 +1,7 @@
+## Native Ads action health evidence · 3 December 2026
+
+Replaying the saved Google Ads Summary and exact Details for action 7873290954 reproduced one proof gap. The previous release verifier accepted a synthetic healthy receipt despite both underlying views reporting Misconfigured. Business prelaunch and archived post-launch checks now read the hash-bound native pair and reject status, account, identity or time mismatches. This preserves the prelaunch path for a healthy action with zero conversion history. No provider or production change occurred. [Native capture procedure](../tools/offplan-lead-first/README.md#capture-the-approved-ads-actions-health)
+
 ## UAE Arabic off-plan intake privacy draft · 3 December 2026
 
 The opt-in Arabic draft translates the pinned English notice and adds the form-specific intake disclosure. Stock WordPress 7.1.5 parsed and serialized one 6,792-byte HTML block without changing it. The four existing localized previews remained byte-identical. The exact block still needs language and privacy review, a native notice ID and verified hosted linkage. [Draft and review instructions](../tools/offplan-lead-first/privacy-addendum/README.md#review-the-uae-arabic-intake-notice)

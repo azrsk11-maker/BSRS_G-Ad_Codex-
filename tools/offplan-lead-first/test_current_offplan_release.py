@@ -17,6 +17,7 @@ from release_review_hosted import DESTINATION_SHA256
 from release_review_conversion_goals import APPROVED_ACTION_NAME
 from release_review_ga4_imports import OWNED_PROPERTY_ID, SELF
 from release_review_negatives import SCHEMA as NEGATIVE_SCHEMA, SOURCE as NEGATIVE_SOURCE
+from release_review_provider_health import DETAIL_DOCUMENT, native_pair_digest
 from test_release_review_ads import evidence as staged_evidence, utc
 from test_release_review_authority import capacity_fixture, fixture as authority_fixture
 from test_release_review_conversion_goals import goal_capture_fixture
@@ -24,6 +25,7 @@ from test_release_review_discovery import discovery_document
 from test_release_review_ga4_imports import ga4_capture_fixture
 from test_release_review_hosted import fixture as hosted_fixture
 from test_release_review_hosted import gtm_publication_fixture
+from test_release_review_provider_health import native_health_captures
 
 
 def technical_receipt(release=checker.R7_RELEASE):
@@ -219,6 +221,7 @@ class CurrentOffplanReleaseTests(TestCase):
         inputs[checker.CONVERSION_GOAL_DOCUMENT] = {}
         inputs[checker.GA4_IMPORT_DOCUMENT] = {}
         inputs[checker.PROVIDER_HEALTH_DOCUMENT] = {}
+        inputs.update(dict.fromkeys(checker.NATIVE_HEALTH_DOCUMENTS, {}))
         inputs[checker.DISCOVERY_DOCUMENT] = {}
         for scope in ("fixture", "business"):
             pin, pins = self.make_review(inputs, scope=scope)
@@ -276,6 +279,7 @@ class CurrentOffplanReleaseTests(TestCase):
             ads["scope_sha256"], hosted_pin, hosted["hosted_route_receipt"]["public_routes"], release=release,
         )
         inputs[checker.PROVIDER_HEALTH_DOCUMENT] = healthy_provider(ads, {checker.UAE: config_pin})
+        self.bind_native_health(inputs)
         return inputs
 
     def test_full_release_holds_without_pinned_capacity_or_below_the_target(self):
@@ -502,6 +506,28 @@ class CurrentOffplanReleaseTests(TestCase):
         transport["configuration_sha256"] = config_pin
         docs[checker.PROVIDER_HEALTH_DOCUMENT]["configuration_sha256_by_route"][checker.UAE] = config_pin
         return self.write(capture, docs[capture])
+
+    def bind_native_health(self, docs):
+        health = docs[checker.PROVIDER_HEALTH_DOCUMENT]
+        docs.update(native_health_captures(health))
+        pins = {name: self.write(name, docs[name]) for name in checker.NATIVE_HEALTH_DOCUMENTS}
+        health["source_evidence_sha256"] = native_pair_digest(pins)
+
+    def test_business_release_and_paid_window_hold_if_exact_action_details_are_missing(self):
+        release = checker.PHONE_RELEASE
+        docs = self.full_prelaunch_fixture(release)
+        capture_pin = self.bind_native_gtm(docs)
+        _, pins = self.make_review(docs, scope="business", release=release)
+        self.add_paid(docs, pins, checker.UAE, 1000, release=release)
+        del docs[DETAIL_DOCUMENT]
+        pin, _ = self.make_review(docs, scope="business", release=release)
+        with patch.object(hosted_review, "GTM_CAPTURE_SHA256", capture_pin):
+            report = self.report(pin)
+        self.assertEqual(report["prelaunch"]["measurement_configuration"]["status"], "MATCHED")
+        for gate in (report["prelaunch"]["provider_action_health"], report["postlaunch"]):
+            self.assertEqual(gate["status"], "HOLD")
+            self.assertEqual(gate["missing"], [DETAIL_DOCUMENT])
+        self.assert_no_authority(report)
 
     def test_business_phone_delivery_holds_a_repinned_receipt_with_the_wrong_event(self):
         release = checker.PHONE_RELEASE

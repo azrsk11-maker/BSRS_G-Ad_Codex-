@@ -31,7 +31,7 @@ from release_review_hosted import (
     REGIONAL_MEASUREMENT_DOCUMENTS, regional_measurement_documents, verify_hosted_evidence, verify_measurement_evidence,
 )
 from release_review_negatives import DOCUMENT as NEGATIVE_INVENTORY_DOCUMENT, verify_effective_negatives
-from release_review_provider_health import PROVIDER_HEALTH_DOCUMENT, verify_provider_health
+from release_review_provider_health import NATIVE_HEALTH_DOCUMENTS, PROVIDER_HEALTH_DOCUMENT, verify_provider_health
 
 sys.path.insert(0, str(Path(__file__).with_name("measurement-release")))
 try:
@@ -69,7 +69,8 @@ SERVING_BUDGET_DOCUMENT = "ads_serving_budget_assignments"
 KEYWORD_URL_DOCUMENTS = ("ads_url_options_capture", "ads_keyword_review")
 FIXTURE_GTM_VERSION = "2"
 DOCUMENTS = (
-    {TECHNICAL_DOCUMENT, PROVIDER_HEALTH_DOCUMENT, DISCOVERY_DOCUMENT} | set(ADS_DOCUMENTS) | set(HOSTED_DOCUMENTS) |
+    {TECHNICAL_DOCUMENT, PROVIDER_HEALTH_DOCUMENT, DISCOVERY_DOCUMENT, *NATIVE_HEALTH_DOCUMENTS} |
+    set(ADS_DOCUMENTS) | set(HOSTED_DOCUMENTS) |
     set(MEASUREMENT_DOCUMENTS) | set(INDIA_MEASUREMENT_DOCUMENTS) | set(GERMAN_MEASUREMENT_DOCUMENTS) |
     {name for route_documents in REGIONAL_MEASUREMENT_DOCUMENTS.values() for name in route_documents} |
     set(AUTHORITY_DOCUMENTS) |
@@ -346,7 +347,8 @@ def verify_archived_postlaunch(documents, pins, ads, *, not_before, now, route, 
         require_native_gtm=not fixture,
     )
     require(route in configuration["configured_routes"] and not configuration["provider_binding_holds"])
-    verify_provider_health(documents, pins, ads, configuration, not_before=not_before, now=serving_window)
+    verify_provider_health(documents, pins, ads, configuration, not_before=not_before, now=serving_window,
+                           require_native=not fixture)
     live_gtm_version = (FIXTURE_GTM_VERSION if fixture else configuration["native_gtm_publication"]["live_version_id"])
     return verify_postlaunch(documents, pins, ads, now, route=route, release=release,
         configured_at=instant(configuration["configured_routes"][route]["observed_at_utc"]),
@@ -357,7 +359,8 @@ def postlaunch_section(documents, pins, names, ads, *, not_before, now, fixture,
     needed = (*names, SERVING_BUDGET_DOCUMENT, *ADS_DOCUMENTS, *KEYWORD_URL_DOCUMENTS, NEGATIVE_INVENTORY_DOCUMENT,
               CONVERSION_GOAL_DOCUMENT, GA4_IMPORT_DOCUMENT, *HOSTED_DOCUMENTS, DISCOVERY_DOCUMENT,
               *measurement_documents(ads, release=release, fixture=fixture),
-              *(() if fixture or release in STRICT_RELEASES else GTM_PUBLICATION_DOCUMENTS), PROVIDER_HEALTH_DOCUMENT)
+              *(() if fixture or release in STRICT_RELEASES else GTM_PUBLICATION_DOCUMENTS),
+              PROVIDER_HEALTH_DOCUMENT, *(() if fixture else NATIVE_HEALTH_DOCUMENTS))
     result = section(
         documents, needed,
         lambda: verify_archived_postlaunch(documents, pins, ads, not_before=not_before, now=now, route=route,
@@ -417,8 +420,10 @@ def check_release(manifest_path, approved_review_sha256, *, now=None):
         lambda: verify_measurement_evidence(documents, pins, ads, hosted, **time_window, release=release, fixture=fixture),
         prerequisite=ads is not None and hosted is not None)
     measurement = gates["measurement_configuration"]
-    gates["provider_action_health"] = section(documents, (PROVIDER_HEALTH_DOCUMENT,),
-        lambda: verify_provider_health(documents, pins, ads, measurement["evidence"], **time_window),
+    health_documents = (PROVIDER_HEALTH_DOCUMENT,) + (() if fixture else NATIVE_HEALTH_DOCUMENTS)
+    gates["provider_action_health"] = section(documents, health_documents,
+        lambda: verify_provider_health(documents, pins, ads, measurement["evidence"],
+                                       require_native=not fixture, **time_window),
         prerequisite=measurement["status"] == "MATCHED")
     gates["owner_staff_market_and_review"] = section(documents, AUTHORITY_DOCUMENTS,
         lambda: verify_authority_evidence(documents, pins, ads, **time_window, release=release),

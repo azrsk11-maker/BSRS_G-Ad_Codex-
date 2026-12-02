@@ -1,11 +1,20 @@
 """Check a reviewed Ads action diagnostic without contacting Google Ads."""
 
+from datetime import timedelta
+from hashlib import sha256
+import json
+import re
+
 from check_ads_settings_readback import read_plan, require
 from check_hosted_native_routes import digest
+from check_official_ads_readback import ACTION_FIELDS
 from release_review_hosted import DESTINATION_SHA256, _bounds, _document, _fields, _observation, _selected_routes, _utc
 
 
 PROVIDER_HEALTH_DOCUMENT = "provider_action_health"
+SUMMARY_DOCUMENT = "provider_action_summary"
+DETAIL_DOCUMENT = "provider_action_detail"
+NATIVE_HEALTH_DOCUMENTS = (SUMMARY_DOCUMENT, DETAIL_DOCUMENT)
 PROVIDER_HEALTH_SCHEMA = "bsre.offplan.provider-action-health.v1"
 PROVIDER_HEALTH_PROVENANCE = "AUTHENTICATED_GOOGLE_ADS_ACTION_HEALTH_READBACK"
 PROVIDER_HEALTH_SOURCES = {
@@ -16,9 +25,66 @@ HEALTH_FIELDS = {
     "schema", "account_id", "scope_sha256", "action_id", "destination_sha256", "configuration_sha256_by_route",
     "summary_tracking_status", "blocking_setup_issues", "readback_sources",
 }
+NATIVE_IDENTITY = {"schema", "source", "observed_at_utc", "account_id", "action_name", "tracking_status"}
+SUMMARY_FIELDS = NATIVE_IDENTITY | {
+    "range_shown", "source_label", "optimization_label", "all_conversions", "all_conversion_value",
+    "exact_action_id_verified_in_this_view", "action_detail_verified_in_this_view",
+    "configuration_changes", "test_conversion_requests",
+}
+DETAIL_FIELDS = NATIVE_IDENTITY | {
+    "conversion_action_id", "blocking_issue", "provider_details", "settings_saved", "form_submissions",
+    "conversion_requests",
+}
 
 
-def verify_provider_health(documents, pins, ads, measurement, *, not_before, now):
+def native_pair_digest(pins):
+    bound = {name: pins[name] for name in NATIVE_HEALTH_DOCUMENTS}
+    require(all(digest(pin) for pin in bound.values()), "Invalid native Ads action pair hashes")
+    return sha256(json.dumps(bound, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
+
+
+def native_time(value):
+    if isinstance(value, str) and (match := re.fullmatch(r"(.{19})\.([0-9]{3})Z", value)):
+        return _utc(match.group(1) + "Z") + timedelta(milliseconds=int(match.group(2)))
+    return _utc(value)
+
+
+def zero_count(value):
+    return type(value) is int and value == 0
+
+
+def verify_native_pair(documents, pins, health, *, earliest, latest):
+    summary = _fields(_document(documents, pins, SUMMARY_DOCUMENT), SUMMARY_FIELDS, "native action Summary")
+    detail = _fields(_document(documents, pins, DETAIL_DOCUMENT), DETAIL_FIELDS, "native action Details")
+    require(health["source_evidence_sha256"] == native_pair_digest(pins),
+            "The Ads action health receipt is detached from the pinned native pair")
+    require(summary["schema"] == "bsre.private.ads-action-summary.v1"
+            and summary["source"] == "AUTHENTICATED_GOOGLE_ADS_CONVERSIONS_SUMMARY"
+            and detail["schema"] == "bsre.private.ads-action-detail-diagnostic.v1"
+            and detail["source"] == "AUTHENTICATED_GOOGLE_ADS_EXACT_ACTION_DETAILS",
+            "Expected native Ads action Summary and Details captures")
+    require(summary["account_id"] == detail["account_id"] == health["account_id"]
+            and summary["action_name"] == detail["action_name"] == ACTION_FIELDS["conversion_action.name"]
+            and detail["conversion_action_id"] == health["action_id"]
+            and summary["source_label"] == "Website" and summary["optimization_label"] == "Secondary"
+            and summary["exact_action_id_verified_in_this_view"] is False
+            and summary["action_detail_verified_in_this_view"] is False,
+            "Native Ads action pair does not match the approved account, name and exact action")
+    summary_at, detail_at = (native_time(capture["observed_at_utc"]) for capture in (summary, detail))
+    require(earliest <= summary_at <= detail_at <= latest
+            and detail_at.replace(microsecond=0) == _utc(health["observed_at_utc"]),
+            "Native Ads action pair observations are unordered or outside the current review window")
+    require(summary["tracking_status"] == detail["tracking_status"] == health["summary_tracking_status"],
+            "Native Ads action pair statuses do not match the health receipt")
+    require(detail["blocking_issue"] is None, "Native Ads action Details must show no blocking setup issue")
+    require(detail["settings_saved"] is False
+            and all(zero_count(value) for value in (
+                summary["configuration_changes"], summary["test_conversion_requests"],
+                detail["form_submissions"], detail["conversion_requests"],
+            )), "Native Ads action proof must be read-only with zero submissions or conversion requests")
+
+
+def verify_provider_health(documents, pins, ads, measurement, *, not_before, now, require_native=False):
     """Bind the current action diagnostic to the assessed Ads scope and route configurations."""
     earliest, latest = _bounds(not_before, now)
     selected = _selected_routes(ads)
@@ -48,6 +114,8 @@ def verify_provider_health(documents, pins, ads, measurement, *, not_before, now
             "Google Ads action health must be Active or Awaiting conversions")
     require(type(health["blocking_setup_issues"]) is list and not health["blocking_setup_issues"],
             "Action detail must explicitly show no blocking setup issues")
+    if require_native or any(name in pins for name in NATIVE_HEALTH_DOCUMENTS):
+        verify_native_pair(documents, pins, health, earliest=earliest, latest=latest)
     return {
         "status": "PROVIDER_ACTION_HEALTH_MATCHED",
         "observed_at_utc": health["observed_at_utc"],
