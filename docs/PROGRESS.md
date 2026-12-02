@@ -1,3 +1,13 @@
+## Protected intent in the UAE and India Trends evidence · 3 December 2026
+
+The retained 14,000-row negative research screen covered 60 distinct Trends phrases and 61 market occurrences. No lexical conflicts surfaced among the seven UAE off-plan phrases or eight general purchase phrases, or in the context-only rows. The indexed result and 630,000 direct Source matcher calls agreed on all 15 purchase phrases. The run took 3.324 seconds and reproduced all 58 known exact-match controls. It is an offline test of the research corpus assigned to rental planning slot `BSRE-C0301`. Current Google matching, applicability and approval remain open.
+
+The seven UAE off-plan phrases also produced zero matches against the UAE parent's four captured campaign PHRASE negatives on 27 November. A current authenticated inventory remains necessary for account, campaign, ad group and shared-list scope. No negative or positive keyword changed. [Readback procedure](../tools/offplan-lead-first/README.md#read-the-negative-inventory-through-google-ads-search)
+
+## UAE registered contact evidence · 3 December 2026
+
+The DLD public search matched one Real Estate office. The linked broker card displayed a mobile different from the approved website contact. A fresh public page read confirmed that three call and three WhatsApp links use the single approved target. Verification of that target's registration, written issuer applicability and independent website review remain open. [Release decision](https://github.com/azrsk11-maker/BSRS_G-Ad_Codex-/issues/14#issuecomment-7358373983)
+
 ## Direct Ads asset inventory requests · 3 December 2026
 
 The saved UAE enabled-only view could not establish all inherited asset associations. The new read-only request builder produced four searches against the exact reviewed UAE account, parent, off-plan group and RSA. Complete saved pages can produce deduplicated asset detail requests for desktop and mobile URLs, calls, WhatsApp and other asset properties. Focused tests verify all-status scope, exact relationships, external-owner holds and complete pagination. Actual authenticated Search, automated asset controls, inherited selection and asset set evidence remain open. [Acquisition procedure](../tools/offplan-lead-first/README.md#read-direct-asset-associations-through-google-ads-search)
