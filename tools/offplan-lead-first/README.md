@@ -33,6 +33,19 @@ The v3 manifest uses `bsre.offplan.approved-privacy-review.v2` and `bsre.offplan
 
 The 0.2.35 provider checker supports UAE, India English, the Germany, France and Taiwan English routes and the German-language route. India and regional routes require their separately pinned v3 scope packet. Use `german-withdrawal` for the matching regional HAR descriptor. Germany English uses the existing `de_provider_configuration` and `de_provider_configuration_receipt`. German uses `de_de_provider_configuration` and `de_de_provider_configuration_receipt`, with its own native page, localized notice policy, reviewed ad destination and granted transport capture. A selected route outside this provider scope remains held. The recovery package stays outside the forward evidence scope. Publication and activation decisions remain separate.
 
+### Screen the whole-tab denial capture
+
+For the existing default-denial and withdrawal review, retain a private, sanitized Chrome DevTools HAR with all request types and frames. Use a fresh denied page for the `default` observation. For `after_refusal_reload` or `after_withdrawal_reload`, confirm the choice first, clear the capture, then reload the exact owned route. Use an unfiltered network log and bypass the browser cache for the landing document. Avoid form submissions during the capture.
+
+Provide a separately pinned descriptor with schema `bsre.offplan.denied-measurement-har-review.v1`, `scope` of `business` or `fixture`, exact `landing_url`, `phase`, `capture_started_at_utc`, `observed_at_utc` and `whole_tab_unfiltered` equal to true.
+
+```sh
+python3 -B tools/offplan-lead-first/inspect_denied_measurement_har.py \
+  "$private_har" "$har_sha256" "$private_review" "$review_sha256"
+```
+
+The report counts known provider traffic, first-party optional runtime URLs, conversion paths, other cross-origin requests and requests outside GET and HEAD. It omits raw request details. Review flagged requests against the full private capture. The inspector supports the existing independent browser review. Choice persistence, immediate withdrawal and unrecorded or unrecognized traffic require separate observation.
+
 ### Collect v3 published privacy evidence
 
 Use the independently reviewed `approved_privacy` and the current `hosted_route_receipt` after authorized publication. When the scope contains a localized notice, capture its exact editor page using the same reviewed read-only WordPress bootstrap and database prerequisites as the [native inventory](#native-wordpress-handover). The collector reads only explicit approved notice IDs that match WordPress configuration and the pinned text. Keep the capture and all hashes private.

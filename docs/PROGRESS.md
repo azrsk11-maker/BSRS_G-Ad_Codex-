@@ -1,3 +1,7 @@
+## Default-denied browser network review · 2 December 2026
+
+The optional offline inspector screens a pinned, whole-tab denied-consent capture from the exact landing route and time window. It flags first-party optional runtimes, recognized provider traffic, cross-origin requests and write methods without emitting raw request details. The existing prelaunch evidence gates and independent browser review remain in force. [Capture and review procedure](../tools/offplan-lead-first/README.md#screen-the-whole-tab-denial-capture)
+
 ## Combined off-plan release checks · 2 December 2026
 
 One review branch combines the draft slug check from [PR #100](https://github.com/azrsk11-maker/BSRS_G-Ad_Codex-/pull/100) and the German tracking evidence check from [PR #101](https://github.com/azrsk11-maker/BSRS_G-Ad_Codex-/pull/101). Both native capture modes use byte length to detect stored passwords, including whitespace-only values under padded database collations. Check selected root drafts before an authorized publication. Then reconcile the actual hosted page and privacy notice before collecting the German route's prelaunch tracking evidence. [Release review procedure](../tools/offplan-lead-first/README.md#current-off-plan-release-review)
