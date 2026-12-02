@@ -1,3 +1,7 @@
+## Owner-prepared staff assignments during email delays · 2 December 2026
+
+The local builder prepares one reviewed, unassigned off-plan record in the exact 20-column staff assignment format for Amit. It requires current contact permission and keeps the original register and the staff workbook separate. Five builder tests and five quota tests passed. An isolated replay of the exact receiver and staff reader returned the fictional assignment while the email was queued and after its quota retry. Revoked and reassigned records were denied. Production staff binding and timed handling remain open. [Preparation instructions](../tools/offplan-lead-first/README.md#prepare-one-staff-assignment-for-owner-review)
+
 ## Receiver quota diagnostic for staffed launch · 2 December 2026
 
 The Apps Script editor helper reads the remaining recipient slots and logs the count with its UTC observation time. Five isolated tests passed, including invalid quota and provider exceptions. The receiver's deployed Version 2 source remains pinned. An authenticated sample from the existing Marketing trigger owner is still needed, alongside actual shift delivery and staffing evidence. [Diagnostic instructions](../tools/offplan-lead-first/README.md#read-the-receiver-recipient-quota)
