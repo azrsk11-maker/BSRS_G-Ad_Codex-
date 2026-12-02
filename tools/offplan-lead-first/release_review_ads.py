@@ -11,8 +11,14 @@ from check_staffed_schedules import ZONE, exact_week
 
 ADS_RECEIPT_DOCUMENTS = ("ads_scope", "ads_staged", "ads_destination_review", "ads_destinations", "ads_schedule",
                          "ads_budget_assignments")
-ADS_DOCUMENTS = (*ADS_RECEIPT_DOCUMENTS, "ads_account_settings", "ads_account_reference")
+ADS_DOCUMENTS = (*ADS_RECEIPT_DOCUMENTS, "ads_account_settings", "ads_account_reference", "ads_campaign_details")
 ADS_ACCOUNT_ROSTER_INVALID = "ADS_ACCOUNT_ROSTER_INVALID"
+ADS_CAMPAIGN_DETAIL_INVALID = "ADS_CAMPAIGN_DETAIL_INVALID"
+CAMPAIGN_DETAIL_SCHEMA = "bsre.offplan.campaign-detail-readback.v1"
+CAMPAIGN_DETAIL_CAPTURE_METHOD = (
+    "Authenticated Google Ads Campaigns > Settings, individual Search campaign; direct UI observation"
+)
+PRESENCE_TARGET_OPTION = "Presence: People in or regularly in your included locations"
 BUDGET_SCHEMA = "bsre.offplan.campaign-budget-assignments.v1"
 BUDGET_SOURCE = "AUTHENTICATED_GOOGLE_ADS_CAMPAIGN_BUDGET_READBACK"
 STAGED_FIELDS = {
@@ -54,7 +60,7 @@ def read_time(value):
         raise ValueError("ADS_READBACK_WINDOW_INVALID") from None
 
 
-def planned_scope(scope):
+def _planned_scope(scope):
     try:
         plan, applied = read_plan()
         account = plan["account_id"]
@@ -77,6 +83,11 @@ def planned_scope(scope):
         selected = selected_groups(scope, account, pools, uae_group, resale_group)
     except (KeyError, TypeError, ValueError):
         raise ValueError("ADS_REVIEWED_SCOPE_INVALID") from None
+    return account, pools, selected, configured, markets
+
+
+def planned_scope(scope):
+    account, pools, selected, configured, _ = _planned_scope(scope)
     return account, pools, selected, configured
 
 
@@ -171,6 +182,54 @@ def check_account_roster(documents, pins, staged, settings_at, not_before):
     require(current_at == settings_at and reference_at < not_before, "ADS_READBACK_WINDOW_INVALID")
 
 
+def campaign_detail_rows(details):
+    require(isinstance(details, dict) and details.keys() == {
+        "schema", "account_id", "scope_sha256", "settings_capture_sha256", "campaigns",
+    } and details["schema"] == CAMPAIGN_DETAIL_SCHEMA
+            and isinstance(details["account_id"], str)
+            and pin(details["scope_sha256"]) and pin(details["settings_capture_sha256"]), ADS_CAMPAIGN_DETAIL_INVALID)
+    rows = details["campaigns"]
+    require(isinstance(rows, dict) and rows and rows.keys() <= LOCALES.keys()
+            and all(isinstance(row, dict) and "captured_at_utc" in row for row in rows.values()),
+            ADS_CAMPAIGN_DETAIL_INVALID)
+    return rows
+
+
+def latest_campaign_detail_time(details):
+    """Return the last exact UTC capture time from the campaign detail document."""
+    return max(read_time(row["captured_at_utc"]) for row in campaign_detail_rows(details).values())
+
+
+def check_campaign_details(details, pins, staged, account, pools, selected, markets, not_before, now):
+    rows = campaign_detail_rows(details)
+    require(pin(pins.get("ads_campaign_details")) and details["account_id"] == account
+            and details["scope_sha256"] == pins["ads_scope"]
+            and details["settings_capture_sha256"] == staged["settings_capture_sha256"]
+            and rows.keys() == selected.keys(), ADS_CAMPAIGN_DETAIL_INVALID)
+    observed_times = []
+    for country, row in rows.items():
+        pool, market = pools[country], markets[country]
+        bidding, geography = row.get("bidding"), row.get("geography")
+        require(row.get("account_id") == account and row.get("campaign_id") == pool["id"]
+                and row.get("campaign_name") == pool["name"] == market["campaign_name"]
+                and equal_count(row.get("average_daily_budget_aed"), pool["average_daily_budget_AED"])
+                and row.get("campaign_type") == "Search" and row.get("status_display") == "Paused"
+                and row.get("capture_method") == CAMPAIGN_DETAIL_CAPTURE_METHOD
+                and row.get("no_ads_running_banner") is True and equal_count(row.get("provider_config_writes"), 0),
+                ADS_CAMPAIGN_DETAIL_INVALID)
+        require(isinstance(bidding, dict) and bidding.get("strategy") == market["bidding_label"]
+                and bidding.get("maximum_cpc_enabled") is True
+                and type(market["max_cpc_aed"]) is int and market["max_cpc_aed"] > 0
+                and equal_count(bidding.get("maximum_cpc_aed"), market["max_cpc_aed"])
+                and isinstance(geography, dict) and geography.get("location") == market["country_name"]
+                and market["location_option"] == "PRESENCE_OR_REGULARLY_IN"
+                and geography.get("target_option") == PRESENCE_TARGET_OPTION, ADS_CAMPAIGN_DETAIL_INVALID)
+        observed = read_time(row["captured_at_utc"])
+        require(not_before <= observed <= now, "ADS_READBACK_WINDOW_INVALID")
+        observed_times.append(observed)
+    return max(observed_times)
+
+
 def check_budget_assignments(evidence, staged, account, pools, settings_at, now):
     """Require distinct exact daily budget resources for the five existing pools."""
     code = "ADS_BUDGET_ASSIGNMENTS_INVALID"
@@ -209,7 +268,7 @@ def verify_ads_evidence(documents, pins, *, not_before, now):
     require(all(isinstance(value, datetime) and value.utcoffset() == timedelta(0) for value in (not_before, now))
             and not_before <= now and not_before.astimezone(DUBAI).date() == now.astimezone(DUBAI).date(),
             "ADS_READBACK_WINDOW_INVALID")
-    account, pools, selected, configured = planned_scope(documents["ads_scope"])
+    account, pools, selected, configured, markets = _planned_scope(documents["ads_scope"])
     groups = {group: (country, pools[country]["id"]) for country, ids in selected.items() for group in ids}
     staged = documents["ads_staged"]
     first_staged_at, staged_at = check_staged(staged, pins["ads_scope"], account, selected, configured)
@@ -223,6 +282,8 @@ def verify_ads_evidence(documents, pins, *, not_before, now):
             "ADS_READBACK_WINDOW_INVALID")
     check_account_roster(documents, pins, staged, settings_at, not_before)
     budget_at = check_budget_assignments(documents["ads_budget_assignments"], staged, account, pools, settings_at, now)
+    detail_at = check_campaign_details(documents.get("ads_campaign_details"), pins, staged, account, pools,
+                                       selected, markets, not_before, now)
     return {
         "account_id": account,
         "scope_sha256": pins["ads_scope"],
@@ -242,5 +303,6 @@ def verify_ads_evidence(documents, pins, *, not_before, now):
         "schedule_detail_sha256": schedule["weekly_detail_evidence"]["detail_sha256"],
         "schedule_original_source_sha256": schedule["weekly_detail_evidence"]["original_source_sha256"],
         "budget_assignments_sha256": pins["ads_budget_assignments"],
-        "latest_readback_utc": max(latest_ad, schedule_at, budget_at).strftime(CAPTURE_TIME_FORMAT),
+        "campaign_details_sha256": pins["ads_campaign_details"],
+        "latest_readback_utc": max(latest_ad, schedule_at, budget_at, detail_at).strftime(CAPTURE_TIME_FORMAT),
     }

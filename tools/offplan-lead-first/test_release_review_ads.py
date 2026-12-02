@@ -72,7 +72,25 @@ def evidence(*countries, protected_child_at=None):
         },
     }
     documents = dict(zip(ADS_RECEIPT_DOCUMENTS, (scope, staged, review, ad_receipt, schedule, budgets), strict=True))
-    return {**documents, "ads_account_settings": settings, "ads_account_reference": fixture.reference}
+    detail_by_parent = {
+        row["campaign_id"]: row for row in settings["campaigns"] if row["campaign_id"] in selected_campaigns
+    }
+    campaign_details = {"schema": "bsre.offplan.campaign-detail-readback.v1", "account_id": fixture.account,
+                        "scope_sha256": pin(scope), "settings_capture_sha256": pin(settings), "campaigns": {}}
+    for country, market in selected.items():
+        row = detail_by_parent[market["campaign_id"]]
+        campaign_details["campaigns"][country] = {
+            "captured_at_utc": utc("19:03:30"), "account_id": fixture.account,
+            "capture_method": "Authenticated Google Ads Campaigns > Settings, individual Search campaign; direct UI observation",
+            "campaign_id": row["campaign_id"], "campaign_name": row["campaign_name"], "campaign_type": "Search",
+            "status_display": "Paused", "no_ads_running_banner": True, "provider_config_writes": 0,
+            "average_daily_budget_aed": fixture.pools[country]["average_daily_budget_AED"],
+            "bidding": {"strategy": "Maximize clicks", "maximum_cpc_enabled": True, "maximum_cpc_aed": 20},
+            "geography": {"location": row["location_display"],
+                          "target_option": "Presence: People in or regularly in your included locations"},
+        }
+    return {**documents, "ads_account_settings": settings, "ads_account_reference": fixture.reference,
+            "ads_campaign_details": campaign_details}
 
 
 def repin_account_captures(documents):
@@ -82,6 +100,7 @@ def repin_account_captures(documents):
     documents["ads_destinations"]["staged_sha256"] = pin(documents["ads_staged"])
     documents["ads_schedule"].update(capture_sha256=settings_pin, reference_sha256=reference_pin)
     documents["ads_budget_assignments"]["settings_capture_sha256"] = settings_pin
+    documents["ads_campaign_details"]["settings_capture_sha256"] = settings_pin
     return {name: pin(document) for name, document in documents.items()}
 
 
@@ -114,7 +133,7 @@ class ReleaseAdsTests(TestCase):
         self.assertEqual(result["schedule_receipt_sha256"], self.pins["ads_schedule"])
         self.assertEqual(result["budget_assignments_sha256"], self.pins["ads_budget_assignments"])
         self.assertEqual(result["settings_capture_sha256"], self.documents["ads_schedule"]["capture_sha256"])
-        self.assertEqual(result["latest_readback_utc"], utc("19:03:00"))
+        self.assertEqual(result["latest_readback_utc"], utc("19:03:30"))
 
     def test_equal_visible_amounts_do_not_prove_independent_budget_resources(self):
         docs = deepcopy(self.documents)
@@ -289,3 +308,44 @@ class ReleaseAdsTests(TestCase):
             documents[name]["captured_at_utc"] = utc(time)
             with self.subTest(document=name), self.assertRaisesRegex(ValueError, "^ADS_READBACK_WINDOW_INVALID$"):
                 self.verify(documents, repin_account_captures(documents))
+
+    def test_search_detail_must_cover_the_exact_selected_parents(self):
+        for field, altered in (
+            ("scope_sha256", "a" * 64),
+            ("settings_capture_sha256", "a" * 64),
+            ("campaigns", {"AE": self.documents["ads_campaign_details"]["campaigns"]["AE"]}),
+        ):
+            with self.subTest(field=field):
+                documents = deepcopy(self.documents)
+                details = documents["ads_campaign_details"]
+                details[field] = altered
+                with self.assertRaisesRegex(ValueError, "^ADS_CAMPAIGN_DETAIL_INVALID$"):
+                    self.verify(documents, {**self.pins, "ads_campaign_details": pin(details)})
+
+    def test_search_detail_must_prove_native_presence_and_cpc_controls(self):
+        for section, field, altered in (
+            (None, "campaign_id", "999999999999"),
+            (None, "provider_config_writes", 1),
+            (None, "capture_method", "Settings grid only"),
+            (None, "average_daily_budget_aed", 320),
+            ("bidding", "maximum_cpc_enabled", False),
+            ("bidding", "maximum_cpc_aed", 21),
+            ("geography", "target_option", "Presence or interest"),
+            ("geography", "location", "Germany"),
+        ):
+            with self.subTest(field=field):
+                documents = deepcopy(self.documents)
+                details = documents["ads_campaign_details"]
+                ae = details["campaigns"]["AE"]
+                (ae[section] if section else ae)[field] = altered
+                with self.assertRaisesRegex(ValueError, "^ADS_CAMPAIGN_DETAIL_INVALID$"):
+                    self.verify(documents, {**self.pins, "ads_campaign_details": pin(details)})
+
+    def test_search_detail_must_be_within_the_current_action_window(self):
+        for changed in ("18:59:59", "19:04:01"):
+            with self.subTest(time=changed):
+                documents = deepcopy(self.documents)
+                details = documents["ads_campaign_details"]
+                details["campaigns"]["DE"]["captured_at_utc"] = utc(changed)
+                with self.assertRaisesRegex(ValueError, "^ADS_READBACK_WINDOW_INVALID$"):
+                    self.verify(documents, {**self.pins, "ads_campaign_details": pin(details)})

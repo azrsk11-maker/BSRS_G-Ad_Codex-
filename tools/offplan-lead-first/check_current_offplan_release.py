@@ -13,7 +13,9 @@ from check_hosted_native_routes import INDIA, SITE, UAE
 from check_offplan_activation_scope import MATCHED as ADS_SCOPE_MATCHED
 from check_offplan_ad_destinations import DUBAI
 from check_offplan_url_options import SCHEMA_V2 as URL_OPTIONS_V2, verify as verify_url_options
-from release_review_ads import ADS_DOCUMENTS, check_budget_assignments, planned_scope, verify_ads_evidence
+from release_review_ads import (
+    ADS_DOCUMENTS, check_budget_assignments, latest_campaign_detail_time, planned_scope, verify_ads_evidence,
+)
 from release_review_authority import AUTHORITY_DOCUMENTS, verify_authority_evidence
 from release_review_common import (
     FORWARD_SHA256, FORWARD_VERSION, PHONE_RELEASE, R7_RELEASE, RECOVERY_SHA256, RECOVERY_VERSION,
@@ -289,6 +291,8 @@ def verify_archived_stage(documents, pins, *, not_before, now):
         instant(documents["ads_staged"]["latest_readback_utc"]),
         instant(documents["ads_destinations"]["latest_ad_readback_utc"]),
         instant(documents["ads_schedule"]["weekly_detail_evidence"]["captured_at_utc"]),
+        instant(documents["ads_budget_assignments"]["observed_at_utc"]),
+        latest_campaign_detail_time(documents["ads_campaign_details"]),
     )
     require(not_before <= staged_at <= now)
     return verify_ads_evidence(documents, pins, not_before=not_before, now=staged_at)

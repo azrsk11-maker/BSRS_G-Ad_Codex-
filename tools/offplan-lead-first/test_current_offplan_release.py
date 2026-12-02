@@ -168,13 +168,15 @@ class CurrentOffplanReleaseTests(TestCase):
                 self.assertEqual(result["prelaunch"]["paused_ads"]["missing"], [name])
                 self.assert_no_authority(result)
 
-    def test_missing_frozen_account_reference_holds_the_paused_ads_section(self):
-        inputs = staged_evidence("AE")
-        del inputs["ads_account_reference"]
-        pin, _ = self.make_review(inputs)
-        result = self.report(pin)
-        self.assertEqual(result["prelaunch"]["paused_ads"]["missing"], ["ads_account_reference"])
-        self.assert_no_authority(result)
+    def test_missing_required_ads_readback_holds_the_paused_ads_section(self):
+        for name in ("ads_account_reference", "ads_campaign_details"):
+            with self.subTest(document=name):
+                inputs = staged_evidence("AE")
+                del inputs[name]
+                pin, _ = self.make_review(inputs)
+                result = self.report(pin)
+                self.assertEqual(result["prelaunch"]["paused_ads"]["missing"], [name])
+                self.assert_no_authority(result)
 
     def test_unapproved_or_unknown_document_manifest_cannot_open_inputs(self):
         pin, _ = self.make_review({"unknown_file": technical_receipt()})

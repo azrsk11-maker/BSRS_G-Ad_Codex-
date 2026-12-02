@@ -1,3 +1,9 @@
+## Current Search settings and geographic reference · 2 December 2026
+
+The paused Ads review now requires individual Settings evidence for every selected Search campaign. It verifies the approved Presence option, enabled AED20 Maximize Clicks cap, exact daily budget and action window. The saved 27 November example supplies the capture shape and is too old for a new action window. All 327 off-plan checks and 101 measurement checks passed locally.
+
+The off-plan geography reference joins the exact plan to 35 active target rows, including Hong Kong and Taiwan as regions, and the two planned exclusions. It reconciles the five earlier identifiers to the same official catalogue. [Individual Settings evidence](../tools/offplan-lead-first/README.md#current-off-plan-release-review) · [Geography reference](../tools/offplan-lead-first/global-localization/GOOGLE-GEO-REFERENCE.json)
+
 ## Owner-prepared staff assignments during email delays · 2 December 2026
 
 The local builder prepares one reviewed, unassigned off-plan record in the exact 20-column staff assignment format for Amit. It requires current contact permission and keeps the original register and the staff workbook separate. Five builder tests and five quota tests passed. An isolated replay of the exact receiver and staff reader returned the fictional assignment while the email was queued and after its quota retry. Revoked and reassigned records were denied. Production staff binding and timed handling remain open. [Preparation instructions](../tools/offplan-lead-first/README.md#prepare-one-staff-assignment-for-owner-review)
