@@ -21,9 +21,9 @@ from release_review_common import (
 )
 from release_review_discovery import DISCOVERY_DOCUMENT, verify_discovery_evidence
 from release_review_hosted import (
-    CANONICAL_PAGE_ID, EXCLUDED_TEST_TRANSACTION_SHA256, GTM_PUBLICATION_DOCUMENTS, HOSTED_DOCUMENTS,
-    INDIA_MEASUREMENT_DOCUMENTS, INDIA_PAGE_ID, MAX_GTM_JSON_BYTES, MEASUREMENT_DOCUMENTS, REGIONAL_MEASUREMENT_DOCUMENTS,
-    verify_hosted_evidence, verify_measurement_evidence,
+    CANONICAL_PAGE_ID, EXCLUDED_TEST_TRANSACTION_SHA256, GERMAN_MEASUREMENT_DOCUMENTS, GTM_PUBLICATION_DOCUMENTS,
+    HOSTED_DOCUMENTS, INDIA_MEASUREMENT_DOCUMENTS, INDIA_PAGE_ID, MAX_GTM_JSON_BYTES, MEASUREMENT_DOCUMENTS,
+    REGIONAL_MEASUREMENT_DOCUMENTS, regional_measurement_documents, verify_hosted_evidence, verify_measurement_evidence,
 )
 from release_review_provider_health import PROVIDER_HEALTH_DOCUMENT, verify_provider_health
 
@@ -57,7 +57,7 @@ SERVING_BUDGET_DOCUMENT = "ads_serving_budget_assignments"
 KEYWORD_URL_DOCUMENTS = ("ads_url_options_capture", "ads_keyword_review")
 DOCUMENTS = (
     {TECHNICAL_DOCUMENT, PROVIDER_HEALTH_DOCUMENT, DISCOVERY_DOCUMENT} | set(ADS_DOCUMENTS) | set(HOSTED_DOCUMENTS) |
-    set(MEASUREMENT_DOCUMENTS) | set(INDIA_MEASUREMENT_DOCUMENTS) |
+    set(MEASUREMENT_DOCUMENTS) | set(INDIA_MEASUREMENT_DOCUMENTS) | set(GERMAN_MEASUREMENT_DOCUMENTS) |
     {name for route_documents in REGIONAL_MEASUREMENT_DOCUMENTS.values() for name in route_documents} |
     set(AUTHORITY_DOCUMENTS) |
     set(POSTLAUNCH_DOCUMENTS) | set(INDIA_POSTLAUNCH_DOCUMENTS) | set(KEYWORD_URL_DOCUMENTS) | {SERVING_BUDGET_DOCUMENT}
@@ -277,7 +277,7 @@ def measurement_documents(ads, *, release=R7_RELEASE, fixture=False):
     if release in STRICT_RELEASES:
         if not fixture:
             documents += GTM_PUBLICATION_DOCUMENTS
-        for path, route_documents in REGIONAL_MEASUREMENT_DOCUMENTS.items():
+        for path, route_documents in regional_measurement_documents(release).items():
             if path in routes:
                 documents += route_documents
     return documents

@@ -1,3 +1,7 @@
+## German-language prelaunch tracking evidence · 2 December 2026
+
+The existing 0.2.35 provider review now checks the German-language route separately from Germany English. It binds the exact WordPress page, localized notice policy, reviewed ad destination and network capture. The tests reject swapped English and German evidence, an earlier forward profile and intake-only regional locales. Hosted readings, independent review and genuine paid attribution remain open. [Regional provider procedure](../tools/offplan-lead-first/measurement-release/README.md#regional-provider-review)
+
 ## Read-only localized privacy capture · 30 November 2026
 
 The v3 review now has native and anonymous notice collectors and a join command. The native collector uses the reviewed read-only WordPress bootstrap and returns only the selected published notice records. The anonymous collector reads the approved forms and notice HTML. The join binds their exact digests and chronology to the hosted form IDs and verifies the exact articles. The functions create no publication or Ads permissions. [Private capture procedure](../tools/offplan-lead-first/README.md#collect-v3-published-privacy-evidence)

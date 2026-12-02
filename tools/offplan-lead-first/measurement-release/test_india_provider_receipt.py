@@ -251,7 +251,11 @@ class IndiaProviderTests(unittest.TestCase):
 
         release = checker.WITHDRAWAL_REVIEW_RELEASE
         site = checker.reviewed_scope()["url"].removesuffix("/enquire/off-plan/")
-        for path, (country, policy_version) in checker.REGIONAL_ADVERTISING_POLICIES.items():
+        policies = checker.REGIONAL_ADVERTISING_POLICIES | {
+            checker.GERMAN_ADVERTISING_ROUTE: checker.regional_advertising_policy(
+                checker.GERMAN_ADVERTISING_ROUTE, release),
+        }
+        for path, (country, policy_version) in policies.items():
             with self.subTest(path=path), fixed_now():
                 ads = self.synthetic_ads_evidence(country)
                 paths = tuple(dict.fromkeys(row["final_url"].removeprefix(site)
@@ -272,7 +276,15 @@ class IndiaProviderTests(unittest.TestCase):
                                  sha256((self.folder / "hosted_route_receipt.json").read_bytes()).hexdigest())
                 self.providers.assert_held(checker.review(**(args | {"paid_sha256": "1" * 64})))
                 for local in ("/off-plan-dubai-de-de/", "/off-plan-dubai-fr-fr/", "/off-plan-dubai-zh-hant-tw/"):
-                    self.providers.assert_held(checker.review(**(args | {"route": local})))
+                    if local != path:
+                        self.providers.assert_held(checker.review(**(args | {"route": local})))
+                if path == checker.GERMAN_ADVERTISING_ROUTE:
+                    self.providers.assert_held(checker.review(**(args | {"forward_version": "0.2.31"})))
+                    config["wordpress"]["country_notice_version"] = policies["/off-plan-dubai-en-de/"][1]
+                    changed = self.inputs(manifest_pin, config=config) | {
+                        "route": path, "forward_version": release.forward_version,
+                    }
+                    self.providers.assert_held(checker.review(**changed))
                 for profile, receipt in ((PHONE_SCOPE, hosted), (WITHDRAWAL_SCOPE, phone)):
                     wrong_pin, _ = self.packet(ads | {"hosted_route_receipt": receipt}, profile=profile)
                     self.providers.assert_held(checker.review(**(args | {"release_review_sha256": wrong_pin})))

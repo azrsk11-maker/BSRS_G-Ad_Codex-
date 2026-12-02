@@ -412,11 +412,13 @@ The standalone and direct 0.2.32 outputs must match byte for byte. Expected SHA-
 
 For the standalone provider review, select `--forward-version 0.2.31` and provide the exact authenticated configuration and GTM evidence. India English also requires its separately approved paused Ads manifest. After eligible campaigns serve, the genuine paid evidence must bind to that same archive, the approved native Ads action and the exact transaction. Supply the original excluded TEST capture for the exclusion check. Results retain false launch and activation flags.
 
-### Regional English provider review
+### Regional provider review
 
 For Germany, France or Taiwan English, select `--forward-version 0.2.31` and the exact `--route` path `/off-plan-dubai-en-de/`, `/off-plan-dubai-en-fr/` or `/off-plan-dubai-en-tw/`. Supply an independently pinned business v2 review with the paused Ads inputs and `hosted_route_receipt`. The authenticated WordPress projection includes the hosted page ID and its `country_notice_version`. The separate GTM inputs prove publication for the approved configuration.
 
-The combined release check requires a route-specific SDK observation tied to those provider and hosted records. The optional [HAR inspector](../README.md#current-off-plan-release-review) can extract the network fields for the English route after the regional provider review. The three regional review paths cover prelaunch evidence only.
+For the exact 0.2.35 forward, use the v3 business scope packet. The same command can take `--route /off-plan-dubai-de-de/ --forward-version 0.2.35` for German. It requires a separately reviewed German ad and authenticated WordPress configuration with the exact German native page ID and `bsre-de-offplan-ads-local-notice-v2`. A German configuration receipt pins the reviewed Ads and hosted records independently of Germany English.
+
+The combined release check requires a route-specific SDK observation tied to those provider and hosted records. The optional [HAR inspector](../README.md#current-off-plan-release-review) can extract those network fields after the regional provider review. Regional configuration and clean transport are prelaunch evidence. Genuine paid-click attribution still requires separate evidence.
 
 ### Native GTM publication in the combined review
 

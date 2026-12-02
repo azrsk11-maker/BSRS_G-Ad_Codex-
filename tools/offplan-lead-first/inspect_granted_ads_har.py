@@ -10,7 +10,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 
 from check_ads_settings_readback import require
 from check_current_offplan_release import PHONE_PROFILE, WITHDRAWAL_PROFILE, digest, exact_fields, instant, read_pinned
-from release_review_common import PHONE_RELEASE, REGIONAL_ADVERTISING_POLICIES, WITHDRAWAL_REVIEW_RELEASE
+from release_review_common import PHONE_RELEASE, WITHDRAWAL_REVIEW_RELEASE, regional_advertising_policy
 from release_review_hosted import (
     ADS_SCRIPT_ORIGIN, ADS_SCRIPT_PATHS, CANONICAL_PAGE_ID, CONFIG_SCHEMA, DESTINATION_SHA256, GTM_PUBLIC_ID, INDIA,
     INDIA_PAGE_ID, LOCALES, PROTECTED_PAGE_IDS, PROVIDER_RECEIPT_FIELDS, ROUTE_RECEIPT_ADS_BINDINGS, SITE, UAE,
@@ -35,10 +35,6 @@ ENDPOINTS = {
     UAE: (CANONICAL_PAGE_ID, "/wp-json/bsre/v1/measurement/runtime"),
     INDIA: (INDIA_PAGE_ID, f"/wp-json/bsre/v1/offplan-country/{INDIA.strip('/')}/ad-runtime"),
 }
-REGIONAL_ENDPOINTS = {
-    SITE + path: f"/wp-json/bsre/v1/offplan-country/{path.strip('/')}/ad-runtime"
-    for path in REGIONAL_ADVERTISING_POLICIES
-}
 REGIONAL_PROFILES = {PHONE_PROFILE: PHONE_RELEASE, WITHDRAWAL_PROFILE: WITHDRAWAL_REVIEW_RELEASE}
 LEAD_ROUTE = re.compile(r"(?:/wp-json)?/bsre/v1/(?:offplan-country/[^/]+/)?lead/?")
 COUNTRY_ENDPOINT = re.compile(r"(?:/wp-json)?/bsre/v1/offplan-country/([^/]+)/([^/]+)/?")
@@ -60,11 +56,14 @@ def reviewed_route(review):
     require(isinstance(landing, str) and type(page_id) is int and digest(review["configuration_sha256"]),
             "Expected the exact page and provider configuration pin")
     if regional:
-        require(isinstance(review["profile"], str) and review["profile"] in REGIONAL_PROFILES
+        profile = review["profile"]
+        release = REGIONAL_PROFILES.get(profile) if isinstance(profile, str) else None
+        path = landing.removeprefix(SITE)
+        require(release is not None and landing == SITE + path and regional_advertising_policy(path, release) is not None
                 and digest(review["configuration_receipt_sha256"])
-                and landing in REGIONAL_ENDPOINTS and page_id > 0 and page_id not in PROTECTED_PAGE_IDS,
-                "Expected a reviewed regional English route, forward profile and provider receipt pin")
-        runtime_path = REGIONAL_ENDPOINTS[landing]
+                and page_id > 0 and page_id not in PROTECTED_PAGE_IDS,
+                "Expected a reviewed regional route, forward profile and provider receipt pin")
+        runtime_path = f"/wp-json/bsre/v1/offplan-country/{path.strip('/')}/ad-runtime"
     else:
         routes = {SITE + path: value for path, value in ENDPOINTS.items()}
         require(landing in routes and page_id == routes[landing][0],
@@ -83,6 +82,7 @@ def reviewed_route(review):
 def verify_regional_configuration(review, configuration, receipt, granted):
     path = urlsplit(review["landing_url"]).path
     release = REGIONAL_PROFILES[review["profile"]]
+    policy = regional_advertising_policy(path, release)
     require(exact_fields(receipt, REGIONAL_RECEIPT_FIELDS) and receipt["route_path"] == path
             and receipt["configuration_sha256"] == review["configuration_sha256"]
             and all(digest(receipt[key]) for key in REGIONAL_RECEIPT_PINS)
@@ -100,10 +100,10 @@ def verify_regional_configuration(review, configuration, receipt, granted):
         wordpress, {"url", "page_id", "archive_sha256", "advertising_enabled", "country_notice_version"},
         "AUTHENTICATED_HOST_AND_WORDPRESS_READBACK", datetime.min.replace(tzinfo=timezone.utc), granted,
     )
-    require(wordpress["url"] == review["landing_url"] and type(wordpress["page_id"]) is int
+    require(policy is not None and wordpress["url"] == review["landing_url"] and type(wordpress["page_id"]) is int
             and wordpress["page_id"] == review["page_id"] and wordpress["archive_sha256"] == release.forward_sha256
             and wordpress["advertising_enabled"] is True
-            and wordpress["country_notice_version"] == REGIONAL_ADVERTISING_POLICIES[path][1],
+            and wordpress["country_notice_version"] == policy[1],
             "Regional configuration differs from the reviewed page, archive or advertising policy")
 
 
