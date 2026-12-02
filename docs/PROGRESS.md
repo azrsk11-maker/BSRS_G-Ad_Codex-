@@ -1,3 +1,7 @@
+## Bounded receiver batch for the off-plan opening burst · 3 December 2026
+
+The plain durable review candidate now has a separate nine-attempt derivation with a 60-second cutoff for new claims. A local replay of the observed schedule cleared the 35-arrival synthetic burst with the first eligible trigger busy at the largest sampled attempt duration. Three saturated 345-enquiry fixture runs per variant preserved all matching mock notifications and reduced full-table reads from 69 to 39. The focused tests retain the cutoff, durable reservation and ambiguity recovery. Actual service and staff capacity remain open. [Candidate and model assumptions](../tools/offplan-lead-first/receiver-outbox-candidate/README.md#bound-the-larger-batch-for-the-reviewed-opening-burst)
+
 ## Reconcile saved off-plan historical metrics · 3 December 2026
 
 The offline REST response verifier binds the exact account, locale, dates and request body to the pinned plan. It keeps each provider close-variant result as a single group, carries the original placement identifiers and preserves zero, unavailable and omitted values. A synthetic replay against the exact private packet preserved all 179 terms across nine scopes and 358 placements, including the saved UAE criterion IDs. Actual provider responses for this packet remain to be acquired. [Capture and replay instructions](../tools/offplan-lead-first/README.md#planner-provenance-and-localized-exclusion-review)
