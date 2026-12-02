@@ -17,6 +17,7 @@ ARTICLE_STYLE = "max-width:840px;margin:3rem auto;padding:0 1.25rem;line-height:
 MAIL = "mailto:" + EMAIL
 PROFILES = {"de-DE": "ads-only", "fr-FR": "intake-only", "zh-Hant-TW": "intake-only"}
 HINDI = "hi-IN"
+ARABIC = "ar-AE"
 ENGLISH_ARTICLE_SHA256 = "03386137831a9666286786c69ad53d0db03124e2d6d221f6025dfbabfa4d1113"
 PARAGRAPHS_PER_HEADING = (1, 2, 3, 3, 3, 1)
 
@@ -26,10 +27,20 @@ def parse_fragment(raw):
     return ElementTree.fromstring(raw.decode("utf-8"))
 
 
+def check_contact_link(link, locale):
+    attributes = {"href": MAIL}
+    if locale == ARABIC:
+        attributes["dir"] = "ltr"
+    return link.tag == "a" and link.attrib == attributes and not len(link) and visible_text(link) == EMAIL
+
+
 def check_base(article, locale):
-    require(article.tag == "article" and article.attrib == {
+    attributes = {
         "class": ARTICLE_CLASS, "aria-labelledby": TITLE, "style": ARTICLE_STYLE, "lang": locale,
-    }, "unexpected notice article")
+    }
+    if locale == ARABIC:
+        attributes["dir"] = "rtl"
+    require(article.tag == "article" and article.attrib == attributes, "unexpected notice article")
     expected_tags = ["h1", "p"]
     for count in PARAGRAPHS_PER_HEADING:
         expected_tags.extend(["h2"] + ["p"] * count)
@@ -47,22 +58,23 @@ def check_base(article, locale):
                 anchors.append(child)
             else:
                 require(not child.attrib and visible_text(child), "invalid emphasized text")
-    require(len(anchors) == 2 and all(link.attrib == {"href": MAIL} and visible_text(link) == EMAIL
-                                      for link in anchors), "private contact link differs")
+    require(len(anchors) == 2 and all(check_contact_link(link, locale) for link in anchors),
+            "private contact link differs")
 
 
 def check_intake_section(raw, locale):
     section = parse_fragment(raw)
-    require(section.tag == "section" and section.attrib == {"lang": locale, "aria-labelledby": HEADING},
-            "unexpected intake-only section")
+    attributes = {"lang": locale, "aria-labelledby": HEADING}
+    if locale == ARABIC:
+        attributes["dir"] = "rtl"
+    require(section.tag == "section" and section.attrib == attributes, "unexpected intake-only section")
     require([node.tag for node in section] == ["h2", "p", "p", "p"], "intake-only structure differs")
     heading, availability, choices, contact = section
     require(heading.attrib == {"id": HEADING} and not len(heading) and visible_text(heading),
             "intake-only heading differs")
     require(all(not node.attrib and visible_text(node) for node in (availability, choices, contact))
             and not len(availability) and not len(choices), "unexpected intake-only paragraphs")
-    require(len(contact) == 1 and contact[0].tag == "a" and contact[0].attrib == {"href": MAIL}
-            and not len(contact[0]) and visible_text(contact[0]) == EMAIL, "intake-only contact differs")
+    require(len(contact) == 1 and check_contact_link(contact[0], locale), "intake-only contact differs")
 
 
 def compose(folder, locale, reviewed, profile):
@@ -84,19 +96,25 @@ def compose(folder, locale, reviewed, profile):
     return b"<!-- wp:html -->\n" + before + disclosure + after + b"<!-- /wp:html -->"
 
 
-def previews(folder=HERE, *, include_hindi_draft=False):
+def intake_draft(folder, locale, manifest):
+    review = json.loads((folder / manifest).read_text(encoding="utf-8"))
+    require(review.keys() == {"status", "english_article_sha256", "locale", "draft"}
+            and review["status"] == "PENDING_LANGUAGE_PRIVACY_AND_NATIVE_REVIEW"
+            and review["english_article_sha256"] == ENGLISH_ARTICLE_SHA256
+            and review["locale"] == locale, f"{locale} review scope or English source differs")
+    return compose(folder, locale, review["draft"], "intake-only")
+
+
+def previews(folder=HERE, *, include_hindi_draft=False, include_arabic_draft=False):
     review = json.loads((folder / "LOCALIZED_NOTICE_REVIEW.json").read_text(encoding="utf-8"))
     require(review["status"] == "PENDING_LANGUAGE_PRIVACY_AND_NATIVE_REVIEW"
             and set(review["drafts"]) == set(PROFILES), "review status or inventory differs")
     drafts = {locale: compose(folder, locale, review["drafts"][locale], profile)
               for locale, profile in PROFILES.items()}
     if include_hindi_draft:
-        hindi = json.loads((folder / "HINDI_NOTICE_REVIEW.json").read_text(encoding="utf-8"))
-        require(hindi.keys() == {"status", "english_article_sha256", "locale", "draft"}
-                and hindi["status"] == "PENDING_LANGUAGE_PRIVACY_AND_NATIVE_REVIEW"
-                and hindi["english_article_sha256"] == ENGLISH_ARTICLE_SHA256
-                and hindi["locale"] == HINDI, "Hindi review scope or English source differs")
-        drafts[HINDI] = compose(folder, HINDI, hindi["draft"], "intake-only")
+        drafts[HINDI] = intake_draft(folder, HINDI, "HINDI_NOTICE_REVIEW.json")
+    if include_arabic_draft:
+        drafts[ARABIC] = intake_draft(folder, ARABIC, "ARABIC_NOTICE_REVIEW.json")
     return drafts
 
 
@@ -104,8 +122,10 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", type=Path, help="Directory for unpublished WordPress HTML block previews")
     parser.add_argument("--include-hindi-draft", action="store_true", help="Include the separate Hindi intake-only draft")
+    parser.add_argument("--include-arabic-draft", action="store_true",
+                        help="Include the separate Arabic UAE intake-only draft")
     args = parser.parse_args()
-    drafts = previews(include_hindi_draft=args.include_hindi_draft)
+    drafts = previews(include_hindi_draft=args.include_hindi_draft, include_arabic_draft=args.include_arabic_draft)
     if args.out:
         args.out.mkdir(parents=True, exist_ok=True)
         for locale, raw in drafts.items():
