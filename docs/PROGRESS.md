@@ -1,3 +1,7 @@
+## Exact first-30 factual review roster · 2 December 2026
+
+The current private roster reconciles all 30 selected editorial briefs. Twenty-five exact paragraph proposals await factual and insertion review. Two prior owner-approved private insertions passed the stock WordPress parser at their unchanged hashes. One withdrawal and two jurisdiction review holds remain in force. The five additional proposals passed 97 focused checks, and the 25-proposal index replayed byte for byte. All 30 selected editor bodies retain a phone or WhatsApp target ending 5677. The confirmed Real Estate target ends 8663. Contact corrections and hosted acceptance remain separate release checks. [Owner review queue](https://github.com/azrsk11-maker/BSRS_G-Ad_Codex-/issues/2#first-30-factual-review-queue--2-december-2026)
+
 ## Exact native factual proposal index · 30 November 2026
 
 The private first-30 proposals now have a shared index command. It replays the retained selection and existing candidate hashes, checks the original body and metadata for each addition, and accepts one declared paragraph replacement per page. The real 17-subject index replayed byte for byte. All 29 focused content-evidence checks passed. Source records and exact drafts remain in private storage for dated factual and insertion review. [Index procedure](../tools/content-evidence/README.md#first-30-native-proposal-index)
