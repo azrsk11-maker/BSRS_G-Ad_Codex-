@@ -1,0 +1,9 @@
+# Explicit receiver BUSY retry review
+
+The current release package maps a receiver lock refusal and an uncertain response to the same manual-retry message. This candidate preserves a separate 503 code only when the configured receiver's parsed response has the exact non-acceptance, BUSY and retryable markers. Validation, conflict, uncertain and durable receipt responses stay unchanged. The existing server-side pending capture and consent rules still apply, including the distinct canonical and regional retry paths.
+
+The browser waits 1.2 seconds and retries once per original click. It reuses the same request UUID, body and original consent evidence through the existing validated same-page handler. Edits, changed consent, a different page or endpoint, page departure, a hidden or detached form, and a callback delayed beyond five seconds cancel the automatic retry. A transport failure, uncertain response or another BUSY keeps the original manual recovery path. No extra provider tracking event is generated for a retry itself.
+
+Run `python -B build_review.py EXACT_FORWARD.zip REVIEW_FILES` with the pinned 0.2.35 archive and a new directory. Run the same command with `--verify` to compare the derived files. The output contains only the eight changed members and a digest manifest and is marked for review. The release archive stays unchanged. Run `node --test browser.test.mjs` with `BSRE_BUSY_REVIEW_DIR` set to the private output directory for checks against all seven scripts. The regular localization job exercises cancellation and fallback on the committed fixture.
+
+The review files may be tested in an isolated copy of WordPress under the existing approval rules. Native consent/pending state through the entire HTTP path, unexpected production timing, independent review and hosted acceptance are still open. Keep the original release package and rollback evidence intact.

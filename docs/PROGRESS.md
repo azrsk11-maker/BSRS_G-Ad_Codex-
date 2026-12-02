@@ -1,3 +1,7 @@
+## One bounded enquiry retry for explicit receiver contention · 3 December 2026
+
+An exact 0.2.35 derivation prepares review files for a single automatic retry after an explicit receiver BUSY. The original body, UUID, consent choice and endpoint stay bound. Edits, consent or page changes and a stale delay cancel the automatic request. An ambiguous response or a second busy response stays manual. The seven exact browser scripts passed 26 checks across ten route configurations. The derived PHP mapper passed 11 cases. This prepares a separate review and leaves the installed behavior, approved website package, receiver and Ads unchanged. [Review and test procedure](../tools/offplan-lead-first/receiver-busy-retry/README.md)
+
 ## Receiver intake under email contention · 3 December 2026
 
 The exact Version 2 and held six-attempt receiver both hold the shared intake lock during each send. The synthetic cases denied a signed enquiry, verified no append on `BUSY`, then preserved one receipt on same-body retry after release. Five and six repetitions of the largest retained attempt duration yield 10.235 and 12.282 seconds of modeled send time, compared with the 10-second intake lock request. This is a stress scenario and provides no observed failure frequency.
