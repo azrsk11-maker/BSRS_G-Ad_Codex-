@@ -5,8 +5,9 @@ from datetime import datetime, timezone
 import hashlib
 import json
 from unittest import TestCase
+from unittest.mock import patch
 
-from release_review_negatives import DOCUMENT, SCHEMA, SOURCE, verify_effective_negatives
+from release_review_negatives import DOCUMENT, SCHEMA, SOURCE, review_negative_match, verify_effective_negatives
 
 
 ACCOUNT = "573-038-4686"
@@ -101,6 +102,18 @@ class EffectiveNegativesTests(TestCase):
         self.assertEqual(result["comparisons"], 13)
         self.assertEqual(result["selected_groups"], 3)
         self.assertIs(result["launch_authorized"], False)
+
+    def test_exact_duplicate_pair_reuses_only_within_one_verified_invocation(self):
+        review = self.documents["ads_keyword_review"]
+        rows = review["groups"][VILLAS]["criteria"]
+        rows["99000000046"] = {**next(iter(rows.values())), "match_type": "PHRASE"}
+        self.pins["ads_keyword_review"] = pin(review)
+        self.evidence["keyword_review_sha256"] = self.pins["ads_keyword_review"]
+        with patch("release_review_negatives.review_negative_match", wraps=review_negative_match) as matcher:
+            self.assertEqual(self.verify()["comparisons"], 17)
+            self.assertEqual(matcher.call_count, 13)
+            self.assertEqual(self.verify()["comparisons"], 17)
+            self.assertEqual(matcher.call_count, 26)
 
     def test_conflicts_hold_at_each_applicable_layer(self):
         cases = (
