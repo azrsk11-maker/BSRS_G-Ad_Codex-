@@ -1,3 +1,7 @@
+## Preserve retention guards in the unlocked receiver · 3 December 2026
+
+The review composer now combines the unlocked mail worker with the exact synthetic no-mail-copy receiver without replacing its signed intake or retention runtime. The composed worker checks the same fence under ScriptLock at claim, finalization and manual reconciliation. The unguarded candidate and the separately authorized actual-domain workflow keep their existing boundaries. [Composition contract](../tools/offplan-lead-first/receiver-outbox-candidate/README.md#compose-with-the-synthetic-no-mail-copy-retention-fence)
+
 ## Free the intake lock during a reserved email send · 3 December 2026
 
 The review-only Version 2 derivation persists one mail reservation before releasing the shared lock for the provider call. Signed intake can continue, and a second mail worker holds on the reservation. The worker finalizes only the matching lead, payload and attempt or keeps it for explicit reconciliation. The 345-enquiry controlled simulation delivered 345 distinct mock notifications in 69 batches in both versions. The candidate retained 69 full table reads and added 690 exact row reads. Hosted latency, mail capacity and staff throughput still require verification. [Candidate and tests](../tools/offplan-lead-first/receiver-outbox-candidate/README.md#review-the-five-attempt-worker-that-unlocks-during-delivery)
