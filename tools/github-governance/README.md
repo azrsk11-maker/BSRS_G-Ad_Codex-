@@ -23,3 +23,17 @@ This checks the expected Git-client identity and this exact repository using the
 Credentials stay in the helper's subprocess/API memory path and are never printed, written to project files or included in errors. Git Credential Manager retains its own existing secure-storage/refresh policy. Interactive Git/GCM, tracing and askpass fallbacks are disabled. API authentication is restricted to `api.github.com`, redirects are refused, and the HTTPS Git origin must match `azrsk11-maker/BSRS_G-Ad_Codex-`. Profiles are reduced to the expected username; mail addresses, unrelated invitations and API bodies are omitted. The Codex connector can use a different GitHub identity, so its permissions do not establish Git-client access.
 
 Focused verification: `python -B -m unittest discover -s tools/github-governance -p 'test_*.py'`. Tests mock credentials and network and never change live permissions. The diagnostic reports elapsed wall time and its own HTTP request count; these are not token-usage or whole-project efficiency measurements.
+
+## Exact website-only review evidence
+
+Use the offline `website_review_evidence.py` check on the authorized, private GitHub snapshot for PR #93. The check pins its original head and feature base and expects PR readbacks before and after the ordered review pages. Save the source response bodies in `pr_before`, `pr_after` and `review_pages`. Each page records the request's `page` and `per_page`, and the returned `reviews` array. Request 100 results per page and keep reading through the first short or empty page. A full last page is incomplete. [Read reviews](https://docs.github.com/en/rest/pulls/reviews#list-reviews-for-a-pull-request) · [REST pagination](https://docs.github.com/en/rest/using-the-rest-api/using-pagination-in-the-rest-api)
+
+Run `python -B tools/github-governance/website_review_evidence.py SNAPSHOT.json` to inspect the current evidence. Once there is a separately verified human reviewer, optionally pass private `--reviewer-evidence REVIEWER.json` with `reviewer_id`, `implementation_actor_ids` and the original `permission_readback`. The reviewer must be the same account in the permission response, have write authority and differ from the author and implementation actors. Approval must belong to the exact feature head. Later neutral comments leave the submitted opinion in place. A later dismissal or change request does not restore an earlier approval. [Review fields](https://docs.github.com/en/rest/pulls/reviews#list-reviews-for-a-pull-request) · [Repository permission read](https://docs.github.com/en/rest/collaborators/collaborators#get-repository-permissions-for-a-user)
+
+The script can match the private package acknowledgement when the reviewer includes this exact line in their approval after examining the materials through authorized access.
+
+```text
+Reviewed website index SHA-256: 680de07020b5207ea9de44fe4d330e1189283aca2c0e4426cfd92c3cbdfbf4a6
+```
+
+The result checks consistency of saved evidence. Authenticated acquisition, reviewer independence, current provider policy, hosted verification and owner authorization require separate evidence. The tool leaves deployment authorization false and reports no raw reviewer identities or review bodies.

@@ -1,0 +1,22 @@
+name: Website review evidence checks
+on:
+  pull_request:
+    branches: [main, 'codex/**']
+    paths:
+      - '.github/workflows/website-review-evidence.yml'
+      - 'tools/github-governance/**'
+permissions:
+  contents: read
+concurrency:
+  group: website-review-evidence-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  offline-review-evidence:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify local GitHub governance fixtures
+        run: python3 -B -m unittest discover -s tools/github-governance -p 'test_*.py'
