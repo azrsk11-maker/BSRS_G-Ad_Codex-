@@ -86,9 +86,13 @@ foreach ($scope as $id => $guide) {
         $external[] = $host;
     }
     preg_match_all('~https://[^\s)<>]+~', $sources, $referenceMatches);
-    $referencePublishers = in_array($id, ['COMMUNITY-023', 'COMMUNITY-024'], true)
-        ? [...$publishers, 'www.damacgroup.com', 'www.damacproperties.com', 'preprod.damacproperties.com', 'dubailand.gov.ae']
-        : $publishers;
+    $referencePublishers = match ($id) {
+        'COMMUNITY-023', 'COMMUNITY-024' => [...$publishers, 'www.damacgroup.com', 'www.damacproperties.com',
+            'preprod.damacproperties.com', 'dubailand.gov.ae'],
+        'COMMUNITY-025', 'COMMUNITY-026' => [...$publishers, 'www.wasl.ae', 'www.dm.gov.ae', 'dubailand.gov.ae'],
+        'COMMUNITY-027' => [...$publishers, 'www.arada.com', 'www.wasl.ae', 'www.dubaigolf.com', 'dubailand.gov.ae'],
+        default => $publishers,
+    };
     $primaryReferences = array_values(array_unique(array_filter($referenceMatches[0], static fn ($url) =>
         in_array(parse_url($url, PHP_URL_HOST), $referencePublishers, true)
     )));
