@@ -22,6 +22,11 @@ const qualificationInstant=value=>{
 };
 const compareQualificationInstants=(left,right)=>left.milliseconds-right.milliseconds||
   (left.remainder===right.remainder?0:left.remainder<right.remainder?-1:1);
+export function reportInstantMicros(value){
+  const {milliseconds,remainder}=qualificationInstant(value);
+  require(remainder.length<=3,'REPORT_TIMESTAMP_PRECISION_UNSUPPORTED');
+  return BigInt(milliseconds)*1000n+BigInt(remainder.padEnd(3,'0'));
+}
 export function reportWindow(input){
   const from=stamp(input.from),to=stamp(input.to);
   require(from<to,'VALID_REPORT_WINDOW_REQUIRED');

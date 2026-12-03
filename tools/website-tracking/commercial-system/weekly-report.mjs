@@ -11,6 +11,7 @@ import {
 } from './report.mjs';
 import {withWeeklyEnquiryReport} from './weekly-enquiries.mjs';
 import {withWeeklyMandateOfferReport} from './weekly-mandate-offer.mjs';
+import {assessWeeklyCollectionSettlement} from './weekly-settlement.mjs';
 import {withWeeklyViewingReport} from './weekly-viewings.mjs';
 
 const DAY_MS = 86_400_000;
@@ -128,12 +129,23 @@ export async function weeklyCommercialReport(input, policy, options = {}) {
   } catch {
     return held('WEEKLY_POSTING_RECONCILIATION_REQUIRED', reportEnquiries);
   }
+  const settlement = options.settlement === undefined ? null :
+    assessWeeklyCollectionSettlement(postings.input, options.settlement, now_utc);
+  if (settlement?.status === 'HOLD') {
+    return {...held('WEEKLY_COLLECTION_SETTLEMENT_REQUIRED', reportEnquiries), collection_settlement: settlement};
+  }
   try {
     const evidence = outcomeInputs(options, now_utc);
     const calculationOptions = {now_utc, history: structuredClone(history), classification: structuredClone(classification)};
     const base = await calculate(snapshotFinance(postings.input), structuredClone(policy), calculationOptions);
-    return attachOutcomes(base, base.status === 'BLOCKED' ? null : postings.counts, evidence);
+    const report = attachOutcomes(base, base.status === 'BLOCKED' ? null : postings.counts, evidence);
+    return settlement === null ? report : {...report, collection_settlement: settlement};
   } catch {
     return held('WEEKLY_FINANCE_INPUT_INVALID', reportEnquiries);
   }
+}
+
+/** Require the independently approved settlement extract for actual Finance reporting. */
+export function weeklyCommercialReportWithSettlement(input, policy, options = {}) {
+  return weeklyCommercialReport(input, policy, {...options, settlement: options?.settlement ?? null});
 }

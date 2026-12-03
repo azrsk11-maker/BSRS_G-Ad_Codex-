@@ -1,3 +1,7 @@
+## Weekly commission settlement review · 3 December 2026
+
+The weekly cash reporting entry point now requires exact reviewed Finance evidence for each canonical collection posting. It distinguishes a settled receipt from a posted refund or cost adjustment and holds payable-only, unmatched or stale evidence before calculating collected commission. The counted posting lines stay separate from distinct transactions that received cash. Actual Finance source approval and a complete operating week remain open. [Evidence contract](../tools/website-tracking/commercial-system/README.md#weekly-commission-settlement-review)
+
 ## Weekly accepted enquiry classification · 3 December 2026
 
 The offline weekly report can reconcile distinct accepted receipts against a separately reviewed classification extract. TEST is excluded, exact retries count once, and the employment rate carries its actual accepted-enquiry denominator. Missing, stale or conflicting rows hold the enquiry section while preserving independently validated commercial outcomes. The result keeps property-enquiry classification separate from first-ever qualification. Actual source review, staff classification and the first complete operating week remain open. [Evidence contract](../tools/website-tracking/commercial-system/README.md#weekly-accepted-enquiry-classification)
