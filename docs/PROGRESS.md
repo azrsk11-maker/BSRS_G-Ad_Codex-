@@ -1,3 +1,7 @@
+## Luxury cohort and first rental yield methodology briefs · 3 December 2026
+
+[Five isolated drafts and three evidence holds](audit/luxury-final-and-rental-yield-methodology-2026-12-03.md) complete all twenty luxury dispositions and start the rental economics review. The editorial ledger now records 237 isolated drafts and 36 holds of 300 briefs. [Issue #293](https://github.com/azrsk11-maker/BSRS_G-Ad_Codex-/issues/293) tracks separate decisions for the ORLA and W Residences enquiry stages.
+
 ## Nine additional luxury briefs · 3 December 2026
 
 [Six private drafts and three holds](audit/luxury-007-015-2026-12-03.md) bring the luxury cohort to eleven isolated drafts and four holds. Selected receipts now cover 232 of 300 editorial briefs, with 33 explicit holds. Prior receipt inputs were recovered from the exact predecessor ledger and revalidated. [Owner decision #290](https://github.com/azrsk11-maker/BSRS_G-Ad_Codex-/issues/290) covers the Palm Jebel Ali resale route.

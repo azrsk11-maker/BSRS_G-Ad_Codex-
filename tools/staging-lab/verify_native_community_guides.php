@@ -35,13 +35,13 @@ $publishers = [
 $result = [];
 foreach ($scope as $id => $guide) {
     $existingEnquiryLinks = $guide['enquiry_links'] ?? null;
-    if (!preg_match('/^(COMMUNITY|PROJECT|OFF-PLAN|DEVELOPER|INTERNATIONAL|FINANCE|READY|COMMERCIAL|LUXURY|COMPARISON-EVENT)-([0-9]{3})$/D', $id, $identity)) {
+    if (!preg_match('/^(COMMUNITY|PROJECT|OFF-PLAN|DEVELOPER|INTERNATIONAL|FINANCE|READY|COMMERCIAL|LUXURY|ROI|COMPARISON-EVENT)-([0-9]{3})$/D', $id, $identity)) {
         throw new RuntimeException('Unexpected private guide identity, route or CTA scope.');
     }
     $parentPattern = match ($identity[1]) {
         'COMMUNITY' => 'communities',
         'PROJECT' => 'projects',
-        'OFF-PLAN', 'FINANCE' => 'investment',
+        'OFF-PLAN', 'FINANCE', 'ROI' => 'investment',
         'DEVELOPER' => 'developers',
         'INTERNATIONAL' => 'international/[a-z0-9-]+',
         'READY', 'COMMERCIAL', 'LUXURY' => 'property',
@@ -49,7 +49,7 @@ foreach ($scope as $id => $guide) {
     };
     $exactEnquiry = match ($identity[1]) {
         'COMMUNITY' => null,
-        'FINANCE', 'READY', 'COMMERCIAL', 'LUXURY' => $resale,
+        'FINANCE', 'READY', 'COMMERCIAL', 'LUXURY', 'ROI' => $resale,
         default => $offPlan,
     };
     if (!is_string($guide['route'] ?? null) || !preg_match("~^/$parentPattern/[a-z0-9-]+/$~D", $guide['route'])
@@ -252,6 +252,11 @@ foreach ($scope as $id => $guide) {
         'LUXURY-008' => [...$publishers, 'dlp.dubai.gov.ae', 'nakheel.sitefinity.cloud', 'www.dm.gov.ae'],
         'LUXURY-009' => [...$publishers, 'nshama.ae', 'nshamacommunity.ae'],
         'LUXURY-014' => [...$publishers, 'elib.dubaigolf.com', 'www.wasl.ae'],
+        'LUXURY-016' => [...$publishers, 'cdn.in.emaar.com', 'www.ecm.ae'],
+        'LUXURY-018' => [...$publishers, 'media.dorchestercollection.com', 'omniyat.com', 'www.dorchestercollection.com'],
+        'LUXURY-020' => [...$publishers, 'www.ecm.ae'],
+        'ROI-001' => [...$publishers, 'www.rics.org', 'ww3.rics.org'],
+        'ROI-002' => [...$publishers, 'www.rics.org'],
         'COMPARISON-EVENT-002' => [...$publishers, 'www.damacgroup.com'],
         'COMPARISON-EVENT-003' => [...$publishers, 'www.binghatti.com', 'feeds.nasdaqdubai.com'],
         'COMPARISON-EVENT-006' => [...$publishers, 'www.select-group.ae'],
