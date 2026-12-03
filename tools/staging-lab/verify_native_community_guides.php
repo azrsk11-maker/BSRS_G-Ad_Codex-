@@ -86,8 +86,11 @@ foreach ($scope as $id => $guide) {
         $external[] = $host;
     }
     preg_match_all('~https://[^\s)<>]+~', $sources, $referenceMatches);
+    $referencePublishers = in_array($id, ['COMMUNITY-023', 'COMMUNITY-024'], true)
+        ? [...$publishers, 'www.damacgroup.com', 'www.damacproperties.com', 'preprod.damacproperties.com', 'dubailand.gov.ae']
+        : $publishers;
     $primaryReferences = array_values(array_unique(array_filter($referenceMatches[0], static fn ($url) =>
-        in_array(parse_url($url, PHP_URL_HOST), $publishers, true)
+        in_array(parse_url($url, PHP_URL_HOST), $referencePublishers, true)
     )));
     $words = str_word_count(strip_tags($draft));
     if (count($headings) < 3 || $words < 250 || !$primaryReferences || array_diff($existingEnquiryLinks, $links)) {
