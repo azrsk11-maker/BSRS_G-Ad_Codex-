@@ -1,3 +1,7 @@
+## Five Saudi Arabia and Oman buyer guides · 3 December 2026
+
+[The Saudi Arabia and Oman guides](audit/saudi-oman-buyer-editorial-guides-2026-12-03.md) add five private drafts and 35 native blocks. The cumulative isolated exchange verified 18 international drafts, reproduced 13 prior records and verified anonymous exclusion and rollback. Selected receipts now cover 138 of the 300 editorial briefs, with 21 documented holds. Jurisdiction review and publication remain pending.
+
 ## Five UK and Hong Kong buyer guides · 3 December 2026
 
 [The UK and Hong Kong guides](audit/uk-hk-buyer-editorial-guides-2026-12-03.md) add five private drafts and 35 native blocks. The cumulative isolated exchange verified 13 international drafts, preserved all eight prior records and confirmed anonymous exclusion and rollback. The selected receipts now cover 133 of the 300 editorial briefs, with 21 documented holds. No production publication or Ads change occurred.
