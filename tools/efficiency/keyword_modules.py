@@ -17,7 +17,9 @@ import time
 import unittest
 
 from owned_process import GATE, ContainmentError, run_owned
-from keyword_history_reuse import BANK_MODULE, BANK_SAVED_CASE_ID, FRONT_MODULE, pair_sources_match, reuse_bank_history
+from keyword_history_reuse import (
+    BANK_MODULE, BANK_SAVED_CASE_ID, FRONT_MODULE, pair_sources_match, reuse_bank_history, reuse_bank_prefix,
+)
 from keyword_progress import Progress, read_diagnostic
 from keyword_resources import select as select_workers
 
@@ -175,7 +177,7 @@ class ObservedResult(unittest.TextTestResult):
         super().addSubTest(test, subtest, err)
 
 
-def worker(folder, module, event_path, receipt_path, *, bank_history=None):
+def worker(folder, module, event_path, receipt_path, *, bank_history=None, bank_expected=None):
     begin = time.perf_counter()
     sys.path.insert(0, str(folder))
     loader = unittest.TestLoader()
@@ -184,6 +186,8 @@ def worker(folder, module, event_path, receipt_path, *, bank_history=None):
     context = nullcontext(False)
     if bank_history is not None and discovered == bank_history[1]:
         context = reuse_bank_history(folder, *bank_history)
+    elif module == BANK_MODULE and bank_expected is not None and discovered == bank_expected:
+        context = reuse_bank_prefix(folder, bank_expected)
     with context as reused, event_path.open("wb") as events:
         runner = unittest.TextTestRunner(stream=sys.stderr, verbosity=1,
                     resultclass=lambda *a, **k: ObservedResult(*a, events=events, **k))
@@ -243,12 +247,13 @@ def bank_history_verified(bank):
             and bank["receipt"]["skipped"] == bank["receipt"]["expected_failures"] == 0)
 
 
-def history_pair_member(folder, base, module, *, bank_history=None):
+def history_pair_member(folder, base, module, *, bank_history=None, bank_expected=None):
     paths = job_paths(base, module)
     with paths["stdout"].open("w", encoding="utf-8") as stdout, paths["stderr"].open("w", encoding="utf-8") as stderr:
         with redirect_stdout(stdout), redirect_stderr(stderr):
             paths["started"].write_bytes(encoded(time.perf_counter()))
-            return worker(folder, module, paths["events"], paths["receipt"], bank_history=bank_history)
+            return worker(folder, module, paths["events"], paths["receipt"], bank_history=bank_history,
+                          bank_expected=bank_expected)
 
 
 def history_pair_worker(folder, base):
@@ -256,7 +261,7 @@ def history_pair_worker(folder, base):
     if not isinstance(expected, dict) or set(expected) != set(HISTORY_PAIR) or not pair_sources_match(folder):
         raise ValueError("History pair inputs changed before startup")
     bank_paths = job_paths(base, BANK_MODULE)
-    bank_exit = history_pair_member(folder, base, BANK_MODULE)
+    bank_exit = history_pair_member(folder, base, BANK_MODULE, bank_expected=expected[BANK_MODULE])
     bank = collect(BANK_MODULE, expected[BANK_MODULE], bank_exit, bank_paths)
     front_exit = history_pair_member(folder, base, FRONT_MODULE,
         bank_history=(bank_history_verified(bank), expected[FRONT_MODULE]))

@@ -8,7 +8,7 @@ import sys
 from tempfile import TemporaryDirectory
 from types import ModuleType
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import keyword_history_reuse as reuse
 
@@ -119,6 +119,33 @@ class KeywordHistoryReuseTests(unittest.TestCase):
             with self.subTest(field=field), patch.object(self.front, field, marker):
                 self.assert_fallback()
                 self.assertIs(getattr(self.front, field), marker)
+
+    def test_verified_bank_prefix_uses_exact_cases_and_restores_override(self):
+        path = self.folder / f"{reuse.COMPOSITION}.py"
+        source = b"# Synthetic verified history module\n"
+        path.write_bytes(source)
+        composition = ModuleType(reuse.COMPOSITION)
+        composition.__file__ = str(path)
+        composition.append = self.modules[reuse.APPEND_ONLY]
+        composition.reconstruct_verified_prefix = Mock(return_value=self.bank.base)
+        bank_ids = [f"{reuse.BANK_MODULE}.{reuse.BANK_CLASS}.test_synthetic"]
+        with patch.dict(sys.modules, {reuse.COMPOSITION: composition}), \
+                patch.object(reuse, "COMPOSITION_SHA256", sha256(source).hexdigest()):
+            with reuse.reuse_bank_prefix(self.folder, []) as used:
+                self.assertFalse(used)
+            composition.reconstruct_verified_prefix.assert_not_called()
+            with reuse.reuse_bank_prefix(self.folder, bank_ids) as used:
+                self.assertTrue(used)
+                self.assertEqual(self.bank.FRESH_BASE, self.bank.base)
+                self.assertIsNone(self.bank.FRESH_INPUTS)
+            self.assertIsNone(self.bank.FRESH_BASE)
+            composition.reconstruct_verified_prefix.assert_called_once_with("ofqual_animal_care_admission",
+                                                                             at=date(2026, 11, 13))
+            composition.reconstruct_verified_prefix.return_value = {"records": []}
+            with self.assertRaisesRegex(ValueError, "Verified history differs"):
+                with reuse.reuse_bank_prefix(self.folder, bank_ids):
+                    self.fail("Wrong history was supplied")
+            self.assertIsNone(self.bank.FRESH_BASE)
 
 
 if __name__ == "__main__":
