@@ -20,6 +20,7 @@ from release_review_ads import (
 )
 from release_review_assets import DOCUMENT as INHERITED_ASSETS_DOCUMENT, verify_inherited_assets
 from release_review_authority import AUTHORITY_DOCUMENTS, check_ads_review, verify_authority_evidence
+from release_review_keyword_state import verify_keyword_state
 from release_review_automation import (
     DOCUMENT as AUTOMATION_DOCUMENT, MANAGER_LINK_SEARCH, SUBSCRIPTION_SEARCH, verify_automation,
 )
@@ -78,6 +79,8 @@ SERVING_SCOPE_DOCUMENTS = ("ads_serving_account_settings", "ads_serving_ad_group
 SERVING_AD_CAPTURES = ("ads_staged_ad_capture", "ads_serving_ad_capture")
 SERVING_BUDGET_DOCUMENT = "ads_serving_budget_assignments"
 KEYWORD_URL_DOCUMENTS = ("ads_url_options_capture", "ads_keyword_review")
+KEYWORD_STATE_DOCUMENTS = ("ads_keyword_enablement", "ads_staged_keywords", STAGED_CHILDREN_DOCUMENT)
+SERVING_KEYWORD_DOCUMENT = "ads_serving_keywords"
 FIXTURE_GTM_VERSION = "2"
 PENDING_PROVIDER_ATTRIBUTION = "AWAITING_ORIGINAL_PROVIDER_ATTRIBUTION"
 DOCUMENTS = (
@@ -88,7 +91,7 @@ DOCUMENTS = (
     set(AUTHORITY_DOCUMENTS) | GRANT_DOCUMENTS |
     set(POSTLAUNCH_DOCUMENTS) | set(INDIA_POSTLAUNCH_DOCUMENTS) | set(SERVING_SCOPE_DOCUMENTS) |
     set(SERVING_AD_CAPTURES) |
-    set(KEYWORD_URL_DOCUMENTS) |
+    set(KEYWORD_URL_DOCUMENTS) | set(KEYWORD_STATE_DOCUMENTS) | {SERVING_KEYWORD_DOCUMENT} |
     {STAGED_CHILDREN_DOCUMENT, SERVING_BUDGET_DOCUMENT, PAUSED_BUDGET_SEARCH, SERVING_BUDGET_SEARCH,
      NEGATIVE_INVENTORY_DOCUMENT, CONVERSION_GOAL_DOCUMENT, GA4_IMPORT_DOCUMENT, INHERITED_ASSETS_DOCUMENT,
      AUTOMATION_DOCUMENT, SUBSCRIPTION_SEARCH, MANAGER_LINK_SEARCH, PAUSED_SCHEDULE_SEARCH}
@@ -241,24 +244,28 @@ def section(documents, needed, evaluate, *, prerequisite=True):
     return {"status": "MATCHED", "evidence": evidence}
 
 
+def replay_staged_scope(documents, pins):
+    before = documents["ads_staged"]
+    staged = verify_activation_scope(
+        "staged", documents["ads_account_settings"], documents[STAGED_CHILDREN_DOCUMENT],
+        documents["ads_account_reference"], documents["ads_scope"],
+        before["earliest_readback_utc"], settings_capture_sha256=pins["ads_account_settings"],
+        now=instant(before["latest_readback_utc"]), scope_sha256=pins["ads_scope"],
+        reference_sha256=pins["ads_account_reference"],
+    )
+    require(staged == before)
+    return staged
+
+
 def verify_serving_scope(documents, pins, serving_window, now):
     settings, groups = SERVING_SCOPE_DOCUMENTS
     require(all(isinstance(documents.get(name), dict) and isinstance(pins.get(name), str)
                 for name in (*SERVING_SCOPE_DOCUMENTS, STAGED_CHILDREN_DOCUMENT)))
-    before = documents["ads_staged"]
-    reference = documents["ads_account_reference"]
-    scope = documents["ads_scope"]
-    identity = {"scope_sha256": pins["ads_scope"], "reference_sha256": pins["ads_account_reference"]}
-    staged = verify_activation_scope(
-        "staged", documents["ads_account_settings"], documents[STAGED_CHILDREN_DOCUMENT], reference, scope,
-        before["earliest_readback_utc"], settings_capture_sha256=pins["ads_account_settings"],
-        now=instant(before["latest_readback_utc"]), **identity,
-    )
-    require(staged == before)
+    staged = replay_staged_scope(documents, pins)
     rebuilt = verify_activation_scope(
-        "serving", documents[settings], documents[groups], reference, scope,
+        "serving", documents[settings], documents[groups], documents["ads_account_reference"], documents["ads_scope"],
         serving_window.strftime(CAPTURE_TIME_FORMAT), settings_capture_sha256=pins[settings],
-        prior=staged, now=now, **identity,
+        prior=staged, now=now, scope_sha256=pins["ads_scope"], reference_sha256=pins["ads_account_reference"],
     )
     require(rebuilt == documents["ads_serving"])
 
@@ -345,6 +352,8 @@ def verify_postlaunch(documents, pins, ads, now, *, configured_at, live_gtm_vers
             and serving_window <= instant(click["clicked_at_utc"]))
     if require_original_scope or any(name in documents or name in pins for name in SERVING_SCOPE_DOCUMENTS):
         verify_serving_scope(documents, pins, serving_window, now)
+    serving_keywords_at = verify_keyword_transition(documents, pins, stage="serving", not_before=serving_window, now=now)
+    require(instant(serving["latest_readback_utc"]) <= serving_keywords_at <= instant(click["clicked_at_utc"]))
     if require_original_scope or any(name in documents or name in pins for name in SERVING_AD_CAPTURES):
         replay_serving_destinations(documents, pins, serving_ads_at)
     _, pools, selected, _ = planned_scope(documents["ads_scope"])
@@ -394,6 +403,19 @@ def verify_archived_stage(documents, pins, *, not_before, now, require_native_bu
                                require_native_budget=require_native_budget)
 
 
+def verify_keyword_transition(documents, pins, *, stage, not_before, now):
+    enablement_name, staged_name, child_name = KEYWORD_STATE_DOCUMENTS
+    _, review_name = KEYWORD_URL_DOCUMENTS
+    account, pools, markets, _ = planned_scope(documents["ads_scope"])
+    selected = {group: pools[country]["id"] for country, groups in markets.items() for group in groups}
+    current = documents[SERVING_KEYWORD_DOCUMENT] if stage == "serving" else None
+    return verify_keyword_state(
+        stage, documents[staged_name], current, documents[enablement_name], documents[review_name],
+        account_id=account, scope_sha256=pins["ads_scope"], review_sha256=pins[review_name],
+        children=documents[child_name], selected=selected, not_before=not_before, now=now,
+    )
+
+
 def verify_keyword_urls(documents, pins, *, not_before, now, release=R7_RELEASE):
     capture_name, keyword_review_name = KEYWORD_URL_DOCUMENTS
     capture = documents[capture_name]
@@ -412,6 +434,12 @@ def verify_keyword_urls(documents, pins, *, not_before, now, release=R7_RELEASE)
     result["effective_negative_inventory"] = verify_effective_negatives(
         documents, pins, not_before=not_before, now=now,
     )
+    staged = replay_staged_scope(documents, pins)
+    keyword_observed = verify_keyword_transition(documents, pins, stage="staged", not_before=not_before, now=now)
+    require(max(instant(staged["latest_readback_utc"]), instant(capture["completed_at_utc"])) <= keyword_observed)
+    result["staged_keyword_states_matched"] = True
+    result["staged_keyword_state_sha256"] = pins[KEYWORD_STATE_DOCUMENTS[1]]
+    result["keyword_enablement_sha256"] = pins[KEYWORD_STATE_DOCUMENTS[0]]
     return result
 
 
@@ -430,11 +458,16 @@ def verify_archived_postlaunch(documents, pins, ads, *, not_before, now, route, 
     if not fixture or INHERITED_ASSETS_DOCUMENT in pins:
         assets = verify_inherited_assets(documents, pins, not_before=not_before, now=serving_window)
         authority = documents["authority"]
-        check_ads_review(authority["ads_review"], documents, pins, asset_evidence=assets)
+        if not fixture:
+            verify_authority_evidence(documents, pins, ads, not_before=not_before, now=serving_window,
+                                      release=release, asset_evidence=assets)
+        else:
+            check_ads_review(authority["ads_review"], documents, pins, asset_evidence=assets)
         assets_at = instant(assets["latest_readback_utc"])
         authority_at = instant(authority["observed_at_utc"])
         details_at = instant(ads["campaign_details_observed_at_utc"])
-        require(assets_at < serving_window and max(assets_at, details_at) <= authority_at <= serving_window)
+        keywords_at = instant(documents[KEYWORD_STATE_DOCUMENTS[1]]["captured_at_utc"])
+        require(assets_at < serving_window and max(assets_at, details_at, keywords_at) <= authority_at <= serving_window)
         if "schedule_search_observed_at_utc" in ads:
             require(instant(ads["schedule_search_observed_at_utc"]) <= authority_at)
     hosted = verify_hosted_evidence(
@@ -457,9 +490,10 @@ def verify_archived_postlaunch(documents, pins, ads, *, not_before, now, route, 
 
 def postlaunch_section(documents, pins, names, ads, *, not_before, now, fixture, route, release=R7_RELEASE):
     needed = (*names, SERVING_BUDGET_DOCUMENT, *ADS_DOCUMENTS, *KEYWORD_URL_DOCUMENTS, NEGATIVE_INVENTORY_DOCUMENT,
+              *KEYWORD_STATE_DOCUMENTS, SERVING_KEYWORD_DOCUMENT,
               *(() if fixture else (PAUSED_BUDGET_SEARCH, SERVING_BUDGET_SEARCH, AUTOMATION_DOCUMENT,
-                                    STAGED_CHILDREN_DOCUMENT, *SERVING_SCOPE_DOCUMENTS, *SERVING_AD_CAPTURES)),
-              *(() if fixture and INHERITED_ASSETS_DOCUMENT not in pins else (INHERITED_ASSETS_DOCUMENT, "authority")),
+                                    *SERVING_SCOPE_DOCUMENTS, *SERVING_AD_CAPTURES)),
+              *(() if fixture and INHERITED_ASSETS_DOCUMENT not in pins else (INHERITED_ASSETS_DOCUMENT, *AUTHORITY_DOCUMENTS)),
               CONVERSION_GOAL_DOCUMENT, GA4_IMPORT_DOCUMENT, *HOSTED_DOCUMENTS,
               *(() if fixture else HOSTED_ROUTE_ORIGINAL_DOCUMENTS), DISCOVERY_DOCUMENT,
               *measurement_documents(ads, release=release, fixture=fixture),
@@ -542,7 +576,7 @@ def check_release(manifest_path, approved_review_sha256, *, now=None):
         gates["inherited_ad_assets"] = section(documents, (INHERITED_ASSETS_DOCUMENT,),
             lambda: verify_inherited_assets(documents, pins, **time_window), prerequisite=ads is not None)
         asset_evidence = gates["inherited_ad_assets"].get("evidence")
-    gates["keyword_urls"] = section(documents, (*KEYWORD_URL_DOCUMENTS, NEGATIVE_INVENTORY_DOCUMENT),
+    gates["keyword_urls"] = section(documents, (*KEYWORD_URL_DOCUMENTS, NEGATIVE_INVENTORY_DOCUMENT, *KEYWORD_STATE_DOCUMENTS),
         lambda: verify_keyword_urls(documents, pins, **time_window, release=release), prerequisite=ads is not None)
     gates["conversion_goal_selection"] = section(documents, (CONVERSION_GOAL_DOCUMENT,),
         lambda: verify_conversion_goals(documents, pins, ads, **time_window), prerequisite=ads is not None)
@@ -572,7 +606,8 @@ def check_release(manifest_path, approved_review_sha256, *, now=None):
     gates["owner_staff_market_and_review"] = section(documents, AUTHORITY_DOCUMENTS,
         lambda: verify_authority_evidence(documents, pins, ads, **time_window, release=release,
                                           asset_evidence=asset_evidence),
-        prerequisite=ads is not None and ("inherited_ad_assets" not in gates or asset_evidence is not None))
+        prerequisite=ads is not None and gates["keyword_urls"]["status"] == "MATCHED"
+        and ("inherited_ad_assets" not in gates or asset_evidence is not None))
 
     uae_paid_present = bool(set(POSTLAUNCH_DOCUMENTS[2:]).intersection(pins))
     india_paid_present = bool(set(INDIA_POSTLAUNCH_DOCUMENTS[2:]).intersection(pins))

@@ -11,6 +11,7 @@ from check_ads_settings_readback import (CAPTURE_TIME_FORMAT, check_applied_pool
                                          pinned_capture, read_plan, require, roster)
 from check_uae_activation_scope import AD_GROUP_STATUSES, STAGE_STATES as UAE_STAGES, check_children, timestamp
 from release_review_budget_search import check_budget_assignments, verify_budget_search
+from release_review_keyword_state import observation_time, verify_keyword_state
 
 
 SCOPE_SCHEMA = "bsre.offplan.activation-scope.v1"
@@ -19,10 +20,17 @@ STAGES = {"staged": UAE_STAGES["staged"], "serving": UAE_STAGES["enabled"], "rol
 MATCHED = "MATCHED_OFFPLAN_ACTIVATION_SCOPE"
 PROTECTED_CHILD_STATES = "protected_child_states_sha256"
 STAGED_CHILD_CAPTURE = "staged_child_capture_sha256"
+STAGED_CONTINUITY = ("account_id", "scope_sha256", "reference_sha256", "selected_markets",
+                     PROTECTED_CHILD_STATES, STAGED_CHILD_CAPTURE)
 ROLLBACK_BUDGET_INPUTS = (
     "staged_receipt", "staged_settings", "staged_budget_assignments", "staged_budget_search",
     "rollback_budget_assignments", "rollback_budget_search",
 )
+ROLLBACK_KEYWORD_INPUTS = (
+    "staged_receipt", "staged_settings", "staged_children", "staged_keyword_state", "rollback_keyword_state",
+    "keyword_enablement", "keyword_review", "keyword_authority",
+)
+KEYWORD_PROOF_MAX_BYTES = 2_000_000
 
 
 def valid_group_id(value):
@@ -178,11 +186,9 @@ def verify(stage, current, children, reference, scope, not_before, *, scope_sha2
 def verify_rollback_budgets(rollback, prior, current, reference, documents, pins, *, not_before, now):
     """Compare the original staged and rollback Search responses for the same five budgets."""
     staged = documents["staged_receipt"]
-    continuity = ("account_id", "scope_sha256", "reference_sha256", "selected_markets",
-                  PROTECTED_CHILD_STATES, STAGED_CHILD_CAPTURE)
     require(staged.get("status") == MATCHED and staged.get("scope_match") is True
             and staged.get("stage") == "staged" and staged.get("launch_authorized") is False
-            and all(staged[key] == rollback[key] for key in continuity)
+            and all(staged[key] == rollback[key] for key in STAGED_CONTINUITY)
             and (prior["stage"] != "staged" or prior == staged)
             and staged.get("settings_capture_sha256") == pins["staged_settings"],
             "Rollback budget proof must bind the original staged activation and Settings captures")
@@ -215,6 +221,52 @@ def verify_rollback_budgets(rollback, prior, current, reference, documents, pins
             **{f"{name}_sha256": pins[name] for name in ROLLBACK_BUDGET_INPUTS}}
 
 
+def verify_rollback_keywords(rollback, prior, reference, scope, documents, pins, *, not_before, now):
+    """Replay the authorized staged keyword baseline before comparing rollback state."""
+    staged, children = documents["staged_receipt"], documents["staged_children"]
+    scope_pin, reference_pin = rollback["scope_sha256"], rollback["reference_sha256"]
+    staged_latest = timestamp(staged["latest_readback_utc"])
+    rebuilt = verify("staged", documents["staged_settings"], children, reference, scope,
+                     staged["earliest_readback_utc"], scope_sha256=scope_pin, reference_sha256=reference_pin,
+                     settings_capture_sha256=pins["staged_settings"], now=staged_latest)
+    require(rebuilt == staged and all(staged[key] == rollback[key] for key in STAGED_CONTINUITY)
+            and (prior["stage"] != "staged" or prior == staged),
+            "Rollback keyword proof must replay the original staged activation and ad-group captures")
+
+    from release_review_authority import AUTHORITY_SCHEMA, check_decisions
+
+    authority = documents["keyword_authority"]
+    ads_review = authority.get("ads_review")
+    authority_pins = ("staged_receipt", "staged_keyword_state", "keyword_review", "keyword_enablement")
+    require(authority.get("schema") == AUTHORITY_SCHEMA and isinstance(ads_review, dict)
+            and all(authority.get(key) == rollback[key] for key in ("account_id", "scope_sha256", "selected_markets"))
+            and all(ads_review.get(f"{name}_sha256") == pins[name] for name in authority_pins),
+            "Rollback keyword proof differs from the reviewed authority scope or inputs")
+    check_decisions(authority.get("owner"), authority.get("independent_review"))
+    authority_at = observation_time(authority.get("observed_at_utc"))
+    authority_expires = observation_time(authority.get("valid_until_utc"))
+    follows_serving = prior["stage"] == "serving"
+    preceding_stage = timestamp(prior["earliest_readback_utc"] if follows_serving else not_before)
+    require(staged_latest <= authority_at < preceding_stage,
+            "Staged keyword authority must follow staged Settings and groups and precede the next stage")
+    require(authority_at < authority_expires, "Keyword launch authority expiry must follow its observation")
+    if follows_serving:
+        require(preceding_stage < authority_expires, "Original serving readback must begin before keyword launch authority expires")
+
+    selected = {group: row["campaign_id"] for row in scope["markets"].values() for group in row["offplan_ad_group_ids"]}
+    identity = {"account_id": rollback["account_id"], "scope_sha256": scope_pin, "children": children,
+                "selected": selected, "review_sha256": pins["keyword_review"]}
+    baseline, restored = documents["staged_keyword_state"], documents["rollback_keyword_state"]
+    enablement, review = documents["keyword_enablement"], documents["keyword_review"]
+    verify_keyword_state("staged", baseline, None, enablement, review, not_before=staged_latest, now=authority_at,
+                         **identity)
+    verify_keyword_state("rollback", baseline, restored, enablement, review,
+                         not_before=timestamp(rollback["latest_readback_utc"]), now=now, **identity)
+    return {"status": "MATCHED_OFFPLAN_ROLLBACK_KEYWORD_RESTORATION",
+            "observed_at_utc": restored["captured_at_utc"], "groups_compared": len(restored["groups"]),
+            **{f"{name}_sha256": pins[name] for name in ROLLBACK_KEYWORD_INPUTS}}
+
+
 def main():
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("stage", choices=STAGES)
@@ -228,23 +280,28 @@ def main():
     parser.add_argument("--prior-sha256")
     parser.add_argument("--children", nargs=3, action="append", required=True, metavar=("MARKET", "FILE", "SHA256"))
     parser.add_argument("--not-before", required=True, metavar="YYYY-MM-DD HH:MM:SS UTC")
-    for name in ROLLBACK_BUDGET_INPUTS:
+    for name in dict.fromkeys((*ROLLBACK_KEYWORD_INPUTS, *ROLLBACK_BUDGET_INPUTS)):
+        help_text = ("Required for rollback keyword restoration." if name in ROLLBACK_KEYWORD_INPUTS
+                     else "Optional native budget proof. Supply all four budget inputs together.")
         parser.add_argument("--" + name.replace("_", "-"), nargs=2, metavar=("FILE", "SHA256"),
-                            help="Optional rollback budget proof input. Supply all six inputs together.")
+                            help=help_text)
     args = parser.parse_args()
     budget_files = {name: getattr(args, name) for name in ROLLBACK_BUDGET_INPUTS if getattr(args, name)}
+    keyword_files = {name: getattr(args, name) for name in ROLLBACK_KEYWORD_INPUTS if getattr(args, name)}
     now = datetime.now(timezone.utc)
     try:
-        require(not budget_files or args.stage == "rollback", "Budget restoration proof is only valid for rollback")
+        require(args.stage == "rollback" or not (budget_files or keyword_files),
+                "Restoration proof is only valid for rollback")
         require(bool(args.prior) == bool(args.prior_sha256), "Prior stage receipt and pin must be provided together")
         prior = pinned_capture(args.prior, args.prior_sha256) if args.prior else None
         markets = [market for market, _, _ in args.children]
         require(len(markets) == len(set(markets)), "Duplicate child market capture")
         current = pinned_capture(args.campaigns, args.campaigns_sha256)
         reference = pinned_capture(args.reference, args.reference_sha256)
+        scope = pinned_capture(args.scope, args.scope_sha256)
         result = verify(args.stage, current,
                         {market: pinned_capture(Path(path), pin) for market, path, pin in args.children},
-                        reference, pinned_capture(args.scope, args.scope_sha256),
+                        reference, scope,
                         args.not_before, scope_sha256=args.scope_sha256, reference_sha256=args.reference_sha256,
                         settings_capture_sha256=args.campaigns_sha256, prior=prior, now=now)
     except (OSError, KeyError, TypeError, ValueError) as error:
@@ -252,8 +309,21 @@ def main():
         return 1
     exit_code = 0
     if args.stage == "rollback":
+        try:
+            require(keyword_files.keys() == set(ROLLBACK_KEYWORD_INPUTS), "All rollback keyword proof inputs are required")
+            documents = {name: pinned_capture(Path(path), pin, max_bytes=KEYWORD_PROOF_MAX_BYTES)
+                         for name, (path, pin) in keyword_files.items()}
+            pins = {name: pin.lower() for name, (_, pin) in keyword_files.items()}
+            result["keyword_restoration"] = verify_rollback_keywords(
+                result, prior, reference, scope, documents, pins, not_before=args.not_before, now=now,
+            )
+            result["keyword_restoration"]["prior_sha256"] = args.prior_sha256.lower()
+        except (OSError, KeyError, TypeError, ValueError, AttributeError) as error:
+            result["status"] = "HOLD"
+            result["keyword_restoration"] = {"status": "HOLD", "reason": str(error)}
+            exit_code = 1
         result["budget_restoration"] = {"status": "AWAITING_NATIVE_BUDGET_READBACK"}
-        if budget_files:
+        if budget_files.keys() - set(ROLLBACK_KEYWORD_INPUTS):
             try:
                 require(budget_files.keys() == set(ROLLBACK_BUDGET_INPUTS), "All rollback budget proof inputs are required")
                 documents = {name: pinned_capture(Path(path), pin) for name, (path, pin) in budget_files.items()}

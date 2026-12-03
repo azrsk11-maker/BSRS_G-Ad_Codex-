@@ -129,6 +129,8 @@ class CurrentOffplanReleaseTests(TestCase):
         return hosted_pin
 
     def add_keyword_urls(self, documents, pins, *, release=checker.R7_RELEASE):
+        from release_review_keyword_state import ENABLEMENT_SCHEMA, SNAPSHOT_SCHEMA, SNAPSHOT_SOURCE
+
         capture_key, review_key = checker.KEYWORD_URL_DOCUMENTS
         scope = documents["ads_scope"]
         capture = {
@@ -160,6 +162,7 @@ class CurrentOffplanReleaseTests(TestCase):
                 "rows": {criterion_id: deepcopy(url_options.OPTIONS | url_options.KEYWORD_URLS) | criterion},
             }
         capture["keyword_review_sha256"] = self.write(review_key, review)
+        pins[review_key] = capture["keyword_review_sha256"]
         empty = {"total": 0, "other_filters": [], "rows": {}}
         negatives = {
             "schema": NEGATIVE_SCHEMA, "source": NEGATIVE_SOURCE, "account_id": scope["account_id"],
@@ -171,6 +174,30 @@ class CurrentOffplanReleaseTests(TestCase):
             "ad_groups": {group: deepcopy(empty) for group in capture["groups"]},
         }
         documents.update({capture_key: capture, review_key: review, checker.NEGATIVE_INVENTORY_DOCUMENT: negatives})
+        fixture = activation_fixture.OffplanActivationScopeTest()
+        fixture.setUp()
+        _, children, _ = fixture.fixture("staged", *scope["markets"])
+        enablement_name, snapshot_name, child_name = checker.KEYWORD_STATE_DOCUMENTS
+        documents[child_name] = children
+        documents[enablement_name] = {
+            "schema": ENABLEMENT_SCHEMA, "account_id": scope["account_id"], "scope_sha256": pins["ads_scope"],
+            "keyword_review_sha256": capture["keyword_review_sha256"],
+            "groups": {group: {"campaign_id": view["campaign_id"], "enabled_criterion_ids": list(view["criteria"])}
+                       for group, view in review["groups"].items()},
+        }
+        groups = {}
+        for child_capture in children.values():
+            for child in child_capture["ad_groups"]:
+                group = child["ad_group_id"]
+                rows = deepcopy(review["groups"].get(group, {}).get("criteria", {}))
+                groups[group] = {
+                    "campaign_id": child["campaign_id"], "statuses": url_options.AD_STATUSES.copy(),
+                    "other_filters": [], "total": len(rows), "rows": rows,
+                }
+        documents[snapshot_name] = {
+            "schema": SNAPSHOT_SCHEMA, "source": SNAPSHOT_SOURCE, "account_id": scope["account_id"],
+            "scope_sha256": pins["ads_scope"], "captured_at_utc": utc("19:04:05"), "groups": groups,
+        }
 
     def assert_no_authority(self, report):
         for key in ("publication_authorized", "tracking_publication_authorized", "ads_configuration_authorized",
@@ -269,7 +296,7 @@ class CurrentOffplanReleaseTests(TestCase):
         inputs[checker.PAUSED_BUDGET_SEARCH] = native_budget_fixture(inputs["ads_budget_assignments"])
         for name in (*checker.HOSTED_DOCUMENTS, *checker.MEASUREMENT_DOCUMENTS, *checker.AUTHORITY_DOCUMENTS):
             inputs[name] = {}
-        inputs.update(dict.fromkeys(checker.KEYWORD_URL_DOCUMENTS, {}))
+        inputs.update(dict.fromkeys((*checker.KEYWORD_URL_DOCUMENTS, *checker.KEYWORD_STATE_DOCUMENTS), {}))
         inputs[checker.NEGATIVE_INVENTORY_DOCUMENT] = {}
         inputs[checker.CONVERSION_GOAL_DOCUMENT] = {}
         inputs[checker.GA4_IMPORT_DOCUMENT] = {}
@@ -369,6 +396,9 @@ class CurrentOffplanReleaseTests(TestCase):
                                        settings_capture_sha256=inputs["ads_staged"]["settings_capture_sha256"],
                                        destination_receipt_sha256=pins["ads_destinations"],
                                        campaign_details_sha256=pins["ads_campaign_details"],
+                                       keyword_enablement_sha256=self.write("ads_keyword_enablement", inputs["ads_keyword_enablement"]),
+                                       keyword_review_sha256=self.write("ads_keyword_review", inputs["ads_keyword_review"]),
+                                       staged_keyword_state_sha256=self.write("ads_staged_keywords", inputs["ads_staged_keywords"]),
                                        inherited_assets_sha256=self.add_inherited_assets(inputs))
         self.add_automation_review(inputs, ads["scope_sha256"])
         inputs.update(hosted, authority=authority, technical_preflight=technical_receipt(release),
@@ -944,6 +974,13 @@ class CurrentOffplanReleaseTests(TestCase):
                              checker.STAGED_CHILDREN_DOCUMENT: staged_groups}
         docs.update(original_captures)
         pins.update({name: self.write(name, data) for name, data in original_captures.items()})
+        keyword_snapshot = deepcopy(docs["ads_staged_keywords"])
+        keyword_snapshot["captured_at_utc"] = utc("19:48:00")
+        for group, row in docs["ads_keyword_enablement"]["groups"].items():
+            for criterion_id in row["enabled_criterion_ids"]:
+                keyword_snapshot["groups"][group]["rows"][criterion_id]["status"] = "Enabled"
+        docs[checker.SERVING_KEYWORD_DOCUMENT] = keyword_snapshot
+        pins[checker.SERVING_KEYWORD_DOCUMENT] = self.write(checker.SERVING_KEYWORD_DOCUMENT, keyword_snapshot)
         serving = {**docs["ads_staged"], "stage": "serving", "earliest_readback_utc": utc("19:47:30"),
                    "latest_readback_utc": utc("19:48:00"),
                    "settings_capture_sha256": pins[settings_name],
@@ -1019,6 +1056,7 @@ class CurrentOffplanReleaseTests(TestCase):
     def test_paid_receipt_and_serving_scope_are_joined_separately(self):
         docs = staged_evidence("AE")
         _, pins = self.make_review(docs)
+        self.add_keyword_urls(docs, pins)
         self.now = checker.instant(utc("19:50:00"))
         ads = verify_ads_evidence(docs, pins, not_before=checker.instant(utc("19:00:00")), now=self.now)
         pins["provider_configuration"] = "a" * 64
@@ -1027,6 +1065,16 @@ class CurrentOffplanReleaseTests(TestCase):
                          "live_gtm_version": checker.FIXTURE_GTM_VERSION}
         self.assertEqual(checker.verify_postlaunch(docs, pins, ads, self.now, **configuration, require_native_budget=True),
                          {"supported_route": checker.UAE, "paid_receipt_projection_matched": True})
+        incomplete_keywords = deepcopy(docs)
+        enabled_group = next(iter(docs["ads_keyword_enablement"]["groups"]))
+        enabled_criterion = docs["ads_keyword_enablement"]["groups"][enabled_group]["enabled_criterion_ids"][0]
+        incomplete_keywords[checker.SERVING_KEYWORD_DOCUMENT]["groups"][enabled_group]["rows"][enabled_criterion]["status"] = "Paused"
+        with self.assertRaisesRegex(ValueError, "ADS_KEYWORD_STATE_INVALID"):
+            checker.verify_postlaunch(incomplete_keywords, pins, ads, self.now, **configuration)
+        late_keywords = deepcopy(docs)
+        late_keywords[checker.SERVING_KEYWORD_DOCUMENT]["captured_at_utc"] = "2026-11-27T19:48:05.001Z"
+        with self.assertRaises(ValueError):
+            checker.verify_postlaunch(late_keywords, pins, ads, self.now, **configuration)
         absent = dict(docs)
         del absent[checker.SERVING_BUDGET_SEARCH]
         with self.assertRaisesRegex(ValueError, "ADS_NATIVE_BUDGET_ASSIGNMENTS_INVALID"):
@@ -1095,7 +1143,8 @@ class CurrentOffplanReleaseTests(TestCase):
         self.add_paid(docs, pins, checker.UAE, 1000, release=release)
         settings_name, groups_name = checker.SERVING_SCOPE_DOCUMENTS
         with patch.object(hosted_review, "GTM_CAPTURE_SHA256", gtm_pin):
-            for original in (*checker.SERVING_SCOPE_DOCUMENTS, checker.STAGED_CHILDREN_DOCUMENT, checker.AUTOMATION_DOCUMENT,
+            for original in (*checker.SERVING_SCOPE_DOCUMENTS, *checker.KEYWORD_STATE_DOCUMENTS,
+                             checker.SERVING_KEYWORD_DOCUMENT, checker.AUTOMATION_DOCUMENT,
                              *checker.SERVING_AD_CAPTURES):
                 with self.subTest(missing=original):
                     omitted = {name: data for name, data in docs.items() if name != original}
@@ -1105,6 +1154,12 @@ class CurrentOffplanReleaseTests(TestCase):
                         "status": "HOLD", "reason": "REVIEWED_INPUT_REQUIRED", "missing": [original],
                     })
                     self.assert_no_authority(result)
+            unapproved = deepcopy(docs)
+            unapproved["authority"]["independent_review"]["independence_verified"] = False
+            approval, _ = self.make_review(unapproved, scope="business", release=release)
+            held = self.report(approval)
+            self.assertEqual(held["postlaunch"]["status"], "HOLD")
+            self.assert_no_authority(held)
 
         legacy_enabled = deepcopy(docs)
         settings = legacy_enabled[settings_name]
@@ -1137,6 +1192,7 @@ class CurrentOffplanReleaseTests(TestCase):
     def test_serving_ad_destination_replay_rejects_rewritten_evidence(self):
         docs = staged_evidence("AE")
         _, pins = self.make_review(docs)
+        self.add_keyword_urls(docs, pins)
         pins["provider_configuration"] = "a" * 64
         self.add_paid(docs, pins, checker.UAE, 1000)
         observed_at = checker.instant(utc("19:49:00"))
