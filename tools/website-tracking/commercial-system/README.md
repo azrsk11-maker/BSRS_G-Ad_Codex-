@@ -171,6 +171,16 @@ For each canonical collection posting in that week, the evidence extract contain
 
 Finance still owns source authenticity, posting classification and business policy. The local result contains aggregate counts and evidence digests. Keep the underlying Finance extract and actual figures private.
 
+## Monthly owner report
+
+Use `monthlyOwnerReport({month, now_utc, contribution, collectionLag, payback})` from `monthly-owner-report.mjs`. The requested period is `YYYY-MM` and the caller supplies one UTC evaluation clock. Pass `{input, policy, options}` for the strict monthly contribution calculation, `{input, options}` for the close-cohort lag calculation, and the existing review packet for acquisition-cohort payback. The owner report reruns each section against its approved inputs. A source for another month holds that section.
+
+Contribution covers settlements in the report month. Collection lag covers transactions closed in that month, including their reviewed receipts before or after it. Payback covers the separately approved acquisition cohort for the same month. The report retains the distinct scopes and evidence dates. No totals are added across those scopes.
+
+The acquisition balance groups the validated segment rows into buyer demand, rental demand and owner listing acquisition. The attribution summary keeps mapped Ads, unmapped Ads, known other and unknown source groupings separate. Monetary amounts are AED fils and cash-receipt transaction weights are millionths of the original transaction allocation. Qualification counts in these summaries require the actual pinned, non-fixture history audit with resolved history. The report returns aggregate values.
+
+Absent or invalid evidence holds its own section while independently valid sections remain available. A core calculation requires all five sections and the reviewed contribution geography cross-tab. The output retains attribution and coverage risks visible in the evidence. Marginal spend proposals and owner decisions await separately reviewed operating evidence. This calculation carries no budget or deployment authority.
+
 ## Monthly collected contribution by emirate and audience origin
 
 Use `monthlyCommercialContribution(input, policy, options)` for the Master Plan section 19 collected contribution view. Its period is one complete Dubai calendar month. Supply the approved posting crosswalk, settlement review, segment classification and evaluation time. It supports the same optional pinned qualification history as the weekly calculation.
