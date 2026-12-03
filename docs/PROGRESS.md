@@ -1,3 +1,7 @@
+## Commercial resale receipt and routing boundary · 4 December 2026
+
+The exact retained validator and wire-v1 signer passed a commercial office enquiry and an ordinary apartment enquiry to the Version 2 receiver with local Sheet and MailApp doubles. Each kept one receipt, its original details and one matching Marketing notification. Repeating the commercial envelope reused its receipt. The office enquiry remains `resale`, `NEW_UNASSIGNED` and `UNREVIEWED`, with `Other / to discuss` in the property field. Dedicated commercial type and role values are currently rejected. The two isolated native WordPress attempts ended before REST dispatch, so the signed-wire result leaves native and hosted acceptance open.
+
 ## Combined outbox and receipt-status review · 4 December 2026
 
 The held package combines the current India receipt recovery overlay with selective Sheet reads and quarantine for invalid outbox timestamps. The new package changes one forward receiver file and preserves all six original inverse files. A paired four-scenario replay at 345 synthetic rows reduced read volume per successful status lookup from 8,996 cells to 377. It retained the same mock sends and pending counts. The exact signed wire recovered one receipt without replaying intake. Hosted workload and independent review remain open.
