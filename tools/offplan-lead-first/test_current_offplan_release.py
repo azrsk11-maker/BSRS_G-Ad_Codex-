@@ -1,5 +1,6 @@
 """Synthetic assembly cases for the current read-only review."""
 
+from collections import Counter
 from copy import deepcopy
 from hashlib import sha256
 import json
@@ -13,6 +14,7 @@ import check_hosted_native_routes as native_hosted
 import check_offplan_url_options as url_options
 import inspect_granted_ads_har as granted_inspector
 import release_review_hosted as hosted_review
+import test_offplan_activation_scope as activation_fixture
 from check_ads_settings_readback import read_plan
 from release_review_ads import verify_ads_evidence
 from release_review_hosted import DESTINATION_SHA256
@@ -769,9 +771,19 @@ class CurrentOffplanReleaseTests(TestCase):
             "ads_destination_review_sha256": pins["ads_destination_review"],
             "ads_destinations_sha256": pins["ads_destinations"],
         } if india else {}
+        fixture = activation_fixture.OffplanActivationScopeTest()
+        fixture.setUp()
+        settings, groups, scope = fixture.fixture("serving", *docs["ads_scope"]["markets"])
+        self.assertEqual(scope, docs["ads_scope"])
+        settings["captured_at_utc"] = utc("19:47:30")
+        for capture in groups.values():
+            capture["captured_at_utc"] = utc("19:48:00")
+        settings_name, groups_name = checker.SERVING_SCOPE_DOCUMENTS
+        docs.update({settings_name: settings, groups_name: groups})
+        pins.update({name: self.write(name, docs[name]) for name in checker.SERVING_SCOPE_DOCUMENTS})
         serving = {**docs["ads_staged"], "stage": "serving", "earliest_readback_utc": utc("19:47:30"),
                    "latest_readback_utc": utc("19:48:00"),
-                   "settings_capture_sha256": "1" * 64,
+                   "settings_capture_sha256": pins[settings_name],
                    "enabled_daily_budget_aed": budget}
         click_link = {"click_id_kind": "gclid", "click_id_sha256": "4" * 64}
         transaction = {"transaction_id_sha256": "6" * 64}
@@ -897,6 +909,44 @@ class CurrentOffplanReleaseTests(TestCase):
                         "status": "HOLD", "reason": "INCONSISTENT_OR_OUT_OF_SCOPE_EVIDENCE",
                     })
                     self.assert_no_authority(report)
+
+    def test_business_requires_original_full_serving_scope(self):
+        release = checker.WITHDRAWAL_REVIEW_RELEASE
+        docs = self.full_prelaunch_fixture(release)
+        gtm_pin = self.bind_native_gtm(docs)
+        _, pins = self.make_review(docs, scope="business", release=release)
+        self.add_paid(docs, pins, checker.UAE, 1000, release=release)
+        settings_name, groups_name = checker.SERVING_SCOPE_DOCUMENTS
+        with patch.object(hosted_review, "GTM_CAPTURE_SHA256", gtm_pin):
+            for original in checker.SERVING_SCOPE_DOCUMENTS:
+                with self.subTest(missing=original):
+                    omitted = {name: data for name, data in docs.items() if name != original}
+                    approved, _ = self.make_review(omitted, scope="business", release=release)
+                    result = self.report(approved)
+                    self.assertEqual(result["postlaunch"], {
+                        "status": "HOLD", "reason": "REVIEWED_INPUT_REQUIRED", "missing": [original],
+                    })
+                    self.assert_no_authority(result)
+
+        legacy_enabled = deepcopy(docs)
+        settings = legacy_enabled[settings_name]
+        legacy_row = settings["campaigns"][5]
+        self.assertEqual(legacy_row["campaign_state"], "Paused")
+        legacy_row["campaign_state"] = "Enabled"
+        settings["observed_campaign_states"] = dict(Counter(row["campaign_state"] for row in settings["campaigns"]))
+        repinned = dict(pins, **{settings_name: self.write(settings_name, settings)})
+        legacy_enabled["ads_serving"]["settings_capture_sha256"] = repinned[settings_name]
+        with self.assertRaisesRegex(ValueError, "Paused or removed state drift"):
+            checker.verify_serving_scope(legacy_enabled, repinned, checker.instant(utc("19:47:00")), self.now)
+
+        resale_enabled = deepcopy(docs)
+        children = resale_enabled[groups_name]
+        resale_id = read_plan()[0]["resale_ad_group_keep_paused"]
+        resale = next(row for row in children["AE"]["ad_groups"] if row["ad_group_id"] == resale_id)
+        resale["explicit_status"] = "Enabled"
+        repinned = dict(pins, **{groups_name: self.write(groups_name, children)})
+        with self.assertRaises(ValueError):
+            checker.verify_serving_scope(resale_enabled, repinned, checker.instant(utc("19:47:00")), self.now)
 
     def test_phone_archived_review_preserves_genuine_paid_boundary(self):
         release = checker.PHONE_RELEASE
