@@ -20,6 +20,7 @@ from release_review_ga4_imports import OWNED_PROPERTY_ID, SELF
 from release_review_negatives import SCHEMA as NEGATIVE_SCHEMA, SOURCE as NEGATIVE_SOURCE
 from release_review_provider_health import DETAIL_DOCUMENT, native_pair_digest
 from test_release_review_ads import evidence as staged_evidence, native_budget_fixture, utc
+from test_release_review_assets import inherited_assets_fixture
 from test_release_review_authority import capacity_fixture, fixture as authority_fixture
 from test_release_review_conversion_goals import goal_capture_fixture
 from test_release_review_discovery import discovery_document
@@ -231,6 +232,7 @@ class CurrentOffplanReleaseTests(TestCase):
         inputs[checker.DISCOVERY_DOCUMENT] = {}
         inputs.update(dict.fromkeys(checker.HOSTED_ROUTE_ORIGINAL_DOCUMENTS, {}))
         inputs["hosted_route_forward"] = b"synthetic pinned archive"
+        self.add_inherited_assets(inputs)
         for scope in ("fixture", "business"):
             pin, pins = self.make_review(inputs, scope=scope)
             with (patch.object(checker, "R7_SHA256", pins["technical_preflight"]),
@@ -257,6 +259,14 @@ class CurrentOffplanReleaseTests(TestCase):
             return release.forward_version, assets
 
         self.enterContext(patch.object(native_hosted, "read_release_assets", side_effect=supplied_archive))
+
+    def add_inherited_assets(self, documents, *, linked=False):
+        scope, review = documents["ads_scope"], documents["ads_destination_review"]
+        name = checker.INHERITED_ASSETS_DOCUMENT
+        documents[name] = inherited_assets_fixture(
+            scope, self.write("ads_scope", scope), review, self.write("ads_destination_review", review), linked=linked,
+        )
+        return self.write(name, documents[name])
 
     def full_prelaunch_fixture(self, release=checker.R7_RELEASE):
         self.now = checker.instant(utc("19:50:00"))
@@ -291,7 +301,8 @@ class CurrentOffplanReleaseTests(TestCase):
         authority["market_reviews"] = {"AE": authority["market_reviews"]["AE"]}
         authority["ads_review"].update(staged_receipt_sha256=pins["ads_staged"],
                                        settings_capture_sha256=inputs["ads_staged"]["settings_capture_sha256"],
-                                       destination_receipt_sha256=pins["ads_destinations"])
+                                       destination_receipt_sha256=pins["ads_destinations"],
+                                       inherited_assets_sha256=self.add_inherited_assets(inputs))
         inputs.update(hosted, authority=authority, technical_preflight=technical_receipt(release),
                       staffing_capacity=capacity_fixture(authority, self.write("authority", authority)))
         inputs[checker.DISCOVERY_DOCUMENT] = public_discovery(
@@ -310,6 +321,37 @@ class CurrentOffplanReleaseTests(TestCase):
         self.assertEqual(report["prelaunch"]["paused_ads"]["missing"], [checker.PAUSED_BUDGET_SEARCH])
         self.assertIs(report["prelaunch_evidence_matched"], False)
         self.assert_no_authority(report)
+
+    def test_business_replays_inherited_assets_and_checks_the_reviewer_binding(self):
+        release = checker.PHONE_RELEASE
+        docs = self.full_prelaunch_fixture(release)
+        gtm_pin = self.bind_native_gtm(docs)
+        _, pins = self.make_review(docs, scope="business", release=release)
+        self.add_paid(docs, pins, checker.UAE, 1000, release=release)
+        asset_document = checker.INHERITED_ASSETS_DOCUMENT
+        asset_pin = docs["authority"]["ads_review"]["inherited_assets_sha256"]
+        self.assertEqual(asset_pin, pins[asset_document])
+        with patch.object(hosted_review, "GTM_CAPTURE_SHA256", gtm_pin):
+            approved, _ = self.make_review(docs, scope="business", release=release)
+            report = self.report(approved)
+            self.assertEqual(report["prelaunch"]["inherited_ad_assets"]["status"], "MATCHED")
+            self.assertEqual(report["prelaunch"]["owner_staff_market_and_review"]["status"], "MATCHED")
+            self.assertEqual(report["postlaunch"]["status"], "MATCHED")
+
+            missing = {key: document for key, document in docs.items() if key != asset_document}
+            approved, _ = self.make_review(missing, scope="business", release=release)
+            report = self.report(approved)
+            self.assertEqual(report["prelaunch"]["inherited_ad_assets"]["missing"], [asset_document])
+            self.assertEqual(report["postlaunch"]["missing"], [asset_document])
+            self.assertFalse(report["prelaunch_evidence_matched"])
+
+            self.assertNotEqual(self.add_inherited_assets(docs, linked=True), asset_pin)
+            approved, _ = self.make_review(docs, scope="business", release=release)
+            report = self.report(approved)
+            self.assertEqual(report["prelaunch"]["inherited_ad_assets"]["status"], "MATCHED")
+            self.assertEqual(report["prelaunch"]["owner_staff_market_and_review"]["status"], "HOLD")
+            self.assertEqual(report["postlaunch"]["status"], "HOLD")
+            self.assert_no_authority(report)
 
     def test_full_release_holds_without_pinned_capacity_or_below_the_target(self):
         inputs = self.full_prelaunch_fixture()

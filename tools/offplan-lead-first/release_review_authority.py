@@ -193,7 +193,7 @@ def check_market_reviews(reviews, markets):
                     and issuer["rsa_and_destination_format_verified"] is True, ISSUER_HOLD)
 
 
-def check_ads_review(review, documents, pins):
+def check_ads_review(review, documents, pins, *, asset_evidence=None):
     evidence_refs = {"inherited_assets_review_ref", "negative_scope_review_ref", "url_override_review_ref"}
     staged = documents.get("ads_staged")
     require(isinstance(staged, dict), ADS_HOLD)
@@ -202,13 +202,15 @@ def check_ads_review(review, documents, pins):
         "settings_capture_sha256": staged.get("settings_capture_sha256"),
         "destination_receipt_sha256": pins.get("ads_destinations"),
     }
+    if asset_evidence is not None:
+        bound_pins["inherited_assets_sha256"] = asset_evidence["inherited_assets_sha256"]
     fields(review, bound_pins.keys() | evidence_refs | {"effective_scope_verified"}, ADS_HOLD)
     require(all(digest(pin) and review[key] == pin for key, pin in bound_pins.items())
             and review["effective_scope_verified"] is True
             and all(reference(review[key]) for key in evidence_refs), ADS_HOLD)
 
 
-def verify_authority_evidence(documents, pins, ads, *, not_before, now, release=R7_RELEASE):
+def verify_authority_evidence(documents, pins, ads, *, not_before, now, release=R7_RELEASE, asset_evidence=None):
     """Check the trusted review projections against the already verified Ads receipts."""
     require(isinstance(documents, dict) and isinstance(pins, dict) and isinstance(ads, dict)
             and digest(pins.get("authority")), AUTHORITY_HOLD)
@@ -224,12 +226,14 @@ def verify_authority_evidence(documents, pins, ads, *, not_before, now, release=
     check_decisions(authority["owner"], authority["independent_review"])
     check_staffing(authority["staffing"], routes, ads.get("schedule_receipt_sha256"))
     check_market_reviews(authority["market_reviews"], markets)
-    check_ads_review(authority["ads_review"], documents, pins)
+    check_ads_review(authority["ads_review"], documents, pins, asset_evidence=asset_evidence)
     reviewed_receipt_times = (
         documents["ads_staged"]["latest_readback_utc"],
         documents["ads_destinations"]["latest_ad_readback_utc"],
         documents["ads_schedule"]["weekly_detail_evidence"]["captured_at_utc"],
     )
+    if asset_evidence is not None:
+        reviewed_receipt_times += (asset_evidence["latest_readback_utc"],)
     require(all(utc_instant(value) <= observed for value in reviewed_receipt_times), TIME_HOLD)
     supported = check_capacity(documents.get("staffing_capacity"), authority, pins, not_before=not_before, now=now)
     return {

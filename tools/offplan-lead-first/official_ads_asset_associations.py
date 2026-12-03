@@ -23,6 +23,7 @@ ASSET_FIELDS = (
     "business_message_asset.whatsapp_info.phone_number", "lead_form_asset.privacy_policy_url",
 )
 ASSET_NAME = re.compile(fr"customers/{CUSTOMER}/assets/[1-9][0-9]{{0,18}}")
+LINK_STATUSES = {"ENABLED", "PAUSED", "REMOVED"}
 CAPTURE_SCHEMA = "bsre.offplan.ads-asset-association-search.v1"
 
 
@@ -70,11 +71,15 @@ def prepare(scope, scope_pin, review, review_pin, capture=None):
                         for group, (_, parent) in groups.items()}
     assets, counts = linked_assets(capture["requests"], initial, parents, parent_for_group, ads)
     values = sorted(assets)
-    result["requests"] = {
-        f"asset_details_{offset // 100 + 1}": search_request(CUSTOMER, "asset", ASSET_FIELDS,
-            in_scope("asset.resource_name", values[offset:offset + 100]))
+    asset_batches = {
+        f"asset_details_{offset // 100 + 1}": values[offset:offset + 100]
         for offset in range(0, len(values), 100)
     }
+    result["requests"] = {
+        key: search_request(CUSTOMER, "asset", ASSET_FIELDS, in_scope("asset.resource_name", batch))
+        for key, batch in asset_batches.items()
+    }
+    result["asset_resource_names_by_request"] = asset_batches
     result["association_counts"] = counts
     result["distinct_account_owned_assets"] = len(assets)
     result["association_observed_at_utc"] = capture["observed_at_utc"]
@@ -98,6 +103,11 @@ def linked_assets(captured, initial, parents, parent_for_group, ads):
             field_type = relation["fieldType"]
             require(isinstance(asset, str) and ASSET_NAME.fullmatch(asset) and isinstance(field_type, str)
                     and re.fullmatch(r"[A-Z][A-Z0-9_]*", field_type), "Unresolved external asset or unknown field type")
+            # ProtoJSON can omit the default false value on the RSA view.
+            if key == "rsa_assets":
+                require(type(relation.get("enabled", False)) is bool, "Unresolved RSA asset link status")
+            else:
+                require(relation.get("status") in LINK_STATUSES, "Unresolved asset link status")
             owner_prefix = ""
             if key == "account_assets":
                 require(str(wrapper["customer"]["id"]) == CUSTOMER, "Asset association belongs to another account")
