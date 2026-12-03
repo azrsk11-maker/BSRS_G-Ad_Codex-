@@ -11,6 +11,7 @@ import sys
 from urllib.parse import urlsplit
 
 from check_ads_settings_readback import read_plan, require
+import check_hosted_native_routes as hosted_routes
 from check_hosted_native_routes import LOCALES, OTHER_GATES, SITE, UAE, INDIA, VIEW, digest
 from check_uae_activation_scope import timestamp as hosted_timestamp
 from localized_privacy_evidence import LOCALIZED_PRIVACY_ROUTES, verify_localized_privacy
@@ -29,6 +30,10 @@ finally:
 
 
 HOSTED_DOCUMENTS = ("hosted_route_receipt", "hosted_cutover", "candidate_delivery", "approved_privacy", "published_privacy")
+HOSTED_ROUTE_ORIGINAL_DOCUMENTS = (
+    "hosted_native_inventory", "hosted_anonymous_capture", "hosted_route_review", "hosted_route_forward",
+)
+HOSTED_ROUTE_DRAFT_DOCUMENTS = ("hosted_native_draft_batch", "hosted_native_draft_scope")
 MEASUREMENT_DOCUMENTS = ("hosted_measurement_checks", "provider_configuration", "provider_configuration_receipt")
 INDIA_MEASUREMENT_DOCUMENTS = ("india_provider_configuration", "india_provider_configuration_receipt")
 GTM_PUBLICATION_DOCUMENTS = ("gtm_live_export", "gtm_live_observation", "gtm_original_capture")
@@ -116,9 +121,9 @@ def _fields(row, fields, label):
     return row
 
 
-def _document(documents, pins, name):
+def _document(documents, pins, name, *, value_type=dict):
     require(isinstance(documents, dict) and isinstance(pins, dict)
-            and isinstance(documents.get(name), dict) and digest(pins.get(name)),
+            and isinstance(documents.get(name), value_type) and digest(pins.get(name)),
             f"Pinned {name} evidence is required")
     return documents[name]
 
@@ -205,6 +210,26 @@ def _check_existing_route_receipt(receipt, selected, earliest, latest, release):
     require(earliest <= native_observed <= web_observed <= latest,
             "Hosted native and public observations are outside the review window or out of sequence")
     return public, native_observed, web_observed
+
+
+def _replay_route_receipt(documents, pins, receipt, web_observed, release):
+    inventory_name, capture_name, review_name, archive_name = HOSTED_ROUTE_ORIGINAL_DOCUMENTS
+    inventory, capture, review = (_document(documents, pins, name)
+                                  for name in (inventory_name, capture_name, review_name))
+    archive = _document(documents, pins, archive_name, value_type=bytes)
+    draft_inputs = {name: _document(documents, pins, name) for name in HOSTED_ROUTE_DRAFT_DOCUMENTS
+                    if name in documents or name in pins}
+    names = (*HOSTED_ROUTE_ORIGINAL_DOCUMENTS, *draft_inputs)
+    require(len({pins[name] for name in names}) == len(names), "Hosted route sources must be distinct")
+    version, assets = hosted_routes.read_release_assets(archive, release.forward_sha256)
+    require(version == release.forward_version, "Hosted route archive version must match the forward release")
+
+    batch_name, scope_name = HOSTED_ROUTE_DRAFT_DOCUMENTS
+    replayed = hosted_routes.verify(
+        inventory, draft_inputs.get(batch_name), capture, review, version, assets, release.forward_sha256,
+        draft_scope=draft_inputs.get(scope_name), draft_scope_sha256=pins.get(scope_name), now=web_observed,
+    )
+    require(replayed == receipt, "Hosted route receipt differs from the verified original evidence")
 
 
 def _delivery(delivery, selected, public, *, release, scope_sha256, route_receipt_sha256, cutover_at,
@@ -344,7 +369,7 @@ def _installed_preimage(cutover, earliest, cutover_at):
     return preimage["observed_at_utc"]
 
 
-def verify_hosted_evidence(documents, pins, ads, *, not_before, now, release=R7_RELEASE):
+def verify_hosted_evidence(documents, pins, ads, *, not_before, now, release=R7_RELEASE, require_original=False):
     """Bind authenticated cutover, current delivery and public disclosures to reconciled routes."""
     earliest, latest = _bounds(not_before, now)
     selected = _selected_routes(ads)
@@ -353,6 +378,8 @@ def verify_hosted_evidence(documents, pins, ads, *, not_before, now, release=R7_
     delivery = _document(documents, pins, "candidate_delivery")
     receipt_sha256 = pins["hosted_route_receipt"]
     public, native_observed, web_observed = _check_existing_route_receipt(receipt, selected, earliest, latest, release)
+    if require_original:
+        _replay_route_receipt(documents, pins, receipt, web_observed, release)
     cutover_observed = _observation(cutover, {
         "schema", "site_origin", "scope_sha256", "hosted_route_receipt_sha256", "installed_version",
         "installed_archive_sha256", "cutover_at_utc", "cache_opcache_verified", "receipt_lock_verified", "rollback",

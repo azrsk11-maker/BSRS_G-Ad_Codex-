@@ -9,6 +9,7 @@ from unittest import TestCase
 from unittest.mock import patch
 
 import check_current_offplan_release as checker
+import check_hosted_native_routes as native_hosted
 import check_offplan_url_options as url_options
 import release_review_hosted as hosted_review
 from check_ads_settings_readback import read_plan
@@ -24,7 +25,7 @@ from test_release_review_conversion_goals import goal_capture_fixture
 from test_release_review_discovery import discovery_document
 from test_release_review_ga4_imports import ga4_capture_fixture
 from test_release_review_hosted import fixture as hosted_fixture
-from test_release_review_hosted import gtm_publication_fixture
+from test_release_review_hosted import gtm_publication_fixture, original_route_documents
 from test_release_review_provider_health import native_health_captures
 
 
@@ -85,8 +86,12 @@ class CurrentOffplanReleaseTests(TestCase):
         self.review = self.root / "review.json"
 
     def write(self, name, data):
-        raw = json.dumps(data, sort_keys=True).encode("utf-8")
-        (self.root / (name + ".json")).write_bytes(raw)
+        if name == "hosted_route_forward":
+            raw = data
+            (self.root / "hosted_route_forward.zip").write_bytes(raw)
+        else:
+            raw = json.dumps(data, sort_keys=True).encode("utf-8")
+            (self.root / (name + ".json")).write_bytes(raw)
         return sha256(raw).hexdigest()
 
     def make_review(self, documents, *, scope="fixture", release=checker.R7_RELEASE):
@@ -224,6 +229,8 @@ class CurrentOffplanReleaseTests(TestCase):
         inputs[checker.PROVIDER_HEALTH_DOCUMENT] = {}
         inputs.update(dict.fromkeys(checker.NATIVE_HEALTH_DOCUMENTS, {}))
         inputs[checker.DISCOVERY_DOCUMENT] = {}
+        inputs.update(dict.fromkeys(checker.HOSTED_ROUTE_ORIGINAL_DOCUMENTS, {}))
+        inputs["hosted_route_forward"] = b"synthetic pinned archive"
         for scope in ("fixture", "business"):
             pin, pins = self.make_review(inputs, scope=scope)
             with (patch.object(checker, "R7_SHA256", pins["technical_preflight"]),
@@ -240,6 +247,16 @@ class CurrentOffplanReleaseTests(TestCase):
             self.assertEqual(result["postlaunch"]["status"], "AWAITING_GENUINE_PAID_EVIDENCE")
             self.assertIs(result["prelaunch_evidence_matched"], scope == "business")
             self.assert_no_authority(result)
+
+    def add_original_hosted_sources(self, documents, release):
+        originals, assets = original_route_documents(documents["hosted_route_receipt"], release)
+        documents.update(originals)
+
+        def supplied_archive(raw, expected):
+            self.assertEqual((raw, expected), (originals["hosted_route_forward"], release.forward_sha256))
+            return release.forward_version, assets
+
+        self.enterContext(patch.object(native_hosted, "read_release_assets", side_effect=supplied_archive))
 
     def full_prelaunch_fixture(self, release=checker.R7_RELEASE):
         self.now = checker.instant(utc("19:50:00"))
@@ -282,6 +299,7 @@ class CurrentOffplanReleaseTests(TestCase):
         )
         inputs[checker.PROVIDER_HEALTH_DOCUMENT] = healthy_provider(ads, {checker.UAE: config_pin})
         self.bind_native_health(inputs)
+        self.add_original_hosted_sources(inputs, release)
         return inputs
 
     def test_business_release_holds_without_saved_budget_search(self):
@@ -591,6 +609,21 @@ class CurrentOffplanReleaseTests(TestCase):
         self.assertEqual(report["prelaunch"]["measurement_configuration"]["status"], "MATCHED")
         self.assertEqual(report["postlaunch"]["status"], "HOLD")
         self.assert_no_authority(report)
+
+    def test_business_requires_original_hosted_documents_for_both_windows(self):
+        release = checker.PHONE_RELEASE
+        docs = self.full_prelaunch_fixture(release)
+        capture_pin = self.bind_native_gtm(docs)
+        _, pins = self.make_review(docs, scope="business", release=release)
+        self.add_paid(docs, pins, checker.UAE, 1000, release=release)
+        del docs["hosted_anonymous_capture"]
+        pin, _ = self.make_review(docs, scope="business", release=release)
+        with patch.object(hosted_review, "GTM_CAPTURE_SHA256", capture_pin):
+            held = self.report(pin)
+        for result in (held["prelaunch"]["hosted_routes"], held["postlaunch"]):
+            self.assertEqual(result["status"], "HOLD")
+            self.assertEqual(result["missing"], ["hosted_anonymous_capture"])
+        self.assert_no_authority(held)
 
     def add_paid(self, docs, pins, route, budget, *, release=checker.R7_RELEASE):
         india = route == checker.INDIA
