@@ -132,7 +132,29 @@ ${uuidGuard}`);
   replace(lead, `        const headers = requestHeaders(retry, attemptPermission);
         if (indiaRecovery && attemptProof) headers['X-BSRE-India-Receipt-Proof'] = attemptProof;
         const response = await window.fetch(endpoint, { method: 'POST', headers, credentials: 'same-origin', body: attemptBody, signal: controller.signal });`);
+  const validationFailure = "          if ([400, 422].includes(response.status) && result.accepted === false && result.code === 'VALIDATION_FAILED') {";
+  replace(validationFailure, `          const firstNativeRefusal = indiaRecovery && !retry && response.redirected === false
+            && response.url === endpoint && result?.accepted === false;
+          const refusal = firstNativeRefusal ? {
+            403: ['CSRF_FAILED', false, 'The secure session check stopped this enquiry. Reload the page before submitting again.'],
+            413: ['PAYLOAD_TOO_LARGE', false, 'The enquiry details exceed the form limit. Shorten them before submitting again.'],
+            415: ['UNSUPPORTED_MEDIA_TYPE', false, 'The secure form could not send these details. Reload the page before submitting again.'],
+            429: ['RATE_LIMITED', true, 'The site is receiving too many requests. Wait before submitting again.'],
+          }[response.status] : null;
+          const stoppedBeforeStage = refusal && result.code === refusal[0] && result.retryable === refusal[1];
+          const invalid = [400, 422].includes(response.status) && result?.accepted === false && result.code === 'VALIDATION_FAILED';
+          if (stoppedBeforeStage || (invalid && (!indiaRecovery || firstNativeRefusal))) {`);
   replace("            requestId = ''; attemptBody = '';", "            if (indiaRecovery) clearIndiaReceiptMarker();\n            requestId = ''; attemptBody = '';");
+  const validationMessage = "            showStatus(status, 'The service rejected these details before accepting the enquiry.";
+  replace(validationMessage, `            if (stoppedBeforeStage) {
+              showStatus(status, refusal[2], 'error'); return;
+            }
+${validationMessage}`);
+  const conflictResponse = "          if (response.status === 409 && result.code === 'REQUEST_ID_CONFLICT') {";
+  replace(conflictResponse, `          if (indiaRecovery && retry && invalid) {
+            showStatus(status, indiaReceiptUnconfirmed, 'error'); return;
+          }
+${conflictResponse}`);
   replace('        completed = true;\n        attemptBody', '        if (indiaRecovery) clearIndiaReceiptMarker();\n        completed = true;\n        attemptBody');
   return code;
 }

@@ -42,7 +42,7 @@ test('the immutable native India input derives exactly and rejects generic lead 
   assert.equal(digest(readFileSync(archive)), '8d79dc4e8c3a2b831d40ce46690ce2e2339bc1803068d046402153ea203abbea');
   const original = extract('en-IN/lead.js');
   assert.equal(digest(original), '73829d0e009b91a732abe09a8e253880169bb570914f141da508400393a40941');
-  assert.equal(digest(buildIndiaReceiptClientCandidate(original)), '7f3c84e0a69e38db401e6d579cc50ab628d16d1734be1afb24b0d863ffdde56b');
+  assert.equal(digest(buildIndiaReceiptClientCandidate(original)), 'c27ad2a2904fbc7b0271e9adbe6e5a9332a38cab7aa2ac17437a7fcebf0d5bc6');
   assert.throws(() => buildIndiaReceiptClientCandidate(extract('lead.js')), /SOURCE_CHANGED/);
   assert.throws(() => buildIndiaReceiptClientCandidate(Buffer.concat([original, Buffer.from('\n')])), /SOURCE_CHANGED/);
 });
@@ -53,7 +53,7 @@ function choice(analytics, advertising, known = true) {
     preferences: {analytics, ad_measurement: advertising, personalization: false}};
 }
 
-function fixture({lose = true, proofUnavailable = () => false, statusHold = false, rejectFirst = false} = {}) {
+function fixture({lose = true, proofUnavailable = () => false, statusHold = false, rejectFirst = false, leadRefusal = () => null} = {}) {
   const original = extract('en-IN/lead.js');
   const client = buildIndiaReceiptClientCandidate(original);
   const originalId = randomUUID();
@@ -105,7 +105,8 @@ function fixture({lose = true, proofUnavailable = () => false, statusHold = fals
         const request = {url: parsed.pathname, value, wire: options.body, proof: options.headers[leadProofHeader],
           retry: options.headers['X-BSRE-Consent-Retry'], decision: options.headers['X-BSRE-Consent-Decision']};
         requests.push(request);
-        const response = (status, body) => ({status, ok: status >= 200 && status < 300, json: async () => body});
+        const response = (status, body, attributes = {}) => ({status, ok: status >= 200 && status < 300,
+          url: parsed.href, redirected: false, json: async () => body, ...attributes});
         if (parsed.pathname === proofPath || parsed.pathname === statusPath) {
           assert.equal(request.proof, undefined);
           assert.equal(request.decision, 'none');
@@ -114,7 +115,9 @@ function fixture({lose = true, proofUnavailable = () => false, statusHold = fals
         }
         if (parsed.pathname === proofPath) {
           assert.deepEqual(value, {page_proof: bootstrap});
-          return await proofUnavailable() ? response(503, {}) : response(200, {request_id: originalId, proof, expires_in: 900});
+          const unavailable = await proofUnavailable();
+          return unavailable ? response(unavailable === true ? 503 : unavailable, {})
+            : response(200, {request_id: originalId, proof, expires_in: 900});
         }
         if (parsed.pathname === statusPath) {
           assert.deepEqual(value, {proof});
@@ -127,6 +130,8 @@ function fixture({lose = true, proofUnavailable = () => false, statusHold = fals
         assert.equal(value.marketing_consent, false);
         assert(!Object.keys(value).some(key => /proof/i.test(key)) && !request.wire.includes(bootstrap) && !request.wire.includes(proof));
         if (request.proof !== undefined) assert(request.proof === proof && value.request_id === originalId);
+        const refusal = leadRefusal(request);
+        if (refusal) return response(...refusal);
         if (rejectFirst) {
           rejectFirst = false;
           return response(422, {accepted: false, code: 'VALIDATION_FAILED'});
@@ -169,6 +174,68 @@ test('lost acknowledgement retries the one native body and proof in the same doc
   assert.equal(doc.store.size, 0);
   assert.equal(doc.status.dataset.state, 'success');
   assert.equal(eventCount(doc), 0);
+});
+
+test('known first native refusals release the marker and permit a fresh document without a duplicate', exactArchive, async t => {
+  for (const [status, code, retryable] of [[403, 'CSRF_FAILED', false], [413, 'PAYLOAD_TOO_LARGE', false],
+    [415, 'UNSUPPORTED_MEDIA_TYPE', false], [429, 'RATE_LIMITED', true]]) {
+    await t.test(code, async () => {
+      let proofCalls = 0, leads = 0;
+      const {page, requests, receipts} = fixture({lose: false,
+        proofUnavailable: () => ++proofCalls === 1 && 403,
+        leadRefusal: () => ++leads === 1 ? [status, {accepted: false, code, retryable}] : null});
+      const initial = page();
+      await initial.submit();
+      assert.equal(initial.status.dataset.state, 'error');
+      assert.deepEqual(routes(requests), [proofPath, leadPath]);
+      assert.equal(receipts.size, 0);
+      assert.equal(initial.store.size, 0);
+      const fresh = page({store: initial.store});
+      await fresh.submit();
+      assert.deepEqual(routes(requests), [proofPath, leadPath, proofPath, leadPath]);
+      assert.notEqual(requests[1].value.request_id, requests[3].value.request_id);
+      assert.equal(receipts.size, 1);
+      assert.equal(fresh.status.dataset.state, 'success');
+    });
+  }
+});
+
+test('a retry refusal cannot clear an earlier ambiguous India submission', exactArchive, async t => {
+  for (const [status, code] of [[403, 'CSRF_FAILED'], [400, 'VALIDATION_FAILED']]) {
+    await t.test(code, async () => {
+      const {page, requests, receipts, proof} = fixture({
+        leadRefusal: request => request.retry ? [status, {accepted: false, code, retryable: false}] : null});
+      const initial = page();
+      await initial.submit();
+      await initial.submit();
+      assert.deepEqual(routes(requests), [proofPath, leadPath, leadPath]);
+      assert.equal(requests[1].wire, requests[2].wire);
+      assert.deepEqual([...initial.store], [[marker, proof]]);
+      assert.equal(receipts.size, 1);
+      const fresh = page({store: initial.store});
+      await fresh.submit();
+      assert.deepEqual(routes(requests), [proofPath, leadPath, leadPath, statusPath]);
+      assert.equal(receipts.size, 1);
+      assert.equal(fresh.status.dataset.state, 'success');
+    });
+  }
+});
+
+test('unknown, redirected, or mismatched native refusals keep the pending marker', exactArchive, async () => {
+  const exact = [403, {accepted: false, code: 'CSRF_FAILED', retryable: false}];
+  for (const refusal of [
+    [...exact, {redirected: true}],
+    [...exact, {url: origin + rest + 'other'}],
+    [403, {accepted: false, code: 'CSRF_FAILED', retryable: true}],
+    [403, {accepted: false, code: 'UNKNOWN', retryable: false}],
+    [503, {accepted: false, code: 'NOT_CONFIGURED', retryable: false}],
+  ]) {
+    const {page, requests, proof} = fixture({leadRefusal: () => refusal});
+    const initial = page();
+    await initial.submit();
+    assert.deepEqual(routes(requests), [proofPath, leadPath]);
+    assert.deepEqual([...initial.store], [[marker, proof]]);
+  }
 });
 
 test('fresh blank granted page uses status only and never releases an earlier conversion', exactArchive, async () => {

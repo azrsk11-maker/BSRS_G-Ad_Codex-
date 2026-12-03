@@ -1,6 +1,8 @@
 ## India English receipt recovery · 3 December 2026
 
-The default-off India English candidate binds a fresh receipt to the published native page, the shared intake session and the exact durable capture. It preserves the signed v1 body, consent evidence and the existing capture schema. Receipt verification reads the scoped marker before using the signed status transport. Production remains unchanged. The combined native transaction and hosted release gates require separate evidence.
+The default-off India English candidate binds a fresh receipt to the published native page, the shared intake session and the exact durable capture. It preserves the signed v1 body, consent evidence and the existing capture schema. Receipt verification reads the scoped marker before using the signed status transport. Local WordPress and InnoDB proved the status lookup and marker-write rollback. Hosted release remains separate.
+
+A definitive first intake rejection can clear the pending marker so a visitor can reload after a stale session or try again after rate limiting. An error on a retry after an uncertain acknowledgement leaves the original attempt in place.
 
 ## Receipt recovery for the German and regional English pages · 3 December 2026
 

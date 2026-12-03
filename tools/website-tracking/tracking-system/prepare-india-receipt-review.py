@@ -32,7 +32,7 @@ DERIVED = {
     "store": "d8929e032b5b34168a7182a28d166356c668f00aada1860943e0c7e003768938",
     "parent": "451962e0062d659e89b06912181306fb64e8030b547f7439b01aa4d0626c83e6",
     "presentation": "62b22ddf4ef8d7dbbfb322705d7e78b4b08b92dfbe18ba0573dc53bb177ce079",
-    "client": "7f3c84e0a69e38db401e6d579cc50ab628d16d1734be1afb24b0d863ffdde56b",
+    "client": "c27ad2a2904fbc7b0271e9adbe6e5a9332a38cab7aa2ac17437a7fcebf0d5bc6",
 }
 LOADER = "bsre-india-receipt-recovery.php"
 HANDLER = "india-receipt-recovery-wordpress.php"
