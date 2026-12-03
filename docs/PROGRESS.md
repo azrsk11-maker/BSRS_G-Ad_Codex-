@@ -1,3 +1,7 @@
+## Canonical UAE receipt recovery candidate · 3 December 2026
+
+The existing opt-in receipt-recovery builder now accepts the exact canonical Enquiries 0.2.35-r2 client as well as the pinned older source. The older candidate reproduces byte for byte. The recovery candidate keeps a short-lived session-bound proof in tab storage and checks the previous receipt after reload rather than resending the lead body. Recovery itself emits no measurement. Stock WordPress and the saved receiver require separate signed capability and release review before rollout. [Isolated recovery contract](../tools/staging-lab/README.md#client-interop)
+
 ## Original UAE Ads URL-option inventory replay · 3 December 2026
 
 The read-only request generator and replay cover the advertiser, UAE Buyers campaign, both ad groups, ads and positive keyword criteria. The replay checks native field masks, pagination and scope before projecting original URL options for review. Protected resale rows remain in the inventory. Authorized provider acquisition and the separate action-window release checks remain open. [Replay instructions](../tools/offplan-lead-first/README.md#replay-the-original-uae-url-option-search-evidence)
