@@ -1,3 +1,7 @@
+## Five existing ready-property drafts verified through import and rollback · 3 December 2026
+
+[The isolated exchange](audit/first30-ready-legacy-exchange-2026-12-03.md) verified the five exact contact-correction drafts, including line-ending and rendered-link preservation. Selected receipts now cover 189 of 300 editorial briefs, including 19 ready-property drafts. The READY-004 edit remains withdrawn. Four separate resale-link proposals still await exact review.
+
 ## Three neighbourhood resale drafts · 3 December 2026
 
 [Arabian Ranches, City Walk and Palm Jumeirah](audit/ready-neighbourhood-buyer-guides-013-015-2026-12-03.md) bring isolated coverage to 14 ready-property drafts. All 11 earlier records reproduced exactly. Selected receipts now cover 184 of the 300 editorial briefs, with 21 documented holds. Factual review and hosted acceptance remain open.
