@@ -7,7 +7,7 @@ import check_offplan_ad_destinations as destinations
 import check_staffed_schedules as schedules
 import test_offplan_activation_scope as activation_fixture
 from release_review_ads import (
-    ADS_RECEIPT_DOCUMENTS, BUDGET_SCHEMA, BUDGET_SOURCE, STAGED_CHILDREN_DOCUMENT, check_staged, verify_ads_evidence,
+    ADS_RECEIPT_DOCUMENTS, BUDGET_SCHEMA, BUDGET_SOURCE, check_staged, verify_ads_evidence,
 )
 from release_review_budget_search import PAUSED_BUDGET_SEARCH, SCHEMA, SOURCE, prepare_budget_request
 
@@ -119,7 +119,6 @@ def evidence(*countries, protected_child_at=None):
                           "target_option": "Presence: People in or regularly in your included locations"},
         }
     return {**documents, "ads_account_settings": settings, "ads_account_reference": fixture.reference,
-            STAGED_CHILDREN_DOCUMENT: children,
             "ads_campaign_details": campaign_details}
 
 

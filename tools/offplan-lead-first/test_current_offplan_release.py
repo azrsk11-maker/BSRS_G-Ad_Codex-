@@ -774,13 +774,16 @@ class CurrentOffplanReleaseTests(TestCase):
         fixture = activation_fixture.OffplanActivationScopeTest()
         fixture.setUp()
         settings, groups, scope = fixture.fixture("serving", *docs["ads_scope"]["markets"])
+        _, staged_groups, _ = fixture.fixture("staged", *scope["markets"])
         self.assertEqual(scope, docs["ads_scope"])
         settings["captured_at_utc"] = utc("19:47:30")
         for capture in groups.values():
             capture["captured_at_utc"] = utc("19:48:00")
         settings_name, groups_name = checker.SERVING_SCOPE_DOCUMENTS
-        docs.update({settings_name: settings, groups_name: groups})
-        pins.update({name: self.write(name, docs[name]) for name in checker.SERVING_SCOPE_DOCUMENTS})
+        original_captures = {settings_name: settings, groups_name: groups,
+                             checker.STAGED_CHILDREN_DOCUMENT: staged_groups}
+        docs.update(original_captures)
+        pins.update({name: self.write(name, data) for name, data in original_captures.items()})
         serving = {**docs["ads_staged"], "stage": "serving", "earliest_readback_utc": utc("19:47:30"),
                    "latest_readback_utc": utc("19:48:00"),
                    "settings_capture_sha256": pins[settings_name],
