@@ -1,3 +1,7 @@
+## All 20 finance drafts verified in isolation · 3 December 2026
+
+[The final eight briefs](audit/final-finance-buyer-guides-2026-12-03.md) completed isolated coverage of the 20 finance drafts, including all 12 prior records and scoped rollback. Selected receipts now cover 170 of the 300 editorial briefs, with 21 documented holds. The three off-plan subject guides retain their recorded resale link for a completed-property comparison pending [owner decision #261](https://github.com/azrsk11-maker/BSRS_G-Ad_Codex-/issues/261). Qualified factual, legal and hosted review remain open.
+
 ## Six mortgage preparation guides · 3 December 2026
 
 [Six mortgage briefs](audit/mortgage-buyer-guides-2026-12-03.md) passed a cumulative isolated exchange of 12 finance drafts, including exact reproduction of six prior drafts and scoped rollback. Selected receipts now cover 162 of the 300 editorial briefs, with 21 documented holds. Qualified review and hosted acceptance remain open.
