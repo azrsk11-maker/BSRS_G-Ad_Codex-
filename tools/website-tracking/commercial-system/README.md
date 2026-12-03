@@ -159,6 +159,18 @@ The trusted operating process authenticates the source custodian, verifies that 
 node --test tools/website-tracking/commercial-system/weekly-report.test.mjs
 ```
 
+## Weekly commission settlement review
+
+Use `weeklyCommercialReportWithSettlement(input, policy, options)` for reporting actual collections. This entry point requires the reviewed settlement extract in addition to the existing Finance policy and canonical posting crosswalk. The original prototype keeps its prior output when the settlement option is omitted.
+
+Pass `options.settlement = {reviewBytes, approvedReviewSha256, evidenceBytes}`. The independent Finance reviewer supplies the exact review digest through a protected channel. The review document has schema `bsre-weekly-finance-settlement-review-v1`, `approval_ref`, `source_ref`, `complete`, `coverage_from_utc`, `coverage_to_utc`, `evidence_as_of_utc`, `reviewed_at_utc`, `valid_until_utc` and `evidence_sha256`. It covers the same completed Dubai week and must be valid at the report clock.
+
+For each canonical collection posting in that week, the evidence extract contains `posting_ref`, `posting_sha256`, `transaction_ref`, `kind`, `evidence_ref`, `evidence_at_utc` and `settled_gross_commission_minor`. The hash uses `segmentFinanceInputHash` over the exact canonical posting after alias reconciliation. The reviewed UTC timestamp matches the posting instant through microseconds. The evidence reference identifies the authoritative settlement or adjustment line once. A separately reviewed empty week can have an empty extract.
+
+`SETTLED_COMMISSION_RECEIPT` requires a positive settled gross amount matching the canonical posting. `POSTED_REFUND_OR_COST_ADJUSTMENT` requires zero gross and a supported refund or cost amount. A contract, invoice, payable or expected commission cannot provide either kind of evidence. The settlement result counts posting lines. The existing report separately counts distinct transactions that received commission cash. Incomplete, stale, changed or mismatched evidence holds the calculation before it reports cash amounts.
+
+Finance still owns source authenticity, posting classification and business policy. The local result contains aggregate counts and evidence digests. Keep the underlying Finance extract and actual figures private.
+
 ## Weekly accepted enquiry classification
 
 Pass `enquiries` to `weeklyCommercialReport` for the enquiry counts in Master Plan sections 7 and 19. The option uses `{reviewBytes, approvedReviewSha256, acceptedBytes, classificationBytes}` for one complete Dubai week. Omit it to keep the existing report shape. Pass `null` to request an explicit unavailable result.
