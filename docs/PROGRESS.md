@@ -2,7 +2,7 @@
 
 The untouched French route reproduced a duplicate when an enquiry was resubmitted from a fresh page after the first response was lost. The held regional sidecar binds the proof to the existing country session and exact route, and checks stored capture ownership before a receiver status lookup. The normal version-1 intake and UAE canonical recovery are unchanged. Regional browser and hosted acceptance remain separate. [Regional receipt contract](../tools/staging-lab/README.md#regional-receipt-status)
 
-The native French fixture recovered the original pending receipt through one signed status lookup. A German endpoint using its own valid CSRF and the same tab cookie rejected the French proof before contacting the receiver. French and Traditional Chinese client derivations are pinned to their exact source assets. They require a future reviewed native opt-in and CSP mount.
+The native French fixture recovered the original pending receipt through one signed status lookup. A German endpoint using its own valid CSRF and the same tab cookie rejected the French proof before contacting the receiver. The regional mount composes on the exact UAE review and limits the two localized clients and CSP additions to opt-in French and Traditional Chinese pages. The held rollback restores the UAE-mounted PHP preimages without replacing the shared sidecar. Independent and hosted review remain required.
 
 ## UAE buyer contact window review · 3 December 2026
 

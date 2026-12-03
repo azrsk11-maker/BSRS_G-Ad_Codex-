@@ -17,8 +17,18 @@ function enabled(): bool
 
 function register_routes(): void
 {
-    if (!enabled()) return;
-    foreach (array_keys(Intake\OFFPLAN_COUNTRY_PATHS) as $path) {
+    if (enabled()) register_country_routes(array_keys(Intake\OFFPLAN_COUNTRY_PATHS));
+}
+
+function register_mounted_routes(): void
+{
+    if (enabled()) register_country_routes(['/off-plan-dubai-fr-fr/', '/off-plan-dubai-zh-hant-tw/']);
+}
+
+function register_country_routes(array $paths): void
+{
+    foreach ($paths as $path) {
+        if (!isset(Intake\OFFPLAN_COUNTRY_PATHS[$path])) continue;
         foreach (['proof', 'status'] as $operation) {
             register_rest_route('bsre/v1', Intake\offplan_country_rest_suffix($path, 'receipt-recovery/' . $operation), [
                 'methods' => 'POST',
