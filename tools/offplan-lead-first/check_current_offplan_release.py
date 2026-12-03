@@ -15,8 +15,9 @@ from check_offplan_activation_scope import MATCHED as ADS_SCOPE_MATCHED, verify 
 from check_offplan_ad_destinations import DUBAI, verify as verify_ad_destinations
 from check_offplan_url_options import SCHEMA_V2 as URL_OPTIONS_V2, verify as verify_url_options
 from release_review_ads import (
-    ADS_DOCUMENTS, PAUSED_SCHEDULE_SEARCH, STAGED_CHILDREN_DOCUMENT, check_budget_assignments,
-    latest_campaign_detail_time, planned_scope, read_time as read_ads_time, verify_ads_evidence,
+    ADS_DOCUMENTS, PAUSED_SCHEDULE_SEARCH, SERVING_CAMPAIGN_DETAILS_DOCUMENT, STAGED_CHILDREN_DOCUMENT,
+    check_budget_assignments, latest_campaign_detail_time, planned_scope, read_time as read_ads_time,
+    verify_ads_evidence, verify_serving_campaign_details,
 )
 from release_review_assets import (
     DOCUMENT as INHERITED_ASSETS_DOCUMENT, SERVING_DOCUMENT as SERVING_INHERITED_ASSETS_DOCUMENT,
@@ -97,7 +98,7 @@ DOCUMENTS = (
     set(KEYWORD_URL_DOCUMENTS) | set(KEYWORD_STATE_DOCUMENTS) | {SERVING_KEYWORD_DOCUMENT} |
     {STAGED_CHILDREN_DOCUMENT, SERVING_BUDGET_DOCUMENT, PAUSED_BUDGET_SEARCH, SERVING_BUDGET_SEARCH,
      NEGATIVE_INVENTORY_DOCUMENT, CONVERSION_GOAL_DOCUMENT, GA4_IMPORT_DOCUMENT, INHERITED_ASSETS_DOCUMENT,
-     SERVING_INHERITED_ASSETS_DOCUMENT,
+     SERVING_INHERITED_ASSETS_DOCUMENT, SERVING_CAMPAIGN_DETAILS_DOCUMENT,
      AUTOMATION_DOCUMENT, SUBSCRIPTION_SEARCH, MANAGER_LINK_SEARCH, PAUSED_SCHEDULE_SEARCH}
 )
 MAX_DOCUMENT_BYTES = 2_000_000
@@ -491,10 +492,13 @@ def verify_archived_postlaunch(documents, pins, ads, *, not_before, now, route, 
         configured_at=instant(configuration["configured_routes"][route]["observed_at_utc"]),
         live_gtm_version=live_gtm_version, require_native_budget=not fixture, require_original_scope=not fixture)
     if not fixture:
-        serving_ready_at = max(serving_window, instant(documents["ads_serving"]["latest_readback_utc"]),
-                               instant(documents["ads_serving_destinations"]["latest_ad_readback_utc"]))
+        serving_settings_at = instant(documents["ads_serving"]["latest_readback_utc"])
         paid_name = (INDIA_POSTLAUNCH_DOCUMENTS if route == INDIA else POSTLAUNCH_DOCUMENTS)[-1]
         click_at = instant(documents[paid_name]["paid_click"]["clicked_at_utc"])
+        serving_geography_at = verify_serving_campaign_details(documents, pins, not_before=serving_settings_at, now=click_at)
+        require(serving_settings_at <= serving_geography_at < click_at)
+        serving_ready_at = max(serving_window, serving_settings_at,
+                               instant(documents["ads_serving_destinations"]["latest_ad_readback_utc"]))
         serving_assets = verify_inherited_assets(documents, pins, document_name=SERVING_INHERITED_ASSETS_DOCUMENT,
                                                  not_before=serving_ready_at, now=click_at)
         require(serving_ready_at < instant(serving_assets["latest_readback_utc"]) <= click_at
@@ -506,7 +510,8 @@ def postlaunch_section(documents, pins, names, ads, *, not_before, now, fixture,
     needed = (*names, SERVING_BUDGET_DOCUMENT, *ADS_DOCUMENTS, *KEYWORD_URL_DOCUMENTS, NEGATIVE_INVENTORY_DOCUMENT,
               *KEYWORD_STATE_DOCUMENTS, SERVING_KEYWORD_DOCUMENT,
               *(() if fixture else (PAUSED_BUDGET_SEARCH, SERVING_BUDGET_SEARCH, AUTOMATION_DOCUMENT,
-                                    *SERVING_SCOPE_DOCUMENTS, *SERVING_AD_CAPTURES, SERVING_INHERITED_ASSETS_DOCUMENT)),
+                                    *SERVING_SCOPE_DOCUMENTS, *SERVING_AD_CAPTURES, SERVING_INHERITED_ASSETS_DOCUMENT,
+                                    SERVING_CAMPAIGN_DETAILS_DOCUMENT)),
               *(() if fixture and INHERITED_ASSETS_DOCUMENT not in pins else (INHERITED_ASSETS_DOCUMENT, *AUTHORITY_DOCUMENTS)),
               CONVERSION_GOAL_DOCUMENT, GA4_IMPORT_DOCUMENT, *HOSTED_DOCUMENTS,
               *(() if fixture else HOSTED_ROUTE_ORIGINAL_DOCUMENTS), DISCOVERY_DOCUMENT,

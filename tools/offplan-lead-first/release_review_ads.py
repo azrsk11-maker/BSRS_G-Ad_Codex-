@@ -1,11 +1,12 @@
-"""Bind reviewed paused Ads receipts without performing account operations."""
+"""Verify reviewed Ads readbacks without performing account operations."""
 
 from datetime import datetime, timedelta
 import json
 from pathlib import Path
 import re
 
-from check_ads_settings_readback import CAPTURE_TIME_FORMAT, SCHEDULES, read_plan, verify as verify_account_settings
+from check_ads_settings_readback import (CAPTURE_TIME_FORMAT, SCHEDULES, check_visible_search_settings, read_plan,
+                                         roster, verify as verify_account_settings)
 from check_offplan_activation_scope import MATCHED, PROTECTED_CHILD_STATES, STAGED_CHILD_CAPTURE, selected_groups
 from check_offplan_ad_destinations import DUBAI, HELD_GATES, LOCALES, SITE, capture_time, check_review, valid_digest
 from check_staffed_schedules import ZONE, exact_week
@@ -18,6 +19,7 @@ from release_review_budget_search import (
 ADS_RECEIPT_DOCUMENTS = ("ads_scope", "ads_staged", "ads_destination_review", "ads_destinations", "ads_schedule",
                          "ads_budget_assignments")
 ADS_DOCUMENTS = (*ADS_RECEIPT_DOCUMENTS, "ads_account_settings", "ads_account_reference", "ads_campaign_details")
+SERVING_CAMPAIGN_DETAILS_DOCUMENT = "ads_serving_campaign_details"
 STAGED_CHILDREN_DOCUMENT = "ads_staged_ad_groups"
 PAUSED_SCHEDULE_SEARCH = "ads_schedule_search"
 ADS_ACCOUNT_ROSTER_INVALID = "ADS_ACCOUNT_ROSTER_INVALID"
@@ -285,22 +287,28 @@ def check_campaign_geography(details, account, settings_rows, selected_pools):
             read_time(exclusions["captured_at_utc"], allow_milliseconds=True))
 
 
-def check_campaign_details(details, pins, staged, account, settings_rows, pools, selected, markets, not_before, now):
+def check_campaign_details(details, pins, receipt, account, settings_rows, pools, selected, markets, not_before, now,
+                           *, serving_settings_at=None):
+    serving = serving_settings_at is not None
+    detail_document = SERVING_CAMPAIGN_DETAILS_DOCUMENT if serving else "ads_campaign_details"
+    expected_status = "Enabled" if serving else "Paused"
     rows = campaign_detail_rows(details)
-    require(pin(pins.get("ads_campaign_details")) and details["account_id"] == account
+    require(pin(pins.get(detail_document)) and details["account_id"] == account
             and details["scope_sha256"] == pins["ads_scope"]
-            and details["settings_capture_sha256"] == staged["settings_capture_sha256"]
+            and details["settings_capture_sha256"] == receipt["settings_capture_sha256"]
             and rows.keys() == selected.keys(), ADS_CAMPAIGN_DETAIL_INVALID)
     observed_times = []
     for country, row in rows.items():
         pool, market = pools[country], markets[country]
         bidding, geography = row.get("bidding"), row.get("geography")
+        banner = row.get("no_ads_running_banner")
         require(row.get("account_id") == account and row.get("campaign_id") == pool["id"]
                 and row.get("campaign_name") == pool["name"] == market["campaign_name"]
                 and equal_count(row.get("average_daily_budget_aed"), pool["average_daily_budget_AED"])
-                and row.get("campaign_type") == "Search" and row.get("status_display") == "Paused"
+                and row.get("campaign_type") == "Search" and row.get("status_display") == expected_status
                 and row.get("capture_method") == CAMPAIGN_DETAIL_CAPTURE_METHOD
-                and row.get("no_ads_running_banner") is True and equal_count(row.get("provider_config_writes"), 0),
+                and (type(banner) is bool if serving else banner is True)
+                and equal_count(row.get("provider_config_writes"), 0),
                 ADS_CAMPAIGN_DETAIL_INVALID)
         require(isinstance(bidding, dict) and bidding.get("strategy") == market["bidding_label"]
                 and bidding.get("maximum_cpc_enabled") is True
@@ -309,11 +317,38 @@ def check_campaign_details(details, pins, staged, account, settings_rows, pools,
                 and isinstance(geography, dict) and geography.get("location") == market["country_name"]
                 and market["location_option"] == "PRESENCE_OR_REGULARLY_IN"
                 and geography.get("target_option") == PRESENCE_TARGET_OPTION, ADS_CAMPAIGN_DETAIL_INVALID)
-        observed_times.append(read_time(row["captured_at_utc"]))
+        observed_times.append(read_time(row["captured_at_utc"], allow_milliseconds=serving))
     selected_pools = {country: pools[country] for country in selected}
     observed_times.extend(check_campaign_geography(details, account, settings_rows, selected_pools))
     require(all(not_before <= observed <= now for observed in observed_times), "ADS_READBACK_WINDOW_INVALID")
+    if serving:
+        require(serving_settings_at < min(observed_times), "ADS_READBACK_WINDOW_INVALID")
     return max(observed_times)
+
+
+def verify_serving_campaign_details(documents, pins, *, not_before, now):
+    """Check enabled campaign settings and complete native location tables in the serving window."""
+    settings_name = "ads_serving_account_settings"
+    require(all(pin(pins.get(name)) for name in ("ads_scope", settings_name, SERVING_CAMPAIGN_DETAILS_DOCUMENT)),
+            ADS_CAMPAIGN_DETAIL_INVALID)
+    account, pools, selected, _, markets = _planned_scope(documents.get("ads_scope"))
+    serving, settings = documents.get("ads_serving"), documents.get(settings_name)
+    require(isinstance(serving, dict) and serving.get("status") == MATCHED and serving.get("stage") == "serving"
+            and serving.get("scope_match") is True and serving.get("launch_authorized") is False
+            and serving.get("account_id") == account and serving.get("scope_sha256") == pins["ads_scope"]
+            and serving.get("selected_markets") == sorted(selected)
+            and serving.get("settings_capture_sha256") == pins[settings_name], ADS_CAMPAIGN_DETAIL_INVALID)
+    require(isinstance(settings, dict), ADS_ACCOUNT_ROSTER_INVALID)
+    try:
+        by_id = roster(settings, account, enabled_campaign_ids={pools[country]["id"] for country in selected})
+        for country in selected:
+            check_visible_search_settings(by_id[pools[country]["id"]], markets[country])
+    except (AttributeError, KeyError, TypeError, ValueError):
+        raise ValueError(ADS_ACCOUNT_ROSTER_INVALID) from None
+    settings_at = read_time(settings["captured_at_utc"])
+    return check_campaign_details(documents.get(SERVING_CAMPAIGN_DETAILS_DOCUMENT), pins, serving,
+                                  account, list(by_id.values()), pools, selected, markets, not_before, now,
+                                  serving_settings_at=settings_at)
 
 
 def verify_ads_evidence(documents, pins, *, not_before, now, require_native_budget=False):
