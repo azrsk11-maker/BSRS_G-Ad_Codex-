@@ -1,3 +1,7 @@
+## Native visibility for the 360-slot portfolio · 3 December 2026
+
+The opt-in portfolio candidate binds only reviewed WordPress IDs with exact published routes and matching campaign, landing-page and manifest metadata. It adds page-level noindex and scopes core search, sitemap, navigation and REST collection exclusions while retaining direct access. The network-isolated portfolio check rehearses those behaviors on synthetic content without altering the existing off-plan candidate. Hosted crawler, theme and installed SEO output remain separate acceptance requirements. [Native WordPress visibility contract](../tools/native-wordpress/README.md#native-portfolio-visibility)
+
 ## Receiver shift evidence replay · 3 December 2026
 
 The daily replay checks the original pinned 2 December Apps Script run list, Marketing queue status and sender timing projections against the same staffed Dubai shift. It recomputed 108 completed runs, an upper bound of 540 attempts, no shift acceptances or sends, and 13 retained sender-side SENT states. Both local replays produced identical bytes. A changed source digest held. The original scope contains no opening carry-in, quota or inbox receipt, so 345-enquiry capacity remains unverified. No live read or write was needed for the replay. [Replay procedure](../tools/offplan-lead-first/README.md#replay-a-receiver-shift-for-capacity-review)

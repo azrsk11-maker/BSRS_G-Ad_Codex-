@@ -6,7 +6,10 @@ on:
       - '.github/workflows/native-portfolio-scale.yml'
       - 'tools/native-wordpress/native-page-manifest.json'
       - 'tools/native-wordpress/native-draft-writer.php'
+      - 'tools/native-wordpress/portfolio-discovery.php'
+      - 'tools/native-wordpress/query-exclusions.php'
       - 'tools/native-wordpress/tests/native-portfolio-scale-test.php'
+      - 'tools/native-wordpress/tests/native-portfolio-visibility-test.php'
       - 'tools/staging-lab/Dockerfile.portfolio-scale'
       - 'tools/staging-lab/isolation.php'
       - 'tools/staging-lab/portfolio-scale.sh'
@@ -31,7 +34,9 @@ jobs:
           test "$REPOSITORY_VISIBILITY" = public
           sh -n tools/staging-lab/portfolio-scale.sh
           php -l tools/native-wordpress/tests/native-portfolio-scale-test.php
-          sha256sum tools/native-wordpress/{native-draft-writer.php,native-page-manifest.json,tests/native-portfolio-scale-test.php}
+          php -l tools/native-wordpress/portfolio-discovery.php
+          php -l tools/native-wordpress/tests/native-portfolio-visibility-test.php
+          sha256sum tools/native-wordpress/{native-draft-writer.php,native-page-manifest.json,portfolio-discovery.php,query-exclusions.php,tests/native-portfolio-scale-test.php,tests/native-portfolio-visibility-test.php}
           docker build --file tools/staging-lab/Dockerfile.portfolio-scale --tag bsre-native-portfolio-scale .
       - name: Reconcile the 360 native drafts without network access
         run: |

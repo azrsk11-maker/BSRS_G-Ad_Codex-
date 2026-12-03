@@ -10,5 +10,6 @@ RUN curl --fail --location --proto '=https' --tlsv1.2 https://wordpress.org/word
 COPY tools/staging-lab/wp-config.php /opt/wordpress/wp-config.php
 COPY tools/staging-lab/isolation.php tools/staging-lab/portfolio-scale.sh /opt/lab/
 COPY tools/native-wordpress/native-draft-writer.php tools/native-wordpress/native-page-manifest.json tools/native-wordpress/tests/native-portfolio-scale-test.php /opt/reviewed/
+COPY tools/native-wordpress/portfolio-discovery.php tools/native-wordpress/query-exclusions.php tools/native-wordpress/tests/native-portfolio-visibility-test.php /opt/reviewed/
 USER mysql
 ENTRYPOINT ["sh", "/opt/lab/portfolio-scale.sh"]

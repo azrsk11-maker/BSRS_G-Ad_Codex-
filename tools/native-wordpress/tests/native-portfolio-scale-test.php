@@ -145,3 +145,5 @@ echo json_encode(['phase' => 'native_portfolio_scale', 'status' => 'PASS', 'scop
     'source_manifest_sha256' => hash('sha256', $sourceBytes), 'source_manifest_unchanged' => true,
     'write_seconds' => round($writeSeconds, 3), 'elapsed_seconds' => round((hrtime(true) - $started) / 1e9, 3),
     'production_authorized' => false], JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR) . PHP_EOL;
+
+require $reviewed . '/native-portfolio-visibility-test.php';
