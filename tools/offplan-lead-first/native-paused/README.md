@@ -40,6 +40,16 @@ Write the headlines and descriptions as ordered lists of objects with `text` and
 
 A match reports `rsa_copy_matches_review`, the review digest and the number of ads compared. The check compares the supplied review with the ordered CSV text and observed paused group scope. Independent copy approval and original source provenance remain separate. With or without this option, the checker leaves import readiness on hold.
 
+### Before and after a paused RSA creation
+
+Use `check_paused_rsa_inventory.py` with the same pinned `--scope`, `--rsa-review`, `--children` and `--not-before` inputs as the v26 validation builder. Use `--request` to print one read-only v26 Search request for all selected saved groups. It reads all three ad statuses and every ad type within that scope. The reconciler checks each returned group and parent pair. Retain the original response pages, including a zero-row result. [Google Ads v26 ad fields](https://developers.google.com/google-ads/api/fields/v26/ad_group_ad)
+
+Save each phase as a private `bsre.offplan.paused-rsa-search-capture.v1` JSON object with `schema`, `source` (`AUTHENTICATED_GOOGLE_ADS_PAUSED_RSA_SEARCH`), `account_id`, `changes_made` (`false`), `started_at_utc`, `completed_at_utc` and `pages`. Preserve each page’s original `request`, `http_status` and `response`, including the field mask, total and pagination tokens as emitted. A terminal zero-row response with the matching field mask can omit the default zero count. [Google Ads Search pagination](https://developers.google.com/google-ads/api/docs/reporting/paging)
+
+Use `--before FILE SHA256` to verify an empty baseline for every chosen group in the current action window. After a separately authorized creation, replay the same original before capture together with `--after FILE SHA256 --after-not-before "YYYY-MM-DD HH:MM:SS UTC"`. Set the after window after the provider has finished and after every before capture. The check requires exactly one new explicitly paused RSA per group, the exact desktop destination, no divergent mobile destination or ad-level URL overrides, and the exact text-and-pin pairs. It reports the provider order as one-based positions in the reviewed arrays.
+
+The reconciler leaves approval, provider Preview, inherited URL settings, publication and activation to their existing checks. Resolve a missing or extra observation before another provider action.
+
 ### Account-wide alternative for empty parents
 
 For `groups` only, an account-wide readback can replace the separate scoped child captures when every selected paused parent has zero ad groups. Pass both `--account-groups INVENTORY.json SHA256` and `--campaign-roster SETTINGS.json SHA256` in the current action window. Use the complete native Campaigns Settings roster and a `bsre.offplan.native-account-adgroup-inventory.v1` capture of the all-status Ad groups table. Record the full provider range, exact filter controls, readback time, and each visible campaign and ad-group ID until the distinct count matches the range. Retain complete original observations. The check also reconciles both protected UAE groups and holds any existing group under a selected parent, regardless of its displayed status. Ads, keywords and post-Apply reconciliation keep their original scoped inputs. The result leaves Preview and Apply approvals open.
