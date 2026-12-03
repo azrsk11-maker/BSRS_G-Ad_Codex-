@@ -1,3 +1,7 @@
+## WordPress capture of the effective receiver digest · 3 December 2026
+
+The native CLI projects the receiver setting into the existing five-field binding receipt. It verifies the stored and effective site and the exact loaded receiver files. It hashes the effective Apps Script URL without printing it or contacting the receiver. Seventeen PHP cases, the existing native inventory fixture and eight binding consumer tests passed. Disposable WordPress and named-pipe MariaDB verified the exact authenticated 0.2.12 preimage and 0.2.35-r2 forward archive. Both captures preserved the database and sent no requests. Hosted CLI and HTTP equivalence and the original Apps Script deployment evidence remain open.
+
 ## Exact Apps Script receiver source snapshots · 3 December 2026
 
 The held bundle binds exactly two source files for each of saved Version 2, the prior status-capable receiver and the selective-read candidate. It preserves the authenticated historical manifest byte for byte. The offline comparator rejects a wrong project, extra editor files or the wrong code variant. Hosted deployment identity, current editor inventory, triggers, configuration, independent review and authorization remain separate.

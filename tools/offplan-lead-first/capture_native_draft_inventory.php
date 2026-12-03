@@ -270,6 +270,48 @@ function capture_runtime_bindings($db): array {
     ];
 }
 
+function require_receiver_file(string $relative, array $pins, array $functions): void {
+    require_capture(defined('WP_PLUGIN_DIR') && is_string(\WP_PLUGIN_DIR),
+        'WordPress plugin path is unavailable.');
+    $file = realpath(\WP_PLUGIN_DIR . '/bsre-enquiries/' . $relative);
+    require_capture(is_string($file) && is_file($file) && is_readable($file)
+        && in_array(@hash_file('sha256', $file), $pins, true), 'Expected reviewed receiver code in the plugin directory.');
+    foreach ($functions as $function) {
+        $symbol = 'BSRE\\Enquiries\\' . $function;
+        require_capture(function_exists($symbol) && realpath((new \ReflectionFunction($symbol))->getFileName()) === $file,
+            'Expected the reviewed receiver code to be loaded.');
+    }
+}
+
+function capture_receiver_binding($db): array {
+    $rows = read_rows($db, "SELECT option_name, option_value FROM {$db->options} WHERE option_name IN ('home','siteurl')");
+    $options = array_column($rows, 'option_value', 'option_name');
+    require_capture(count($rows) === 2 && ($options['home'] ?? '') === ORIGIN
+        && ($options['siteurl'] ?? '') === ORIGIN && home_url() === ORIGIN && site_url() === ORIGIN,
+        'Wrong site for receiver binding readback.');
+    require_receiver_file('bsre-enquiries.php', [
+        '9a0bd37545bd0da326d592bae7ac78eff0a8b79085bd4b1542d65289d627855b',
+        '0692722c8039f233284bea74c5ea76bf86c4ea2ea4eb1eb08bcc24f209f96b1f',
+    ], ['ready', 'receive', 'send_envelope']);
+    require_receiver_file('includes/protocol.php', [
+        '347fb027ff4f5288fcd0844e67ad7f6b6aa971ba3460952d90bbec2d23737e54',
+    ], ['valid_receiver']);
+
+    $setting = 'BSRE_LEAD_RECEIVER_URL';
+    require_capture(defined($setting), 'Receiver URL setting is unavailable.');
+    // The reviewed functions check the global definition and resolve this name inside their namespace.
+    $local_setting = 'BSRE\\Enquiries\\' . $setting;
+    $url = constant(defined($local_setting) ? $local_setting : $setting);
+    require_capture(is_string($url) && \BSRE\Enquiries\valid_receiver($url), 'Receiver URL setting has an unexpected shape.');
+    return [
+        'schema' => 'bsre.offplan.wordpress-effective-receiver-capture.v1',
+        'site_origin' => ORIGIN,
+        'setting' => $setting,
+        'receiver_url_sha256' => hash('sha256', $url),
+        'observed_at_utc' => gmdate('Y-m-d\TH:i:s\Z'),
+    ];
+}
+
 function capture_read_only_snapshot($db, $reader = __NAMESPACE__ . '\\capture') {
     require_capture(!is_multisite() && !wp_using_ext_object_cache(), 'Expected single-site WordPress without an external object cache.');
     require_capture($db->get_var('SELECT @@in_transaction') === '0' && $db->last_error === '',
@@ -299,6 +341,9 @@ function capture_cli($db, $arguments) {
     }
     if ($arguments === ['runtime-bindings']) {
         return capture_read_only_snapshot($db, __NAMESPACE__ . '\\capture_runtime_bindings');
+    }
+    if ($arguments === ['receiver-binding']) {
+        return capture_read_only_snapshot($db, __NAMESPACE__ . '\\capture_receiver_binding');
     }
     require_capture(count($arguments) === 3 && $arguments[0] === 'publish-slugs', 'Unexpected capture arguments.');
     $selection = read_publish_selection($arguments[1], $arguments[2]);
