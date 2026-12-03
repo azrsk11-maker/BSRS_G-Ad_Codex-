@@ -171,6 +171,18 @@ For each canonical collection posting in that week, the evidence extract contain
 
 Finance still owns source authenticity, posting classification and business policy. The local result contains aggregate counts and evidence digests. Keep the underlying Finance extract and actual figures private.
 
+## Monthly observed acquisition payback
+
+Use `monthlyCohortPayback({reviewBytes, approvedReviewSha256, acquisitionBytes, contributionBytes, now_utc})` for the payback section of the monthly owner report. Finance must approve the cohort allocation and cash basis. The calculation needs the actual acquisition outlay and separately settled contribution before acquisition costs for that same cohort.
+
+- The review uses schema `bsre-monthly-cohort-payback-review-v1`. It contains `approval_ref`, `finance_policy_approval_ref`, `cohort_ref`, `cohort_month`, `coverage_from_dubai`, `coverage_through_dubai`, `complete_acquisition_costs`, `complete_collected_contribution`, `contribution_basis`, `acquisition_sha256`, `contribution_sha256`, `evidence_as_of_utc`, `reviewed_at_utc` and `valid_until_utc`. Use `settled_contribution_before_acquisition` for the contribution basis. The exact reviewed coverage includes the full cohort month and any earlier or later days included in the allocated history. The as-of instant follows the last complete Dubai day.
+- Each private extract supplies `posting_ref`, `cohort_ref`, `effective_date` as a Dubai day, `kind` and `amount_minor` in AED fils. Acquisition outlays and credits use `MEDIA_OUTLAY`, `NONMEDIA_OUTLAY`, `MEDIA_CREDIT` or `NONMEDIA_CREDIT` with positive amounts. Credits reduce the corresponding verified outlay. A negative cumulative category balance holds the calculation for Finance reconciliation.
+- The contribution extract uses `SETTLED_CONTRIBUTION` or `SETTLED_CONTRIBUTION_ADJUSTMENT` with actual signed amounts under the approved Finance policy. Its cash amounts incorporate the reviewed revenue, refund and fulfilment treatment before acquisition outlay. Review extract custody and confirm that each canonical line belongs to this cohort once. The calculation suppresses exact replays and holds conflicting or cross-source identities.
+
+The report nets each complete day before checking whether cumulative settled contribution covers positive cumulative acquisition outlay. It exposes the first observed covering day and the start of the current continuously covered period. A later refund can reopen the balance and a later recovery starts a new period. Days to current coverage run from the first positive net outlay day. At zero net outlay the current payback duration is undefined.
+
+The calculation returns aggregate historical observations through the approved day. Finance source authenticity, allocation and policy remain the reviewer's responsibility. Future collections and budget decisions require separate evidence and authority.
+
 ## Monthly time to first settled commission
 
 Use `monthlyCollectionLag(input, options)` from `monthly-collection-lag.mjs` for the collection-lag section of the Master Plan section 19 owner report. The input uses the existing Finance transaction and collection projections. Its half-open report window must run from the first Dubai midnight of one calendar month to the first midnight of the next.
