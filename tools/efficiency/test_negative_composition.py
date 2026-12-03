@@ -75,3 +75,20 @@ class NegativeCompositionTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "APPEND_ONLY_SAVED_OUTPUT_CHANGED"):
                 composition.verify(at=self.when)
             load.assert_called_once_with("held")
+
+    def test_checked_prefix_stops_after_its_requested_stage(self):
+        stage = SimpleNamespace(build_outputs=Mock(return_value=({"prefix": True}, {})), FOLDER="prior", OUTPUT_PINS={})
+        with patch.object(composition, "STAGES", ("prior", "later")), \
+                patch.object(composition, "reviewed_sources_match", return_value=True), \
+                patch.object(composition.reference, "reconstruct_valuation_snapshot", return_value={}), \
+                patch.object(composition.importlib, "import_module", return_value=stage) as load, \
+                patch.object(composition.append, "check_documents") as check:
+            self.assertEqual(composition.reconstruct_verified_prefix("prior", at=self.when), {"prefix": True})
+            load.assert_called_once_with("prior")
+            check.assert_called_once_with(composition.first.ROOT, stage.FOLDER, stage.OUTPUT_PINS, {})
+
+    def test_checked_prefix_declines_changed_source_without_returning_unreviewed_input(self):
+        with patch.object(composition, "reviewed_sources_match", return_value=False), \
+                patch.object(composition.reference, "reconstruct_valuation_snapshot") as reconstruct:
+            self.assertIsNone(composition.reconstruct_verified_prefix(composition.STAGES[0], at=self.when))
+            reconstruct.assert_not_called()

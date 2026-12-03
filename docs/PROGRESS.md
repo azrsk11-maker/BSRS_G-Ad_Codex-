@@ -1,3 +1,7 @@
+## Verified keyword history prefix · 4 December 2026
+
+The Windows foundation run timed out on two keyword checks. In a focused comparison, the same 14 bank tests passed in 194.034 seconds with existing history setup and 120.255 seconds with the checked prefix. The paired worker now uses the prefix only with the original test identities, reviewed source pins, complete per-stage output checks and exact bank base digest. The complete efficiency suite ran 170 cases with three platform skips and no failures. The negative composition gate and whole-foundation performance remain separate. No keywords, authorizations, production settings or Ads changed. [Runner and measurement scope](../tools/efficiency/README.md)
+
 ## First rollback delivery reconciliation · 4 December 2026
 
 The isolated French rollback showed that a receiver can commit an enquiry and deliver the Marketing email while the WordPress capture stays pending. The [read-only receipt comparison](../tools/release-control/README.md#first-rollback-with-an-unlinked-pending-capture) checks that boundary by original request UUID, exact lead and event IDs and literal acceptance time. Eight focused local tests passed. The comparison holds missing, duplicate and conflicting evidence, emits no receipt identifiers and never authorizes re-entry. Hosted acceptance and independent review remain open. No live settings or records changed.

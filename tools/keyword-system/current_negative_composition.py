@@ -38,19 +38,34 @@ def reviewed_sources_match(folder):
     return signature.hexdigest() == SOURCE_SHA256
 
 
+def _verified_stages(root, when, stages):
+    inputs = reference.reconstruct_valuation_snapshot(root, at=when)
+    # Each builder performs the full prefix, source, review and research audit.
+    # Its pinned index binds the complete generated inputs for this stage.
+    for name in stages:
+        stage = importlib.import_module(name)
+        inputs, documents = stage.build_outputs(inputs, root, when)
+        append.check_documents(root, stage.FOLDER, stage.OUTPUT_PINS, documents)
+    return inputs, documents
+
+
+def reconstruct_verified_prefix(last_stage, root=first.ROOT, at=None):
+    """Reconstruct a checked historical prefix, or decline for changed source."""
+    stop = STAGES.index(last_stage) + 1
+    root = Path(root).resolve()
+    if root != first.ROOT or not reviewed_sources_match(root / "tools/keyword-system"):
+        return None
+    when = first.dubai_date() if at is None else at
+    return _verified_stages(root, when, STAGES[:stop])[0]
+
+
 def verify(root=first.ROOT, at=None):
     """Verify every saved stage before passing freshly generated inputs onward."""
     root = Path(root).resolve()
     if root != first.ROOT or not reviewed_sources_match(root / "tools/keyword-system"):
         return reference.verify(root, at)
     when = first.dubai_date() if at is None else at
-    inputs = reference.reconstruct_valuation_snapshot(root, at=when)
-    # Each builder performs the full prefix, source, review and research audit.
-    # Its pinned index binds the complete generated inputs for this stage.
-    for name in STAGES:
-        stage = importlib.import_module(name)
-        inputs, documents = stage.build_outputs(inputs, root, when)
-        append.check_documents(root, stage.FOLDER, stage.OUTPUT_PINS, documents)
+    _, documents = _verified_stages(root, when, STAGES)
     return dict(documents["library-report.json"], as_of=when.isoformat())
 
 
