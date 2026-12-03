@@ -1,3 +1,7 @@
+## Original UAE Ads URL-option inventory replay · 3 December 2026
+
+The read-only request generator and replay cover the advertiser, UAE Buyers campaign, both ad groups, ads and positive keyword criteria. The replay checks native field masks, pagination and scope before projecting original URL options for review. Protected resale rows remain in the inventory. Authorized provider acquisition and the separate action-window release checks remain open. [Replay instructions](../tools/offplan-lead-first/README.md#replay-the-original-uae-url-option-search-evidence)
+
 ## Native runtime binding capture and public route ownership · 3 December 2026
 
 The anonymous WordPress REST inventory verified 52 published page links, with zero claims on the 12 proposed paths. All 12 returned HTTP 404 without redirects. The existing hub, UAE funnel and English notice returned their exact canonical URLs. The native collector also supports a scoped WP-CLI runtime-binding readback for the two route maps, advertising and notice bindings, transport and public measurement flags. HTTP equivalence, hosted publication and independent release approval remain open. [Runtime readback instructions](../tools/offplan-lead-first/README.md#verify-published-country-pages-outside-the-paid-scope)
