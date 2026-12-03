@@ -134,6 +134,7 @@ $guideScopes = [
     'bsre-isolated-finance-editor-v1' => ['investment', '/^FINANCE-[0-9]{3}$/D', 'Finance'],
     'bsre-isolated-ready-editor-v1' => ['property', '/^READY-[0-9]{3}$/D', 'Ready'],
     'bsre-isolated-legacy-ready-editor-v1' => ['property', '/^READY-[0-9]{3}$/D', 'Legacy ready'],
+    'bsre-isolated-ready-cta-correction-v1' => ['property', '/^READY-[0-9]{3}$/D', 'Ready CTA correction'],
 ];
 verify(is_array($manifest) && count($manifest) === 2 &&
     is_string($manifest['schema'] ?? null) && isset($guideScopes[$manifest['schema']]) &&
@@ -145,7 +146,9 @@ $isCommunity = $parentSlug === 'communities';
 $isInternational = $parentSlug === 'international';
 $resaleOnly = in_array($manifest['schema'], ['bsre-isolated-finance-editor-v1', 'bsre-isolated-ready-editor-v1'], true);
 $isLegacyReady = $manifest['schema'] === 'bsre-isolated-legacy-ready-editor-v1';
-// Only the exact first-30 contact-review bodies may retain their historical link lists.
+$isReadyCtaCorrection = $manifest['schema'] === 'bsre-isolated-ready-cta-correction-v1';
+$hasPinnedReadyBody = $isLegacyReady || $isReadyCtaCorrection;
+// Exact first-30 body pins limit which drafts may retain historical link lists.
 $legacyReadyBodies = [
     'READY-001' => ['/property/dubai-ready-property-purchase-guide/',
         '9d31f8c7653de524046c8e017752eb4118d61a2b4e07ef044a3aee2ea7f134b9'],
@@ -157,6 +160,12 @@ $legacyReadyBodies = [
         'ebdc6b3327240ad7095f8ac53fc83fc666fd8cacf55b1cb820743fdb9034868a'],
     'READY-006' => ['/property/jumeirah-village-circle-resale-research/',
         '616ec78bacc7d48568ad42213bb46c4114349c06333d097cf0df2c0803b8780b'],
+];
+$readyCtaCorrectionPins = [
+    'READY-002' => '78ce808fe8fb7dff8488463789b5eda0e799637e169d8d99b5fd98ad3eca0fd3',
+    'READY-003' => '936e118d215e7102f667711513d45f9a3b361adcce5d11086e08d26886772522',
+    'READY-005' => 'd5e740f474f3f30f1222912515c92afb8f271d82d84d4186e79cf5e7ff0b68db',
+    'READY-006' => '137cd551665aa66e1900c906bada0aaff67397a5e19e1a345f313bed39c8cf08',
 ];
 $registeredResaleRoutes = [
     'FINANCE-001' => '/investment/dubai-resident-mortgage-eligibility-questions/',
@@ -213,9 +222,15 @@ foreach ($manifest['subjects'] as $id => $row) {
     if ($isLegacyReady) {
         verify(($legacyReadyBodies[$id] ?? null) === [$row['route'], $row['body_sha256']],
             'Legacy ready subject does not match its registered route and contact body.');
-        verify($row['body_path'] === "$id/DRAFT.private.html", 'Invalid legacy ready body path.');
+    } elseif ($isReadyCtaCorrection) {
+        verify(($legacyReadyBodies[$id][0] ?? null) === $row['route'] &&
+            ($readyCtaCorrectionPins[$id] ?? null) === $row['body_sha256'],
+            'Ready CTA correction subject does not match its registered route and corrected body.');
     }
-    verify($isCommunity || $isLegacyReady || $row['links'] === ["https://blackswanrealestate.ae/enquire/$enquiryStage/"],
+    if ($hasPinnedReadyBody) {
+        verify($row['body_path'] === "$id/DRAFT.private.html", 'Invalid ' . strtolower($guideLabel) . ' body path.');
+    }
+    verify($isCommunity || $hasPinnedReadyBody || $row['links'] === ["https://blackswanrealestate.ae/enquire/$enquiryStage/"],
         "$guideLabel drafts must have the exact reviewed $enquiryStage enquiry link.");
     verify(!isset($routes[$row['route']]), 'Guide routes must be unique.');
     $routes[$row['route']] = true;
@@ -228,11 +243,16 @@ foreach ($manifest['subjects'] as $id => $row) {
             $ctas[] = $relative;
             continue;
         }
-        verify($isLegacyReady || ($id === 'COMMUNITY-009' && str_starts_with($link, 'https://') &&
+        verify($hasPinnedReadyBody || ($id === 'COMMUNITY-009' && str_starts_with($link, 'https://') &&
             in_array(parse_url($link, PHP_URL_HOST), $allowedPublishers, true) &&
             parse_url($link, PHP_URL_USER) === null), 'Unexpected guide link.');
     }
-    verify(($isLegacyReady || $ctas !== []) && count($ctas) === count(array_unique($ctas)),
+    if ($isReadyCtaCorrection) {
+        verify($ctas === ['/enquire/resale/'] &&
+            in_array('https://blackswanrealestate.ae/enquire/resale/', $row['links'], true),
+            'Ready CTA correction must have exactly one literal registered resale enquiry link.');
+    }
+    verify(($hasPinnedReadyBody || $ctas !== []) && count($ctas) === count(array_unique($ctas)),
         'Unexpected stage enquiry links.');
     $body = scopeBody($input, $row['body_path'], $row['body_sha256'], $isCommunity ? null : $id);
     verify(!preg_match('/<\s*(script|iframe|form|img|style|input|button)\b|\bon\w+=/i', $body),
@@ -252,6 +272,8 @@ foreach ($manifest['subjects'] as $id => $row) {
     $guides[$id] = $row + ['body' => $body, 'stage_ctas' => count($ctas), 'parent_path' => $parentPath];
 }
 verify(!$isLegacyReady || count($guides) === count($legacyReadyBodies), 'Incomplete legacy ready review scope.');
+verify(!$isReadyCtaCorrection || count($guides) === count($readyCtaCorrectionPins),
+    'Incomplete ready CTA correction review scope.');
 if ($mode === 'wxr-import') {
     verifyDraftExchange($reviewExchange, $guides, $hierarchy);
 }
@@ -408,7 +430,7 @@ if ($mode === 'wxr-export') {
     ob_start();
     export_wp(['content' => 'page', 'status' => 'draft', 'author' => $reviewer]);
     $xml = ob_get_clean();
-    if ($isLegacyReady) {
+    if ($hasPinnedReadyBody) {
         // XML parsers normalize literal carriage returns, including inside CDATA.
         $xml = preg_replace_callback(
             '~(<content:encoded><!\[CDATA\[)(.*?)(\]\]></content:encoded>)~s',
