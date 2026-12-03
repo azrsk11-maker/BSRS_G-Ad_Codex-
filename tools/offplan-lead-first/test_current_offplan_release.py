@@ -11,6 +11,7 @@ from unittest.mock import patch
 import check_current_offplan_release as checker
 import check_hosted_native_routes as native_hosted
 import check_offplan_url_options as url_options
+import inspect_granted_ads_har as granted_inspector
 import release_review_hosted as hosted_review
 from check_ads_settings_readback import read_plan
 from release_review_ads import verify_ads_evidence
@@ -25,6 +26,7 @@ from test_release_review_authority import capacity_fixture, fixture as authority
 from test_release_review_conversion_goals import goal_capture_fixture
 from test_release_review_discovery import discovery_document
 from test_release_review_ga4_imports import ga4_capture_fixture
+from test_release_review_granted_transport import SYNTHETIC_ADS_TAG_SHA256, make_grant_fixture
 from test_release_review_hosted import fixture as hosted_fixture
 from test_release_review_hosted import gtm_publication_fixture, original_route_documents
 from test_release_review_provider_health import native_health_captures
@@ -85,6 +87,7 @@ class CurrentOffplanReleaseTests(TestCase):
         self.root = Path(self.enterContext(TemporaryDirectory()))
         self.now = checker.instant(utc("19:04:00"))
         self.review = self.root / "review.json"
+        self.enterContext(patch.object(granted_inspector, "ADS_TAG_ID_SHA256", SYNTHETIC_ADS_TAG_SHA256))
 
     def write(self, name, data):
         if name == "hosted_route_forward":
@@ -92,7 +95,8 @@ class CurrentOffplanReleaseTests(TestCase):
             (self.root / "hosted_route_forward.zip").write_bytes(raw)
         else:
             raw = json.dumps(data, sort_keys=True).encode("utf-8")
-            (self.root / (name + ".json")).write_bytes(raw)
+            suffix = ".har" if name in checker.GRANT_HAR_DOCUMENTS else ".json"
+            (self.root / (name + suffix)).write_bytes(raw)
         return sha256(raw).hexdigest()
 
     def make_review(self, documents, *, scope="fixture", release=checker.R7_RELEASE):
@@ -232,6 +236,7 @@ class CurrentOffplanReleaseTests(TestCase):
         inputs[checker.DISCOVERY_DOCUMENT] = {}
         inputs.update(dict.fromkeys(checker.HOSTED_ROUTE_ORIGINAL_DOCUMENTS, {}))
         inputs["hosted_route_forward"] = b"synthetic pinned archive"
+        inputs.update(dict.fromkeys(checker.grant_documents(checker.UAE), {}))
         self.add_inherited_assets(inputs)
         for scope in ("fixture", "business"):
             pin, pins = self.make_review(inputs, scope=scope)
@@ -267,6 +272,12 @@ class CurrentOffplanReleaseTests(TestCase):
             scope, self.write("ads_scope", scope), review, self.write("ads_destination_review", review), linked=linked,
         )
         return self.write(name, documents[name])
+
+    def add_grant_capture(self, documents):
+        har_name, review_name = checker.grant_documents(checker.UAE)
+        transport = documents["hosted_measurement_checks"]["routes"][checker.UAE]["granted_ads_transport"]
+        documents[har_name], documents[review_name] = make_grant_fixture(checker.UAE, transport)
+        transport["source_evidence_sha256"] = self.write(har_name, documents[har_name])
 
     def full_prelaunch_fixture(self, release=checker.R7_RELEASE):
         self.now = checker.instant(utc("19:50:00"))
@@ -310,6 +321,7 @@ class CurrentOffplanReleaseTests(TestCase):
         )
         inputs[checker.PROVIDER_HEALTH_DOCUMENT] = healthy_provider(ads, {checker.UAE: config_pin})
         self.bind_native_health(inputs)
+        self.add_grant_capture(inputs)
         self.add_original_hosted_sources(inputs, release)
         return inputs
 
@@ -339,6 +351,8 @@ class CurrentOffplanReleaseTests(TestCase):
                 self.assertEqual(diagnostics[name]["status"], "MATCHED")
             self.assertEqual(set(diagnostics["measurement_configuration"]["evidence"]["configured_routes"]),
                              {checker.UAE})
+            self.assertEqual(set(diagnostics["measurement_configuration"]["evidence"][
+                "replayed_grant_har_sha256_by_route"]), {checker.UAE})
             self.assertFalse(diagnostics["delivery_verified"])
             self.assertFalse(diagnostics["conversion_delivery_verified"])
             self.assertFalse(diagnostics["activation_authorized"])
@@ -614,6 +628,7 @@ class CurrentOffplanReleaseTests(TestCase):
         docs["hosted_measurement_checks"]["provider_configuration_sha256"] = config_pin
         transport = docs["hosted_measurement_checks"]["routes"][checker.UAE]["granted_ads_transport"]
         transport["configuration_sha256"] = config_pin
+        self.add_grant_capture(docs)
         docs[checker.PROVIDER_HEALTH_DOCUMENT]["configuration_sha256_by_route"][checker.UAE] = config_pin
         return self.write(capture, docs[capture])
 
@@ -690,6 +705,42 @@ class CurrentOffplanReleaseTests(TestCase):
         self.assertEqual(report["prelaunch"]["measurement_configuration"]["status"], "MATCHED")
         self.assertEqual(report["postlaunch"]["status"], "HOLD")
         self.assert_no_authority(report)
+
+    def test_business_grant_har_replays_in_measurement_diagnostics_and_paid_review(self):
+        release = checker.PHONE_RELEASE
+        docs = self.full_prelaunch_fixture(release)
+        gtm_pin = self.bind_native_gtm(docs)
+        _, pins = self.make_review(docs, scope="business", release=release)
+        self.add_paid(docs, pins, checker.UAE, 1000, release=release)
+        har_name, _ = checker.grant_documents(checker.UAE)
+        with patch.object(hosted_review, "GTM_CAPTURE_SHA256", gtm_pin):
+            approved, _ = self.make_review(docs, scope="business", release=release)
+            report = self.report(approved)
+            self.assertEqual(report["prelaunch"]["measurement_configuration"]["status"], "MATCHED")
+            self.assertEqual(report["postlaunch"]["status"], "MATCHED")
+
+            missing = {name: value for name, value in docs.items() if name != har_name}
+            approved, _ = self.make_review(missing, scope="business", release=release)
+            report = self.report(approved)
+            self.assertEqual(report["prelaunch"]["measurement_configuration"]["missing"], [har_name])
+            self.assertEqual(report["postlaunch"]["missing"], [har_name])
+
+            docs[har_name]["log"]["entries"][2]["response"]["_transferSize"] = 0
+            projection = docs["hosted_measurement_checks"]["routes"][checker.UAE]["granted_ads_transport"]
+            projection["source_evidence_sha256"] = self.write(har_name, docs[har_name])
+            approved, _ = self.make_review(docs, scope="business", release=release)
+            report = self.report(approved)
+            self.assertEqual(report["prelaunch"]["measurement_configuration"]["status"], "HOLD")
+            self.assertEqual(report["postlaunch"]["status"], "HOLD")
+            self.assert_no_authority(report)
+
+            del docs["candidate_delivery"]
+            approved, _ = self.make_review(docs, scope="business", release=release)
+            report = self.report(approved)
+            diagnostic = report["measurement_diagnostics"]
+            self.assertEqual(diagnostic["hosted_route_and_privacy"]["status"], "MATCHED")
+            self.assertEqual(diagnostic["measurement_configuration"]["status"], "HOLD")
+            self.assertFalse(diagnostic["activation_authorized"])
 
     def test_business_requires_original_hosted_documents_for_both_windows(self):
         release = checker.PHONE_RELEASE

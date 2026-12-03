@@ -1,3 +1,7 @@
+## Replay of original Ads transport evidence · 3 December 2026
+
+Prelaunch checks, consent-only diagnostics and archived paid reviews now replay each applicable route’s original sanitized browser capture. The checker holds missing, cached or mismatched captures and still requires separate browser observations for consent, overrides and event counters. Synthetic tests exercise the replay and its failure cases. Live browser capture remains pending. [Evidence procedure](../tools/offplan-lead-first/README.md#current-off-plan-release-review)
+
 ## Consent-only diagnostics before delivery · 3 December 2026
 
 The release checker now reports exact consent-only tracking diagnostics when a candidate delivery receipt is absent. It checks the same hosted route, approved privacy, provider and Ads action evidence while delivery and paid attribution remain separate release requirements. A synthetic replay verifies that the diagnostic can match with zero submissions or conversions and that a mismatched consent state, conversion request or Misconfigured action holds the applicable result. UAE and India business HARs also require the exact reviewed GTM and Ads tag identities. No live event or change was made. [Diagnostic procedure](../tools/offplan-lead-first/README.md#current-off-plan-release-review)

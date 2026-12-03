@@ -21,12 +21,13 @@ from release_review_assets import DOCUMENT as INHERITED_ASSETS_DOCUMENT, verify_
 from release_review_authority import AUTHORITY_DOCUMENTS, check_ads_review, verify_authority_evidence
 from release_review_budget_search import PAUSED_BUDGET_SEARCH, SERVING_BUDGET_SEARCH, verify_budget_search
 from release_review_common import (
-    FORWARD_SHA256, FORWARD_VERSION, PHONE_RELEASE, R7_RELEASE, RECOVERY_SHA256, RECOVERY_VERSION,
+    FORWARD_SHA256, FORWARD_VERSION, MAX_HAR_BYTES, PHONE_RELEASE, R7_RELEASE, RECOVERY_SHA256, RECOVERY_VERSION,
     STRICT_RELEASES, WITHDRAWAL_REVIEW_RELEASE,
 )
 from release_review_conversion_goals import DOCUMENT as CONVERSION_GOAL_DOCUMENT, verify_conversion_goals
 from release_review_discovery import DISCOVERY_DOCUMENT, verify_discovery_evidence
 from release_review_ga4_imports import DOCUMENT as GA4_IMPORT_DOCUMENT, verify_ga4_imports
+from release_review_granted_transport import GRANT_DOCUMENTS, GRANT_HAR_DOCUMENTS, grant_documents
 from release_review_hosted import (
     CANONICAL_PAGE_ID, EXCLUDED_TEST_TRANSACTION_SHA256, GERMAN_MEASUREMENT_DOCUMENTS, GTM_PUBLICATION_DOCUMENTS,
     HOSTED_DOCUMENTS, HOSTED_ROUTE_DRAFT_DOCUMENTS, HOSTED_ROUTE_ORIGINAL_DOCUMENTS,
@@ -76,7 +77,7 @@ DOCUMENTS = (
     set(ADS_DOCUMENTS) | set(HOSTED_DOCUMENTS) | set(HOSTED_ROUTE_ORIGINAL_DOCUMENTS) | set(HOSTED_ROUTE_DRAFT_DOCUMENTS) |
     set(MEASUREMENT_DOCUMENTS) | set(INDIA_MEASUREMENT_DOCUMENTS) | set(GERMAN_MEASUREMENT_DOCUMENTS) |
     {name for route_documents in REGIONAL_MEASUREMENT_DOCUMENTS.values() for name in route_documents} |
-    set(AUTHORITY_DOCUMENTS) |
+    set(AUTHORITY_DOCUMENTS) | GRANT_DOCUMENTS |
     set(POSTLAUNCH_DOCUMENTS) | set(INDIA_POSTLAUNCH_DOCUMENTS) | set(KEYWORD_URL_DOCUMENTS) |
     {SERVING_BUDGET_DOCUMENT, PAUSED_BUDGET_SEARCH, SERVING_BUDGET_SEARCH,
      NEGATIVE_INVENTORY_DOCUMENT, CONVERSION_GOAL_DOCUMENT, GA4_IMPORT_DOCUMENT, INHERITED_ASSETS_DOCUMENT}
@@ -169,6 +170,8 @@ def read_documents(directory, pins):
             limit = MAX_GTM_JSON_BYTES if name in GTM_PUBLICATION_DOCUMENTS else MAX_DOCUMENT_BYTES
             if name == "hosted_route_forward":
                 documents[name] = read_pinned_bytes(directory / "hosted_route_forward.zip", pin, max_bytes=limit)
+            elif name in GRANT_HAR_DOCUMENTS:
+                documents[name] = read_pinned(directory / (name + ".har"), pin, max_bytes=MAX_HAR_BYTES)
             else:
                 documents[name] = read_pinned(directory / (name + ".json"), pin, max_bytes=limit)
         except (OSError, *INVALID):
@@ -303,12 +306,17 @@ def measurement_documents(ads, *, release=R7_RELEASE, fixture=False):
     documents = MEASUREMENT_DOCUMENTS if ads is None or UAE in routes else ("hosted_measurement_checks",)
     if INDIA in routes:
         documents += INDIA_MEASUREMENT_DOCUMENTS
+    regional = {}
     if release in STRICT_RELEASES:
         if not fixture:
             documents += GTM_PUBLICATION_DOCUMENTS
-        for path, route_documents in regional_measurement_documents(release).items():
+        regional = regional_measurement_documents(release)
+        for path, route_documents in regional.items():
             if path in routes:
                 documents += route_documents
+    if not fixture:
+        for path in sorted(set(routes) & {UAE, INDIA, *regional}):
+            documents += grant_documents(path)
     return documents
 
 
@@ -370,7 +378,7 @@ def verify_archived_postlaunch(documents, pins, ads, *, not_before, now, route, 
     verify_discovery_evidence(documents, pins, ads, hosted, not_before=not_before, now=serving_window, release=release)
     configuration = verify_measurement_evidence(
         documents, pins, ads, hosted, not_before=not_before, now=serving_window, release=release, fixture=fixture,
-        require_native_gtm=not fixture,
+        require_native_gtm=not fixture, require_original_transport=not fixture,
     )
     require(route in configuration["configured_routes"] and not configuration["provider_binding_holds"])
     verify_provider_health(documents, pins, ads, configuration, not_before=not_before, now=serving_window,
@@ -416,7 +424,8 @@ def measurement_diagnostics(documents, pins, ads, hosted_documents, *, release, 
     hosted = section(documents, tuple(name for name in hosted_documents if name != "candidate_delivery"),
         lambda: verify_hosted_evidence(documents, pins, ads, **shared, require_original=not fixture))
     configuration = section(documents, measurement_documents(ads, release=release, fixture=fixture),
-        lambda: verify_measurement_evidence(documents, pins, ads, hosted["evidence"], **shared, fixture=fixture),
+        lambda: verify_measurement_evidence(documents, pins, ads, hosted["evidence"], **shared, fixture=fixture,
+                                            require_original_transport=not fixture),
         prerequisite=hosted["status"] == "MATCHED")
     health = section(documents, (PROVIDER_HEALTH_DOCUMENT,) + (() if fixture else NATIVE_HEALTH_DOCUMENTS),
         lambda: verify_provider_health(documents, pins, ads, configuration["evidence"], not_before=not_before,
@@ -472,7 +481,8 @@ def check_release(manifest_path, approved_review_sha256, *, now=None):
         lambda: verify_discovery_evidence(documents, pins, ads, hosted, **time_window, release=release),
         prerequisite=hosted is not None)
     gates["measurement_configuration"] = section(documents, measurement_documents(ads, release=release, fixture=fixture),
-        lambda: verify_measurement_evidence(documents, pins, ads, hosted, **time_window, release=release, fixture=fixture),
+        lambda: verify_measurement_evidence(documents, pins, ads, hosted, **time_window, release=release, fixture=fixture,
+                                            require_original_transport=not fixture),
         prerequisite=ads is not None and hosted is not None)
     measurement = gates["measurement_configuration"]
     health_documents = (PROVIDER_HEALTH_DOCUMENT,) + (() if fixture else NATIVE_HEALTH_DOCUMENTS)
