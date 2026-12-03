@@ -23,7 +23,7 @@ python3 -B tools/offplan-lead-first/privacy-addendum/preview_placement.py "$capt
   --expected-sha256 "$capture_sha256" --output "$review_html"
 ```
 
-This preview uses public rendered content. An authorized WordPress editor must read back the current editable page, preserve its rollback revision and verify the exact approved placement before saving. Each translated fragment still needs its own verified native notice binding and language review.
+The default preview uses public rendered content. For the authenticated code-editor body of page `26761`, add `--editable-body` and supply the independently recorded digest of the exact reviewed preimage. The editor review mode uses the same placement and preserves every original byte. Retain the unmodified body as the rollback copy. The generated file is a review candidate. Publication still requires approval of the exact wording and placement, and each translated notice still requires its own verified native binding and language review.
 
 ## Review complete regional notices
 
