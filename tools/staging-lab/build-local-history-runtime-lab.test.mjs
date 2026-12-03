@@ -5,7 +5,12 @@ import {posix} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {createHash} from 'node:crypto';
 import {buildCurrent as build} from '../website-tracking/g5-local-history-runtime/build-private.mjs';
-import {planLocalHistoryRuntimeLab,localHistoryRuntimeLabBytes,writeFixedLocalHistoryRuntimeLab,FIXED_LOCAL_HISTORY_ROOT,FIXED_LOCAL_INPUT_ROOT,LOCAL_HISTORY_RUNTIME_PATHS} from './build-local-history-runtime-lab.mjs';
+import {buildCurrentProbe} from '../website-tracking/g5-local-history-runtime/current-probe.mjs';
+import {
+ planLocalHistoryRuntimeLab, planCurrentProbeLocalHistoryRuntimeLab, localHistoryRuntimeLabBytes,
+ writeFixedLocalHistoryRuntimeLab, writeFixedCurrentProbeLocalHistoryRuntimeLab,
+ FIXED_LOCAL_HISTORY_ROOT, FIXED_LOCAL_INPUT_ROOT, LOCAL_HISTORY_RUNTIME_PATHS,
+} from './build-local-history-runtime-lab.mjs';
 
 const sourceRoot=fileURLToPath(new URL('../../',import.meta.url));
 const writerUrl=new URL('./build-local-history-runtime-lab.mjs',import.meta.url);
@@ -31,6 +36,83 @@ test('fixed plan closes all25 files and26 source inputs with local authority onl
  assert.equal(base.manifest.expected_checks.length,43);assert.equal(new Set(base.manifest.expected_checks).size,43);
  for(const row of plan.files){assert.deepEqual(Object.keys(row),['path','bytes','sha256']);assert.equal(row.bytes,p.files.get(row.path).length);assert.equal(row.sha256,sha(p.files.get(row.path)));assert.deepEqual(row,expectations.files[row.path]&&{path:row.path,...expectations.files[row.path]});}
 });
+
+test('synthetic probe plan binds two replacement files and retains every frozen check in order', () => {
+    const frozen = planLocalHistoryRuntimeLab(packet());
+    const probe = planCurrentProbeLocalHistoryRuntimeLab(buildCurrentProbe(sourceRoot));
+    assert.deepEqual(probe, {
+        ...frozen,
+        profile: 'G39_CURRENT_PROBE_ENGINEERING_ONLY',
+        manifest_sha256: 'c4c6204302b8ad5cdaddc7a56abf770a1a42c20f60fa82562acb1451d7f3c1b7',
+        files: frozen.files.map(row => {
+            if (row.path === 'G39_BUILD.json') return {...row, sha256: probe.manifest_sha256};
+            if (row.path === 'tests/native-history.php') {
+                return {...row, bytes: 31056, sha256: 'c9b69040259dab0d48d0b68ae3d5109a9146ddf0f49517c9f98bb14cfbbfa3a5'};
+            }
+            return row;
+        }),
+    });
+    const manifest = JSON.parse(localHistoryRuntimeLabBytes(probe, 'G39_BUILD.json'));
+    assert.equal(manifest.expected_checks.length, 43);
+    assert.deepEqual(manifest.expected_checks, expectations.manifest.expected_checks);
+    assert.deepEqual(manifest, {
+        ...expectations.manifest,
+        files: {...expectations.manifest.files, 'tests/native-history.php': manifest.files['tests/native-history.php']},
+    });
+    for (const {path, bytes, sha256} of probe.files) {
+        const sealed = localHistoryRuntimeLabBytes(probe, path);
+        assert.equal(sealed.length, bytes);
+        assert.equal(sha(sealed), sha256);
+        sealed.fill(0);
+        assert.equal(sha(localHistoryRuntimeLabBytes(probe, path)), sha256);
+    }
+    assert.ok(Object.isFrozen(probe));
+    assert.ok(Object.isFrozen(probe.files));
+    assert.ok(probe.files.every(Object.isFrozen));
+    assert.deepEqual(planLocalHistoryRuntimeLab(packet()), frozen);
+});
+
+test('fixed and probe planners reject each other’s packets', () => {
+    assert.throws(() => planLocalHistoryRuntimeLab(buildCurrentProbe(sourceRoot)), /BYTES_CHANGED/);
+    assert.throws(() => planCurrentProbeLocalHistoryRuntimeLab(packet()), /BYTES_CHANGED/);
+});
+
+test('probe rejects mixed packets and tampering with changed or retained members', () => {
+    const p = buildCurrentProbe(sourceRoot);
+    for (const path of ['G39_BUILD.json', 'tests/native-history.php', 'history/LocalHistoryObserver.php']) {
+        const tampered = {...p, files: new Map(p.files)};
+        const changed = Buffer.from(tampered.files.get(path));
+        changed[0] ^= 1;
+        tampered.files.set(path, changed);
+        assert.throws(() => planCurrentProbeLocalHistoryRuntimeLab(tampered), /BYTES_CHANGED/);
+    }
+    const mixed = {...p, files: new Map(p.files)};
+    mixed.files.set('G39_BUILD.json', base.files.get('G39_BUILD.json'));
+    assert.throws(() => planCurrentProbeLocalHistoryRuntimeLab(mixed), /BYTES_CHANGED/);
+    const substituted = {...p, files: new Map(p.files)};
+    substituted.files.delete('tests/native-history.php');
+    substituted.files.set('../native-history.php', p.files.get('tests/native-history.php'));
+    assert.throws(() => planCurrentProbeLocalHistoryRuntimeLab(substituted), /FILESET_CHANGED/);
+});
+
+test('probe rejects manifest authority and check-order changes or caller options', () => {
+    const p = buildCurrentProbe(sourceRoot);
+    for (const change of [
+        m => { m.fixed_root = '/tmp/probe'; },
+        m => { m.production_authorized = true; },
+        m => { m.provider_accepted = true; },
+        m => { m.native_executed = true; },
+        m => { m.expected_checks.reverse(); },
+    ]) {
+        const manifest = structuredClone(p.manifest);
+        change(manifest);
+        assert.throws(() => planCurrentProbeLocalHistoryRuntimeLab({...p, manifest}), /MANIFEST_CHANGED/);
+    }
+    assert.throws(() => planCurrentProbeLocalHistoryRuntimeLab(p, {target: '/tmp/probe'}), /EXACT_PROBE_PACKET_REQUIRED/);
+    assert.equal(writeFixedCurrentProbeLocalHistoryRuntimeLab.length, 0);
+    assert.throws(() => writeFixedCurrentProbeLocalHistoryRuntimeLab('/tmp/probe'), /G39_LAB_NO_ARGUMENTS/);
+});
+
 test('closed packet rejects missing extra inherited and null-prototype metadata',()=>{
  for(const bad of [null,[],{files:base.files}, {...packet(),extra:true},Object.assign(Object.create(null),packet()),Object.assign(Object.create({inherited:true}),packet())])assert.throws(()=>planLocalHistoryRuntimeLab(bad),/G39_LAB_PACKET_INVALID/);
 });
