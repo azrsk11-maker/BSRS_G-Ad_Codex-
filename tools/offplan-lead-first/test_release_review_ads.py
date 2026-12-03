@@ -42,7 +42,7 @@ def native_budget_fixture(summary, *, enabled_ids=()):
     return capture
 
 
-def evidence(*countries, protected_child_at=None):
+def evidence(*countries, protected_child_at=None, include_ad_capture=False):
     fixture = activation_fixture.OffplanActivationScopeTest()
     fixture.setUp()
     settings, children, scope = fixture.fixture("staged", *countries)
@@ -101,6 +101,8 @@ def evidence(*countries, protected_child_at=None):
         },
     }
     documents = dict(zip(ADS_RECEIPT_DOCUMENTS, (scope, staged, review, ad_receipt, schedule, budgets), strict=True))
+    if include_ad_capture:
+        documents["ads_staged_ad_capture"] = ads
     detail_by_parent = {
         row["campaign_id"]: row for row in settings["campaigns"] if row["campaign_id"] in selected_campaigns
     }

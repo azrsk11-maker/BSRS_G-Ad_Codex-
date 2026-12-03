@@ -178,6 +178,8 @@ For business postlaunch reconciliation, retain the complete action-time Settings
 
 Supply the original staged all-status views in `ads_staged_ad_groups`, keyed by the same markets. The review replays those views with the staged Settings capture and compares the rebuilt staged receipt before accepting the serving evidence. Serving and rollback require the prior receipt's staged capture digest and an exact match for every unreviewed group's identity and status. If a dated staged receipt lacks the digests, rebuild it from the retained original captures before using it for a transition.
 
+Retain the all-status Ads views used by the destination checker as `ads_staged_ad_capture` and `ads_serving_ad_capture`. The business postlaunch review replays the originals against the reviewed ad IDs, statuses, and exact desktop and mobile URLs. The rebuilt transition must match `ads_serving_destinations`. An archived replay uses the bounded, observed serving readback time.
+
 Supply `ads_serving_budget_assignments` and the separate `ads_serving_budget_assignment_search` alongside those captures. Bind both to the same serving Settings capture. The observed resources, amounts and assignments must match the verified paused configuration. Only the selected campaign parent IDs may be enabled in that budget readback.
 
 ### Read the receiver recipient quota

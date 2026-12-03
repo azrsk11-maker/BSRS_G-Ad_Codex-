@@ -12,7 +12,7 @@ import sys
 from check_ads_settings_readback import CAPTURE_TIME_FORMAT, read_plan
 from check_hosted_native_routes import INDIA, SITE, UAE
 from check_offplan_activation_scope import MATCHED as ADS_SCOPE_MATCHED, verify as verify_activation_scope
-from check_offplan_ad_destinations import DUBAI
+from check_offplan_ad_destinations import DUBAI, verify as verify_ad_destinations
 from check_offplan_url_options import SCHEMA_V2 as URL_OPTIONS_V2, verify as verify_url_options
 from release_review_ads import (
     ADS_DOCUMENTS, STAGED_CHILDREN_DOCUMENT, check_budget_assignments, latest_campaign_detail_time, planned_scope,
@@ -71,6 +71,7 @@ TECHNICAL_DOCUMENT = "technical_preflight"
 POSTLAUNCH_DOCUMENTS = ("ads_serving", "ads_serving_destinations", "provider_paid_receipt", "provider_paid_evidence")
 INDIA_POSTLAUNCH_DOCUMENTS = POSTLAUNCH_DOCUMENTS[:2] + ("india_provider_paid_receipt", "india_provider_paid_evidence")
 SERVING_SCOPE_DOCUMENTS = ("ads_serving_account_settings", "ads_serving_ad_groups")
+SERVING_AD_CAPTURES = ("ads_staged_ad_capture", "ads_serving_ad_capture")
 SERVING_BUDGET_DOCUMENT = "ads_serving_budget_assignments"
 KEYWORD_URL_DOCUMENTS = ("ads_url_options_capture", "ads_keyword_review")
 FIXTURE_GTM_VERSION = "2"
@@ -81,6 +82,7 @@ DOCUMENTS = (
     {name for route_documents in REGIONAL_MEASUREMENT_DOCUMENTS.values() for name in route_documents} |
     set(AUTHORITY_DOCUMENTS) | GRANT_DOCUMENTS |
     set(POSTLAUNCH_DOCUMENTS) | set(INDIA_POSTLAUNCH_DOCUMENTS) | set(SERVING_SCOPE_DOCUMENTS) |
+    set(SERVING_AD_CAPTURES) |
     set(KEYWORD_URL_DOCUMENTS) |
     {STAGED_CHILDREN_DOCUMENT, SERVING_BUDGET_DOCUMENT, PAUSED_BUDGET_SEARCH, SERVING_BUDGET_SEARCH,
      NEGATIVE_INVENTORY_DOCUMENT, CONVERSION_GOAL_DOCUMENT, GA4_IMPORT_DOCUMENT, INHERITED_ASSETS_DOCUMENT}
@@ -252,6 +254,23 @@ def verify_serving_scope(documents, pins, serving_window, now):
     require(rebuilt == documents["ads_serving"])
 
 
+def replay_serving_destinations(documents, pins, observed_at):
+    staged_capture, serving_capture = SERVING_AD_CAPTURES
+    require(all(isinstance(documents.get(name), dict) and isinstance(pins.get(name), str)
+                for name in SERVING_AD_CAPTURES))
+    transition = documents["ads_serving_destinations"]
+    rebuilt = verify_ad_destinations(
+        documents[serving_capture], documents["ads_destination_review"], documents["ads_scope"],
+        documents["ads_staged"], transition["not_before_utc"], capture_sha256=pins[serving_capture],
+        review_sha256=pins["ads_destination_review"], scope_sha256=pins["ads_scope"],
+        staged_sha256=pins["ads_staged"], stage="serving", activation=documents["ads_serving"],
+        activation_sha256=pins["ads_serving"], staged_ad_capture=documents[staged_capture],
+        staged_ad_capture_sha256=pins[staged_capture], staged_ad_receipt=documents["ads_destinations"],
+        staged_ad_receipt_sha256=pins["ads_destinations"], now=observed_at,
+    )
+    require(json.dumps(rebuilt, sort_keys=True) == json.dumps(transition, sort_keys=True))
+
+
 def verify_postlaunch(documents, pins, ads, now, *, configured_at, live_gtm_version, route=UAE, release=R7_RELEASE,
                       require_native_budget=False, require_original_scope=False):
     require(route in (UAE, INDIA))
@@ -310,12 +329,15 @@ def verify_postlaunch(documents, pins, ads, now, *, configured_at, live_gtm_vers
     staged_at = instant(before["latest_readback_utc"])
     paused_ads_at = instant(documents["ads_destinations"]["latest_ad_readback_utc"])
     serving_window = instant(transitions["not_before_utc"])
+    serving_ads_at = instant(transitions["latest_ad_readback_utc"])
     require(staged_at <= paused_ads_at < serving_window <= instant(serving["earliest_readback_utc"])
             <= instant(serving["latest_readback_utc"])
-            <= instant(transitions["latest_ad_readback_utc"]) <= now
+            <= serving_ads_at <= now
             and serving_window <= instant(click["clicked_at_utc"]))
     if require_original_scope or any(name in documents or name in pins for name in SERVING_SCOPE_DOCUMENTS):
         verify_serving_scope(documents, pins, serving_window, now)
+    if require_original_scope or any(name in documents or name in pins for name in SERVING_AD_CAPTURES):
+        replay_serving_destinations(documents, pins, serving_ads_at)
     _, pools, selected, _ = planned_scope(documents["ads_scope"])
     budgets = documents[SERVING_BUDGET_DOCUMENT]
     check_budget_assignments(budgets, serving, ads["account_id"], pools,
@@ -419,7 +441,7 @@ def verify_archived_postlaunch(documents, pins, ads, *, not_before, now, route, 
 def postlaunch_section(documents, pins, names, ads, *, not_before, now, fixture, route, release=R7_RELEASE):
     needed = (*names, SERVING_BUDGET_DOCUMENT, *ADS_DOCUMENTS, *KEYWORD_URL_DOCUMENTS, NEGATIVE_INVENTORY_DOCUMENT,
               *(() if fixture else (PAUSED_BUDGET_SEARCH, SERVING_BUDGET_SEARCH,
-                                    STAGED_CHILDREN_DOCUMENT, *SERVING_SCOPE_DOCUMENTS)),
+                                    STAGED_CHILDREN_DOCUMENT, *SERVING_SCOPE_DOCUMENTS, *SERVING_AD_CAPTURES)),
               *(() if fixture and INHERITED_ASSETS_DOCUMENT not in pins else (INHERITED_ASSETS_DOCUMENT, "authority")),
               CONVERSION_GOAL_DOCUMENT, GA4_IMPORT_DOCUMENT, *HOSTED_DOCUMENTS,
               *(() if fixture else HOSTED_ROUTE_ORIGINAL_DOCUMENTS), DISCOVERY_DOCUMENT,
