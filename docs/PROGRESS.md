@@ -1,3 +1,7 @@
+## Four commercial premises drafts · 3 December 2026
+
+[Retail, warehouse, industrial and showroom research](audit/commercial-premises-004-007-2026-12-03.md) extends isolated commercial coverage to eight drafts. All four earlier records reproduced exactly. The selected receipts now cover 197 of 300 editorial briefs, with 21 documented holds. The retained validator accepts commercial detail under generic resale. Hosted commercial routing and staff assignment remain open.
+
 ## Four commercial office drafts verified in isolation · 3 December 2026
 
 [Four office purchase guides](audit/commercial-office-pilot-2026-12-03.md) passed native import, anonymous exclusion and scoped rollback with exact registered resale links. Selected receipts now cover 193 of 300 editorial briefs, with 21 documented holds. Commercial lead handling and hosted acceptance remain open.

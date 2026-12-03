@@ -227,6 +227,10 @@ foreach ($scope as $id => $guide) {
         'READY-014', 'READY-016', 'READY-017' => [...$publishers, 'dlp.dubai.gov.ae'],
         'COMMERCIAL-001' => [...$publishers, 'www.baysquare.ae'],
         'COMMERCIAL-002' => [...$publishers, 'www.difc.com', 'assets.difc.com', 'www.dfsa.ae'],
+        'COMMERCIAL-004' => [...$publishers, 'www.baysquare.ae', 'www.dm.gov.ae'],
+        'COMMERCIAL-005' => [...$publishers, 'www.dubaisouth.ae'],
+        'COMMERCIAL-006' => [...$publishers, 'app.invest.dubai.ae', 'dewa.gov.ae', 'dlp.dubai.gov.ae', 'www.dm.gov.ae'],
+        'COMMERCIAL-007' => [...$publishers, 'app.invest.dubai.ae', 'www.dm.gov.ae'],
         'COMMERCIAL-008' => [...$publishers, 'dlp.dubai.gov.ae'],
         default => $publishers,
     };
