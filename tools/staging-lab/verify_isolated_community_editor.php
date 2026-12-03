@@ -80,7 +80,7 @@ function verifyDraftExchange(string $xml, array $guides, array $hierarchy): void
 
 function scopeBody(string $root, string $relative, string $pin, ?string $briefId): string {
     $directory = $briefId === null
-        ? '(?!(?i:(?:PROJECT|OFF-PLAN|DEVELOPER|INTERNATIONAL|FINANCE|READY)-[0-9]{3})/DRAFT\.)[a-zA-Z0-9-]+/(?:COMMUNITY-[0-9]{3}/)?'
+        ? '(?!(?i:(?:PROJECT|OFF-PLAN|DEVELOPER|INTERNATIONAL|FINANCE|READY|COMMERCIAL)-[0-9]{3})/DRAFT\.)[a-zA-Z0-9-]+/(?:COMMUNITY-[0-9]{3}/)?'
         : '(?:[a-zA-Z0-9-]+/)?' . preg_quote($briefId, '~') . '/';
     verify((bool) preg_match('~^' . $directory . 'DRAFT\.private\.html$~D', $relative), 'Invalid guide body path.');
     $path = realpath($root . DIRECTORY_SEPARATOR . $relative);
@@ -133,6 +133,7 @@ $guideScopes = [
     'bsre-isolated-international-editor-v1' => ['international', '/^INTERNATIONAL-(?!000)[0-9]{3}$/D', 'International'],
     'bsre-isolated-finance-editor-v1' => ['investment', '/^FINANCE-[0-9]{3}$/D', 'Finance'],
     'bsre-isolated-ready-editor-v1' => ['property', '/^READY-[0-9]{3}$/D', 'Ready'],
+    'bsre-isolated-commercial-editor-v1' => ['property', '/^COMMERCIAL-[0-9]{3}$/D', 'Commercial'],
     'bsre-isolated-legacy-ready-editor-v1' => ['property', '/^READY-[0-9]{3}$/D', 'Legacy ready'],
     'bsre-isolated-ready-cta-correction-v1' => ['property', '/^READY-[0-9]{3}$/D', 'Ready CTA correction'],
 ];
@@ -144,7 +145,11 @@ verify(is_array($manifest) && count($manifest) === 2 &&
 [$parentSlug, $briefPattern, $guideLabel] = $guideScopes[$manifest['schema']];
 $isCommunity = $parentSlug === 'communities';
 $isInternational = $parentSlug === 'international';
-$resaleOnly = in_array($manifest['schema'], ['bsre-isolated-finance-editor-v1', 'bsre-isolated-ready-editor-v1'], true);
+$resaleOnly = in_array($manifest['schema'], [
+    'bsre-isolated-finance-editor-v1',
+    'bsre-isolated-ready-editor-v1',
+    'bsre-isolated-commercial-editor-v1',
+], true);
 $isLegacyReady = $manifest['schema'] === 'bsre-isolated-legacy-ready-editor-v1';
 $isReadyCtaCorrection = $manifest['schema'] === 'bsre-isolated-ready-cta-correction-v1';
 $hasPinnedReadyBody = $isLegacyReady || $isReadyCtaCorrection;
@@ -202,6 +207,10 @@ $registeredResaleRoutes = [
     'READY-018' => '/property/dubai-resale-viewing-checklist/',
     'READY-019' => '/property/dubai-resale-transfer-and-cost-checklist/',
     'READY-020' => '/property/dubai-ready-property-availability-checks/',
+    'COMMERCIAL-001' => '/property/business-bay-office-purchase-research/',
+    'COMMERCIAL-002' => '/property/difc-office-ownership-research/',
+    'COMMERCIAL-003' => '/property/jumeirah-lakes-towers-office-research/',
+    'COMMERCIAL-008' => '/property/dubai-whole-floor-office-purchase-research/',
 ];
 $enquiryStage = $resaleOnly ? 'resale' : 'off-plan';
 $slugPattern = '[a-z0-9]+(?:-[a-z0-9]+)*';
