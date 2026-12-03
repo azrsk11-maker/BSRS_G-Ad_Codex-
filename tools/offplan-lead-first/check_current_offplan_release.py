@@ -20,6 +20,9 @@ from release_review_ads import (
 )
 from release_review_assets import DOCUMENT as INHERITED_ASSETS_DOCUMENT, verify_inherited_assets
 from release_review_authority import AUTHORITY_DOCUMENTS, check_ads_review, verify_authority_evidence
+from release_review_automation import (
+    DOCUMENT as AUTOMATION_DOCUMENT, MANAGER_LINK_SEARCH, SUBSCRIPTION_SEARCH, verify_automation,
+)
 from release_review_budget_search import PAUSED_BUDGET_SEARCH, SERVING_BUDGET_SEARCH, verify_budget_search
 from release_review_common import (
     FORWARD_SHA256, FORWARD_VERSION, MAX_HAR_BYTES, PHONE_RELEASE, R7_RELEASE, RECOVERY_SHA256, RECOVERY_VERSION,
@@ -75,6 +78,7 @@ SERVING_AD_CAPTURES = ("ads_staged_ad_capture", "ads_serving_ad_capture")
 SERVING_BUDGET_DOCUMENT = "ads_serving_budget_assignments"
 KEYWORD_URL_DOCUMENTS = ("ads_url_options_capture", "ads_keyword_review")
 FIXTURE_GTM_VERSION = "2"
+PENDING_PROVIDER_ATTRIBUTION = "AWAITING_ORIGINAL_PROVIDER_ATTRIBUTION"
 DOCUMENTS = (
     {TECHNICAL_DOCUMENT, PROVIDER_HEALTH_DOCUMENT, DISCOVERY_DOCUMENT, *NATIVE_HEALTH_DOCUMENTS} |
     set(ADS_DOCUMENTS) | set(HOSTED_DOCUMENTS) | set(HOSTED_ROUTE_ORIGINAL_DOCUMENTS) | set(HOSTED_ROUTE_DRAFT_DOCUMENTS) |
@@ -85,7 +89,8 @@ DOCUMENTS = (
     set(SERVING_AD_CAPTURES) |
     set(KEYWORD_URL_DOCUMENTS) |
     {STAGED_CHILDREN_DOCUMENT, SERVING_BUDGET_DOCUMENT, PAUSED_BUDGET_SEARCH, SERVING_BUDGET_SEARCH,
-     NEGATIVE_INVENTORY_DOCUMENT, CONVERSION_GOAL_DOCUMENT, GA4_IMPORT_DOCUMENT, INHERITED_ASSETS_DOCUMENT}
+     NEGATIVE_INVENTORY_DOCUMENT, CONVERSION_GOAL_DOCUMENT, GA4_IMPORT_DOCUMENT, INHERITED_ASSETS_DOCUMENT,
+     AUTOMATION_DOCUMENT, SUBSCRIPTION_SEARCH, MANAGER_LINK_SEARCH}
 )
 MAX_DOCUMENT_BYTES = 2_000_000
 DIGEST = re.compile(r"[a-f0-9]{64}")
@@ -414,6 +419,8 @@ def verify_archived_postlaunch(documents, pins, ads, *, not_before, now, route, 
     verify_keyword_urls(documents, pins, not_before=not_before, now=serving_window, release=release)
     verify_conversion_goals(documents, pins, ads, not_before=not_before, now=serving_window)
     verify_ga4_imports(documents, pins, ads, not_before=not_before, now=serving_window)
+    if not fixture or AUTOMATION_DOCUMENT in pins:
+        verify_automation(documents, pins, ads, not_before=not_before, now=serving_window)
     if not fixture or INHERITED_ASSETS_DOCUMENT in pins:
         assets = verify_inherited_assets(documents, pins, not_before=not_before, now=serving_window)
         authority = documents["authority"]
@@ -440,7 +447,7 @@ def verify_archived_postlaunch(documents, pins, ads, *, not_before, now, route, 
 
 def postlaunch_section(documents, pins, names, ads, *, not_before, now, fixture, route, release=R7_RELEASE):
     needed = (*names, SERVING_BUDGET_DOCUMENT, *ADS_DOCUMENTS, *KEYWORD_URL_DOCUMENTS, NEGATIVE_INVENTORY_DOCUMENT,
-              *(() if fixture else (PAUSED_BUDGET_SEARCH, SERVING_BUDGET_SEARCH,
+              *(() if fixture else (PAUSED_BUDGET_SEARCH, SERVING_BUDGET_SEARCH, AUTOMATION_DOCUMENT,
                                     STAGED_CHILDREN_DOCUMENT, *SERVING_SCOPE_DOCUMENTS, *SERVING_AD_CAPTURES)),
               *(() if fixture and INHERITED_ASSETS_DOCUMENT not in pins else (INHERITED_ASSETS_DOCUMENT, "authority")),
               CONVERSION_GOAL_DOCUMENT, GA4_IMPORT_DOCUMENT, *HOSTED_DOCUMENTS,
@@ -459,7 +466,7 @@ def postlaunch_section(documents, pins, names, ads, *, not_before, now, fixture,
     if fixture:
         return {"status": "SYNTHETIC_FIXTURE_ONLY", "genuine_paid_receipt_matched": False}
     # The pinned projection is replayable. Its provenance label cannot authenticate the original Ads result.
-    return {"status": "AWAITING_ORIGINAL_PROVIDER_ATTRIBUTION", **result["evidence"],
+    return {"status": PENDING_PROVIDER_ATTRIBUTION, **result["evidence"],
             "genuine_paid_receipt_matched": False}
 
 
@@ -515,6 +522,9 @@ def check_release(manifest_path, approved_review_sha256, *, now=None):
     gates["paused_ads"] = section(documents, ads_documents,
         lambda: verify_ads_evidence(documents, pins, **time_window, require_native_budget=not fixture))
     ads = gates["paused_ads"].get("evidence")
+    if not fixture or AUTOMATION_DOCUMENT in pins:
+        gates["ads_automation"] = section(documents, (AUTOMATION_DOCUMENT,),
+            lambda: verify_automation(documents, pins, ads, **time_window), prerequisite=ads is not None)
     asset_evidence = None
     if not fixture or INHERITED_ASSETS_DOCUMENT in pins:
         gates["inherited_ad_assets"] = section(documents, (INHERITED_ASSETS_DOCUMENT,),
@@ -565,7 +575,7 @@ def check_release(manifest_path, approved_review_sha256, *, now=None):
         report["india_english_postlaunch"] = postlaunch_section(
             documents, pins, INDIA_POSTLAUNCH_DOCUMENTS, archived_ads, **time_window, fixture=fixture, route=INDIA,
             release=release)
-        paid_match = "SYNTHETIC_FIXTURE_ONLY" if fixture else "MATCHED"
+        paid_match = "SYNTHETIC_FIXTURE_ONLY" if fixture else PENDING_PROVIDER_ATTRIBUTION
         if report["postlaunch"]["status"] == report["india_english_postlaunch"]["status"] == paid_match:
             uae_receipt = documents["provider_paid_evidence"]["receipt"]
             india_receipt = documents["india_provider_paid_evidence"]["receipt"]
