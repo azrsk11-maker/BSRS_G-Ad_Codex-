@@ -184,6 +184,11 @@ foreach ($scope as $id => $guide) {
         'INTERNATIONAL-003' => [...$publishers, 'rbi.org.in', 'www.rbi.org.in', 'dlp.dubai.gov.ae'],
         'INTERNATIONAL-004' => [...$publishers, 'www.rbi.org.in', 'www.icici.bank.in'],
         'INTERNATIONAL-005' => [...$publishers, 'www.mea.gov.in', 'www.cgidubai.gov.in'],
+        'INTERNATIONAL-022' => [...$publishers, 'www.ecb.europa.eu'],
+        'INTERNATIONAL-023' => [...$publishers, 'www.auswaertiges-amt.de', 'www.service-public.gouv.fr',
+            'www.mofa.gov.ae'],
+        'INTERNATIONAL-024' => [...$publishers, 'centralbank.ae', 'bruessel.diplo.de',
+            'www.gesetze-im-internet.de', 'www.impots.gouv.fr'],
         default => $publishers,
     };
     $primaryReferences = array_values(array_unique(array_filter($referenceMatches[0], static fn ($url) =>

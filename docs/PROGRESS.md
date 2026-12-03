@@ -1,3 +1,7 @@
+## Three Europe buyer guides · 3 December 2026
+
+[The Europe buyer guides](audit/europe-buyer-editorial-guides-2026-12-03.md) cover euro funding, document preparation and nonresident financing and inheritance. All three passed native WordPress verification. The cumulative package round-tripped eight drafts and reproduced all five previous India records. The 300-brief coverage ledger now binds 128 isolated drafts and 21 holds.
+
 ## First five India buyer guides · 3 December 2026
 
 [India buyer guides](audit/india-buyer-editorial-guides-2026-12-03.md) verify the five English India routes from the 30 international briefs. All five round-tripped as private WordPress drafts, with 35 native blocks and zero external requests. The selected 300-brief receipts now cover 125 isolated drafts and 21 holds. Hosted publication, language and qualified review remain open.
