@@ -1,3 +1,7 @@
+## Five UK and Hong Kong buyer guides · 3 December 2026
+
+[The UK and Hong Kong guides](audit/uk-hk-buyer-editorial-guides-2026-12-03.md) add five private drafts and 35 native blocks. The cumulative isolated exchange verified 13 international drafts, preserved all eight prior records and confirmed anonymous exclusion and rollback. The selected receipts now cover 133 of the 300 editorial briefs, with 21 documented holds. No production publication or Ads change occurred.
+
 ## Three Europe buyer guides · 3 December 2026
 
 [The Europe buyer guides](audit/europe-buyer-editorial-guides-2026-12-03.md) cover euro funding, document preparation and nonresident financing and inheritance. All three passed native WordPress verification. The cumulative package round-tripped eight drafts and reproduced all five previous India records. The 300-brief coverage ledger now binds 128 isolated drafts and 21 holds.
