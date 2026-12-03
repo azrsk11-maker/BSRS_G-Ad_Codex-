@@ -1,0 +1,13 @@
+# Dubai Maritime City, City of Arabia and Al Barsha South buyer drafts
+
+The original and retained 300-brief registers agree on these three page IDs, routes and primary resale enquiries. The private draft bodies follow the existing native WordPress format.
+
+| Registered brief | Route | Dated evidence and buyer question |
+| --- | --- | --- |
+| COMMUNITY-028 | `/communities/dubai-maritime-city/` | Identify the exact residential project and check its handover and transfer position in a wider maritime district. The operator and DP World describe the district and its office facilities. Deyaar identifies Mar Casa as a distinct residential project. [Dubai Maritime City](https://dubaimaritimecity.com/about/) · [DP World](https://www.dpworld.com/en/news/releases/uae/dubai-maritime-city-inaugurates-aed-160-million-maritime-business-centre) · [Deyaar Mar Casa](https://www.deyaar.ae/en/deyaar-launches-mar-casa/) |
+| COMMUNITY-029 | `/communities/city-of-arabia/` | Use the developer's MAG 330 identity and the operator's IMG Worlds location as reference points. The DDA plan identifies one parcel. Confirm each subject property's boundaries, access and current status. [MAG 330](https://mag.global/projects/mag-330/) · [Dubai Development Authority site plans](https://gis.dda.gov.ae/dis/PlotDetails.aspx?ID=0x0200000063E055C9A1C5A2C7EB381E9888AA5C2AA2E50DABFE67F5F25D747D73CE2CD504BA9288AE7AB82765DDE042CC89324DEE) · [IMG Worlds park information](https://www.imgworlds.com/plan-your-visit/park-info?nonitro=1) |
+| COMMUNITY-030 | `/communities/al-barsha-south/` | Reconcile the registered subcommunity and the building entrance before comparing access, charges or possession. The area-name register records former Fourth and Fifth names, and the Miracle Garden operator places its attraction in Al Barsha South 3. [Dubai Land Department area names](https://dubailand.gov.ae/en/eservices/names-of-ancient-and-modern-regions-overview/names-of-ancient-and-modern-regions/) · [Dubai Miracle Garden](https://www.dubaimiraclegarden.com/?lang=en) |
+
+On 3 December 2026, stock WordPress 7.1.5 parsed all 24 native blocks from the three drafts and verified their five enquiry links. The exact prior three-guide comparison reproduced all guide records. The three registered public paths returned HTTP 404 without redirects at 14:27 UTC. The draft check made zero WordPress writes and zero provider requests.
+
+The factual reviewer must approve the exact content. Native page identity, rendered template, business evidence, asset rights and publication remain subject to their existing checks. The three drafts carry no unit offers, live advertising or public page changes.
