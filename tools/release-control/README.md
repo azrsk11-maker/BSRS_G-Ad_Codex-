@@ -30,11 +30,13 @@ The result reports the opening case count, the number first attempted during the
 
 ## Private queue at the Dubai-day close
 
-Add `--private-handover-output PRIVATE_DIRECTORY/first-attempt.json` to a version 2 run to create a separate staff handover. Use a new file in an access-controlled directory outside the repository. The normal stdout report continues to emit aggregates. The command exits 2 if it cannot create the private file and exits 3 when the queue or another requested report section is held.
+Add `--private-handover-output PRIVATE_DIRECTORY/first-attempt.json` to a version 2 run to create a separate staff handover. Use a new file in an access-controlled directory outside the repository. The command flushes a private sibling file before exposing the complete result, leaving an existing handover untouched. The normal stdout report continues to emit aggregates. The command exits 2 if it cannot publish the private file and exits 3 when the queue or another requested report section is held.
 
 The queue lists opaque case keys for both the opening backlog and the selected day’s intake, oldest first. Each row gives staffed seconds elapsed and whether that exceeds the 30-minute target. Only evidenced human attempts before Dubai-day close clear cases. Attempts after that boundary may still appear in the aggregate report through its review cutoff. TEST cases are excluded, and inbound conversations, browser clicks and automated acknowledgments leave cases in the queue.
 
 The private file records the review digest and exact exclusive close in `at_utc`. When intake, contact or opening evidence is incomplete or conflicts, `cases` is null. An empty reviewed list means zero pending cases in those complete sources at close. Delivery has its own evidence and holds. This queue does not establish current status after the cutoff or track contact disposition after the first attempt.
+
+Use an authorized receiver extract to reconcile the lead, accepted event and acceptance time. Establish TEST classification separately before including cases. Staff contact evidence needs the approved channel, actual attempt time, record time and owner-reconciled event identity. A proposal in the staff journal alone supplies neither verified channel nor a completed attempt. Carry-in cases require reviewed coverage of the previous backlog or complete earlier intake and attempt history.
 
 ## Original four-campaign release packet
 

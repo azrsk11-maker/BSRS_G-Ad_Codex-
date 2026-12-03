@@ -2,12 +2,15 @@
 
 from hashlib import sha256
 import json
+import os
 from pathlib import Path
 from subprocess import run
 import sys
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
+import daily_operations_report as operations
 from daily_operations_report import BACKLOG_REPORT_SCHEMA, BACKLOG_REVIEW_SCHEMA, REVIEW_SCHEMA, daily_operations_report
 
 
@@ -341,6 +344,38 @@ class DailyOperationsReportTests(unittest.TestCase):
             "review_sha256": pin, "at_utc": DAY_END, "cases": [],
         })
 
+    def test_handover_write_can_retry_after_fsync_fails_before_publication(self):
+        output = self.root / "private-handover.json"
+        handover = {"status": "SYNTHETIC_FIXTURE_ONLY", "cases": [{"case_key": "synthetic-françois"}]}
+        expected = (json.dumps(handover, sort_keys=True) + "\n").encode("utf-8")
+
+        def interrupt_after_write(descriptor):
+            self.assertFalse(output.exists())
+            self.assertEqual(len(list(self.root.iterdir())), 1)
+            self.assertEqual(os.fstat(descriptor).st_size, len(expected))
+            raise OSError("synthetic fsync failure")
+
+        with patch.object(operations.os, "fsync", side_effect=interrupt_after_write) as fsync:
+            with self.assertRaises(OSError):
+                operations.write_private_handover(output, handover)
+            fsync.assert_called_once()
+        self.assertEqual(list(self.root.iterdir()), [])
+
+        self.assertFalse(operations.write_private_handover(output, handover))
+        self.assertEqual(output.read_bytes(), expected)
+        with self.assertRaises(OSError):
+            operations.write_private_handover(output, handover | {"status": "HOLD"})
+        self.assertEqual(output.read_bytes(), expected)
+        self.assertEqual(list(self.root.iterdir()), [output])
+
+    def test_handover_cleanup_failure_preserves_the_published_file(self):
+        output = self.root / "private-handover.json"
+        handover = {"status": "SYNTHETIC_FIXTURE_ONLY", "cases": []}
+        with patch.object(Path, "unlink", side_effect=PermissionError("synthetic cleanup failure")) as unlink:
+            self.assertTrue(operations.write_private_handover(output, handover))
+        unlink.assert_called_once()
+        self.assertEqual(json.loads(output.read_bytes()), handover)
+
     def test_cli_writes_handover_only_to_new_private_output(self):
         self.add_opening_backlog()
         pin = self.write_inputs()
@@ -363,6 +398,25 @@ class DailyOperationsReportTests(unittest.TestCase):
         self.assertEqual(already_exists.stderr.strip(), "PRIVATE_HANDOVER_OUTPUT_UNAVAILABLE")
         self.assertNotIn("synthetic-case-", already_exists.stdout)
         self.assertEqual(output.read_bytes(), original)
+
+    def test_cli_rejects_source_checkout_outputs_without_creating_them(self):
+        self.add_opening_backlog()
+        pin = self.write_inputs()
+        script = Path(__file__).with_name("daily_operations_report.py").resolve()
+        args = [sys.executable, "-B", str(script), str(self.review_path), pin, "--now-utc", NOW]
+        for section, path in self.paths.items():
+            args.extend(["--" + section.replace("_", "-"), str(path)])
+        with TemporaryDirectory(prefix="synthetic-handover-", dir=script.parent) as checkout_directory:
+            checkout = Path(checkout_directory)
+            for directory in (checkout, checkout / "missing"):
+                with self.subTest(parent_exists=directory.exists()):
+                    output = directory / "synthetic-private-path.json"
+                    process = run(args + ["--private-handover-output", str(output)],
+                                  capture_output=True, text=True, timeout=10)
+                    self.assertEqual(process.returncode, 2)
+                    self.assertEqual(process.stdout, "")
+                    self.assertEqual(process.stderr.strip(), "PRIVATE_HANDOVER_OUTPUT_UNAVAILABLE")
+                    self.assertEqual(list(checkout.iterdir()), [])
 
     def test_cli_v1_handover_is_held_without_holding_aggregate_report(self):
         pin = self.write_inputs()

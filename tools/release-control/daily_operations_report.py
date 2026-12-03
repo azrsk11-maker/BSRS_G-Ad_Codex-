@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import re
 import sys
+import tempfile
 
 from contact_outcomes import summarize_contact_events
 from daily_delivery import summarize_delivery
@@ -21,6 +22,7 @@ BACKLOG_REPORT_SCHEMA = "bsre-daily-lead-operations-report-v2"
 BACKLOG_SECTION = "opening_backlog"
 HANDOVER_SECTION = "private_first_attempt_handover"
 HANDOVER_SCHEMA = "bsre-private-first-attempt-handover-v1"
+SOURCE_ROOT = Path(__file__).resolve().parents[2]
 SECTIONS = ("intake", "contacts", "delivery")
 REVIEW_FIELDS = {
     "schema", "scope", "approval_ref", "source_ref", "dubai_date",
@@ -220,6 +222,37 @@ def daily_operations_report(review_path, approved_review_sha256, *, intake, cont
     return result
 
 
+def write_private_handover(destination, handover):
+    """Expose a complete file without replacing an earlier handover."""
+    output = destination.parent.resolve() / destination.name
+    if output.is_relative_to(SOURCE_ROOT):
+        raise OSError("Private handover directory required")
+    raw = (json.dumps(handover, sort_keys=True) + "\n").encode("utf-8")
+    fd, name = tempfile.mkstemp(prefix=".bsre-handover-", suffix=".partial", dir=output.parent)
+    staged = Path(name)
+    published = False
+    cleanup_required = False
+    try:
+        with os.fdopen(fd, "wb") as stream:
+            if stream.write(raw) != len(raw):
+                raise OSError("Incomplete handover write")
+            stream.flush()
+            os.fsync(stream.fileno())
+        if os.name == "nt":
+            os.rename(staged, output)
+        else:
+            os.link(staged, output)
+        published = True
+    finally:
+        try:
+            staged.unlink(missing_ok=True)
+        except OSError:
+            if not published:
+                raise
+            cleanup_required = True
+    return cleanup_required
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("review", type=Path)
@@ -241,12 +274,12 @@ def main():
         handover = report.pop(HANDOVER_SECTION)
         held |= handover["status"] == "HOLD"
         try:
-            writable = os.open(args.private_handover_output, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-            with os.fdopen(writable, "w", encoding="utf-8", newline="\n") as output:
-                output.write(json.dumps(handover, sort_keys=True) + "\n")
-        except OSError:
+            cleanup_required = write_private_handover(args.private_handover_output, handover)
+        except (OSError, RuntimeError, ValueError):
             print("PRIVATE_HANDOVER_OUTPUT_UNAVAILABLE", file=sys.stderr)
             return 2
+        if cleanup_required:
+            print("PRIVATE_HANDOVER_STAGING_CLEANUP_REQUIRED", file=sys.stderr)
     print(json.dumps(report, sort_keys=True))
     return 3 if held else 0
 
