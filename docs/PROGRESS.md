@@ -1,3 +1,7 @@
+## Six neighbourhood resale buyer drafts · 3 December 2026
+
+[The six neighbourhood guides](audit/ready-neighbourhood-buyer-guides-007-012-2026-12-03.md) extend isolated coverage to 11 ready-property drafts. All five earlier records reproduced exactly. The local WordPress exchange verified anonymous exclusion and rollback. Selected receipts now cover 181 of the 300 editorial briefs, with 21 documented holds.
+
 ## Five ready-property buyer drafts · 3 December 2026
 
 [Five ready-property guides](audit/ready-resale-buyer-guides-2026-12-03.md) passed native WordPress import, anonymous exclusion and scoped rollback. The editor also reproduced all 20 finance draft receipt records. Selected receipts now cover 175 of the 300 editorial briefs, with 21 documented holds. Business evidence and hosted approval remain open.
