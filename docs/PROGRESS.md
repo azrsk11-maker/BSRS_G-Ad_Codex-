@@ -1,3 +1,7 @@
+## Eight Palm Jebel Ali, DAMAC, Binghatti and Sobha project drafts · 3 December 2026
+
+[Project guides 035–042](audit/project-guides-035-042-2026-12-03.md) now have private draft bodies and source notes. Stock WordPress verified 47 blocks and six conditional off-plan links. Verona and Orbis remain link-free pending current stage evidence. All eight routes returned 404.
+
 ## Eight project buyer drafts · 3 December 2026
 
 [Project guides 027–034](audit/project-guides-027-034-2026-12-03.md) now have private bodies and dated evidence. Stock WordPress verified 39 blocks and five conditional off-plan links. Three link-free drafts remain on hold, and all eight proposed routes returned 404. [Issue #230](https://github.com/azrsk11-maker/BSRS_G-Ad_Codex-/issues/230) records the Park Gate classification decision.
