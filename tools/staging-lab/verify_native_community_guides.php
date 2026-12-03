@@ -20,7 +20,8 @@ if (!is_array($scope) || array_is_list($scope) || !$scope) {
     throw new RuntimeException('Expected at least one explicitly selected guide.');
 }
 $offPlan = 'https://blackswanrealestate.ae/enquire/off-plan/';
-$allowedEnquiryLinks = ['https://blackswanrealestate.ae/enquire/resale/', $offPlan];
+$resale = 'https://blackswanrealestate.ae/enquire/resale/';
+$allowedEnquiryLinks = [$resale, $offPlan];
 $publishers = [
     'dp.ae', 'www.dp.ae', 'dubaiholding.com', 'www.dubaiholding.com',
     'dubaiholdingrealestate.com', 'www.dubaiholdingrealestate.com', 'dubaiholdingcommunities.ae',
@@ -34,22 +35,26 @@ $publishers = [
 $result = [];
 foreach ($scope as $id => $guide) {
     $existingEnquiryLinks = $guide['enquiry_links'] ?? null;
-    if (!preg_match('/^(COMMUNITY|PROJECT|OFF-PLAN|DEVELOPER|INTERNATIONAL)-[0-9]{3}$/D', $id, $identity)) {
+    if (!preg_match('/^(COMMUNITY|PROJECT|OFF-PLAN|DEVELOPER|INTERNATIONAL|FINANCE)-[0-9]{3}$/D', $id, $identity)) {
         throw new RuntimeException('Unexpected private guide identity, route or CTA scope.');
     }
     $parentPattern = match ($identity[1]) {
         'COMMUNITY' => 'communities',
         'PROJECT' => 'projects',
-        'OFF-PLAN' => 'investment',
+        'OFF-PLAN', 'FINANCE' => 'investment',
         'DEVELOPER' => 'developers',
         'INTERNATIONAL' => 'international/[a-z0-9-]+',
     };
-    $offPlanOnly = $identity[1] !== 'COMMUNITY';
+    $exactEnquiry = match ($identity[1]) {
+        'COMMUNITY' => null,
+        'FINANCE' => $resale,
+        default => $offPlan,
+    };
     if (!is_string($guide['route'] ?? null) || !preg_match("~^/$parentPattern/[a-z0-9-]+/$~D", $guide['route'])
         || !$existingEnquiryLinks || !is_array($existingEnquiryLinks) || !array_is_list($existingEnquiryLinks)
         || array_filter($existingEnquiryLinks, static fn ($url) => !in_array($url, $allowedEnquiryLinks, true))
         || count($existingEnquiryLinks) !== count(array_unique($existingEnquiryLinks))
-        || ($offPlanOnly && $existingEnquiryLinks !== [$offPlan])) {
+        || ($exactEnquiry !== null && $existingEnquiryLinks !== [$exactEnquiry])) {
         throw new RuntimeException('Unexpected private guide identity, route or CTA scope.');
     }
     $route = $guide['route'];
@@ -81,8 +86,8 @@ foreach ($scope as $id => $guide) {
         $blocks++;
     }
     preg_match_all('/href="([^"]+)"/', $draft, $matches);
-    if ($offPlanOnly && ($matches[1] !== [$offPlan] || preg_match_all('/<a\b/i', $draft) !== 1)) {
-        throw new RuntimeException("Expected one exact off-plan enquiry link for $id");
+    if ($exactEnquiry !== null && ($matches[1] !== [$exactEnquiry] || preg_match_all('/<a\b/i', $draft) !== 1)) {
+        throw new RuntimeException("Expected one exact registered enquiry link for $id");
     }
     $links = array_unique(array_map(static function ($url) {
         $url = html_entity_decode($url, ENT_QUOTES | ENT_HTML5);
@@ -207,6 +212,9 @@ foreach ($scope as $id => $guide) {
         'INTERNATIONAL-027' => [...$publishers, 'mofa.gov.qa', 'services.bahrain.bh', 'www.mofa.gov.ae'],
         'INTERNATIONAL-028' => [...$publishers, 'rulebook.centralbank.ae', 'www.cbk.gov.kw'],
         'INTERNATIONAL-029' => [...$publishers, 'pmo.govmu.org', 'www.mra.mu'],
+        'FINANCE-013' => [...$publishers, 'mollak.dubailand.gov.ae'],
+        'FINANCE-016' => [...$publishers, 'dlp.dubai.gov.ae'],
+        'FINANCE-017' => [...$publishers, 'rulebook.centralbank.ae'],
         default => $publishers,
     };
     $primaryReferences = array_values(array_unique(array_filter($referenceMatches[0], static fn ($url) =>

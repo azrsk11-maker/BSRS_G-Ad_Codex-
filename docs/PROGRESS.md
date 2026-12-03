@@ -1,3 +1,7 @@
+## Six finance and resale guides verified in isolation · 3 December 2026
+
+[Six registered finance briefs](audit/finance-resale-draft-pilot-2026-12-03.md) passed native WordPress import, anonymous exclusion and rollback. They retain the registered resale destination. Selected receipts now cover 156 of the 300 editorial briefs, with 21 documented holds. The six private drafts await factual review and hosted acceptance.
+
 ## All 30 international buyer drafts verified in isolation · 3 December 2026
 
 [The final six guides](audit/final-international-buyer-guides-2026-12-03.md) complete isolated draft coverage of the 30 international briefs. The cumulative import and rollback verified 210 native blocks, 43 export items and exact reproduction of the 24 prior records. Selected receipts now cover 150 of the 300 editorial briefs, with 21 documented holds. Editorial approval and hosted publication remain open.
