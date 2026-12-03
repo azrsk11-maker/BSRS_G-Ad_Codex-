@@ -1,3 +1,7 @@
+## First rollback delivery reconciliation · 4 December 2026
+
+The isolated French rollback showed that a receiver can commit an enquiry and deliver the Marketing email while the WordPress capture stays pending. The [read-only receipt comparison](../tools/release-control/README.md#first-rollback-with-an-unlinked-pending-capture) checks that boundary by original request UUID, exact lead and event IDs and literal acceptance time. Eight focused local tests passed. The comparison holds missing, duplicate and conflicting evidence, emits no receipt identifiers and never authorizes re-entry. Hosted acceptance and independent review remain open. No live settings or records changed.
+
 ## Inherited callout and structured snippet review · 4 December 2026
 
 The release check now compares the content of enabled callouts and structured snippets across approval and serving captures. An edit under the same asset ID changes the fingerprint and holds the review. Google Ads showed a browser ad-blocker notice during the latest readback attempt. The complete current provider captures remain outstanding. [Inherited asset capture instructions](../tools/offplan-lead-first/README.md#read-inherited-location-and-feed-asset-sets)
