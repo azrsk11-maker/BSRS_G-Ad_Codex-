@@ -1,14 +1,14 @@
 """Summarize separately reviewed private contact projections for operations reporting.
 
 The caller establishes intake identity, source completeness, review and freshness.
-Only aggregate timing and contact counts leave this module.
+Only callers building a private handover request pending case identities.
 """
 
 from collections.abc import Mapping
 import re
 
 from release_packet import instant
-from staff_timing import summarize
+from staff_timing import evidence_instant, staffed_millisecond_clock, summarize
 
 
 CASE_FIELDS = {"case_key", "accepted_event_key", "accepted_at_utc", "is_test"}
@@ -35,9 +35,9 @@ def _reference(value):
     return isinstance(value, str) and REFERENCE.fullmatch(value) is not None
 
 
-def _utc(value):
+def _utc(value, *, evidence=False):
     try:
-        return instant(value)
+        return (evidence_instant if evidence else instant)(value)
     except (ValueError, OverflowError):
         raise ValueError("CONTACT_UTC_SECONDS_REQUIRED") from None
 
@@ -52,7 +52,7 @@ def _reviewed_cases(cases, cutoff):
                 or type(row["is_test"]) is not bool):
             raise ValueError("CONTACT_CASE_INVALID")
         accepted_at = row["accepted_at_utc"]
-        accepted = _utc(accepted_at)
+        accepted = _utc(accepted_at, evidence=True)
         if accepted > cutoff:
             raise ValueError("CONTACT_CASE_CLOCK_CONFLICT")
         reviewed[key] = (accepted_at, accepted, row["is_test"])
@@ -61,7 +61,8 @@ def _reviewed_cases(cases, cutoff):
 
 def _measure_attempts(cases, attempts, as_of_utc):
     projected = [
-        {"case_key": key, "accepted_at_utc": accepted_at, "first_attempt_at_utc": attempts.get(key)}
+        {"case_key": key, "accepted_at_utc": accepted_at,
+         "first_attempt_at_utc": attempts[key][1] if key in attempts else None}
         for key, (accepted_at, _, is_test) in cases.items() if not is_test
     ]
     if not projected:
@@ -78,12 +79,13 @@ def _measure_attempts(cases, attempts, as_of_utc):
         raise ValueError("CONTACT_TIMING_INVALID") from None
 
 
-def summarize_contact_events(cases, events, as_of_utc, *, occurred_in=None):
+def summarize_contact_events(cases, events, as_of_utc, *, occurred_in=None, pending_at=None):
     """Return staffed first-attempt timing and distinct verified contact cases.
 
     Cases are keyed by opaque case key. Events are a bounded list of dictionaries
     with the eight fields in EVENT_FIELDS, including opaque event and occurrence
-    evidence IDs. All timestamps are whole UTC seconds ending in Z. Stage,
+    evidence IDs. Event and acceptance timestamps may include three UTC
+    fractional digits. The reviewed cutoff stays in whole UTC seconds. Stage,
     channel and evidence source must match STAGE_EVIDENCE. Reviewed browser
     clicks may precede acceptance. The other events must follow acceptance,
     and all recording must occur between occurrence and the reviewed cutoff.
@@ -91,6 +93,8 @@ def summarize_contact_events(cases, events, as_of_utc, *, occurred_in=None):
     Exact retries are folded. Changed events or reused occurrence evidence
     under another event ID raise ValueError using fixed, non-identifying codes.
     A verified conversation never supplies a missing first human attempt.
+    The private pending list uses the supplied point before or at the evidence
+    cutoff and counts only attempts strictly before that point.
     """
     cutoff = _utc(as_of_utc)
     reviewed = _reviewed_cases(cases, cutoff)
@@ -121,8 +125,8 @@ def summarize_contact_events(cases, events, as_of_utc, *, occurred_in=None):
         if occurrence in evidence:
             raise ValueError("CONTACT_EVIDENCE_REFERENCE_REUSED")
         _, accepted, is_test = reviewed[key]
-        occurred = _utc(occurred_at)
-        recorded = _utc(recorded_at)
+        occurred = _utc(occurred_at, evidence=True)
+        recorded = _utc(recorded_at, evidence=True)
         if not occurred <= recorded <= cutoff or (stage not in DIAGNOSTIC_CLICKS and occurred < accepted):
             raise ValueError("CONTACT_EVENT_CLOCK_CONFLICT")
         if occurred_in is not None and not occurred_in[0] <= occurred < occurred_in[1]:
@@ -132,13 +136,25 @@ def summarize_contact_events(cases, events, as_of_utc, *, occurred_in=None):
         if is_test:
             continue
         if stage == "human_attempt":
-            attempts[key] = min(attempts.get(key, occurred_at), occurred_at)
+            if key not in attempts or occurred < attempts[key][0]:
+                attempts[key] = (occurred, occurred_at)
         elif stage == "conversation_verified":
             contacts[channel].add(key)
 
-    return {
+    summary = {
         "eligible_case_count": sum(not is_test for _, _, is_test in reviewed.values()),
         "first_attempt_timing": _measure_attempts(reviewed, attempts, as_of_utc),
         "verified_contact_case_count": len(set().union(*contacts.values())),
         "verified_contact_cases_by_channel": {channel: len(keys) for channel, keys in contacts.items()},
     }
+    if pending_at is not None:
+        if pending_at > cutoff:
+            raise ValueError("CONTACT_HANDOVER_AFTER_CUTOFF")
+        clock = staffed_millisecond_clock(pending_at)
+        summary["pending_for_handover"] = [
+            (accepted, key, clock - staffed_millisecond_clock(accepted))
+            for key, (_, accepted, is_test) in reviewed.items()
+            if not is_test and accepted < pending_at
+            and (key not in attempts or attempts[key][0] >= pending_at)
+        ]
+    return summary

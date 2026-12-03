@@ -15,6 +15,8 @@ The operator authenticates the custodian, checks coverage and obtains the approv
 - **Contacts** is an array of `event_id`, `case_key`, `stage`, `channel`, `source_kind`, `source_evidence_ref`, `occurred_at_utc` and `recorded_at_utc`. The `human_attempt` stage requires `authorized_ledger` evidence. The `conversation_verified` stage requires `authorized_ledger` or `contact_provider` evidence. Use `phone`, `whatsapp` or `email` for these stages. The diagnostic `phone_click` and `whatsapp_click` stages require the corresponding channel and `browser_diagnostic`. For `automated_ack`, use `system_ack` and one of `email`, `whatsapp` or `web`. The timing section measures the earliest evidenced human attempt with the existing 10:00–19:00 staffed clock and 30-minute target. Verified conversations have separate counts by case and channel. Clicks and acknowledgments count toward neither measure.
 - **Delivery** is an array of `event_id`, `case_key`, `accepted_event_key`, `destination`, `target_record_ref`, `observed_at_utc` and `source_kind`. The private Lead Sheet requires `private_lead_sheet` with `authenticated_sheet_row`. The Marketing inbox requires `marketing_inbox` with `authenticated_mailbox_message`. Delivery is complete per case when exactly one target record exists at both destinations. Multiple target records are exceptions. Outbox status alone supplies no matched inbox message.
 
+Intake, contact and delivery event times accept exact UTC seconds or three UTC fractional digits, such as `2026-12-03T06:00:00.123Z`. Chronology, the Dubai-day boundary and the 30-minute staffed target use actual millisecond precision. Displayed integer durations are rounded up to the next whole second when a fraction remains. Review cutoffs and approval dates stay in whole UTC seconds.
+
 Output contains aggregate counts, the date and cutoff, and any held sections. Incomplete or invalid optional streams leave their counts null while valid sections remain available. Complete reviewed empty sources can establish zero. TEST cases are excluded, and fixture numbers appear only under `fixture_counts`. Exit code `3` indicates a held section.
 
 ### Opening first-attempt backlog
@@ -27,6 +29,41 @@ The custodian reviews the opening snapshot for complete coverage at Dubai midnig
 - `contacts` uses the existing contact fields with occurrences in the selected day from opening inclusive to closing exclusive. Evidence may be recorded later, through the reviewed cutoff. A verified `human_attempt` clears a case from the opening queue. Inbound conversations, clicks and automated acknowledgments preserve its queue status. A reused contact event ID or source occurrence reference across the two validated contact streams makes both contact results unknown.
 
 The result reports the opening case count, the number first attempted during the selected day, and the balance at close. It measures the first-attempt queue for earlier enquiries. A full case-disposition backlog, accountable follow-up and measured capacity require their own operating evidence.
+
+## Private queue at the Dubai-day close
+
+Add `--private-handover-output PRIVATE_DIRECTORY/first-attempt.json` to a version 2 run to create a separate staff handover. Use a new file in an access-controlled directory outside the repository. The command flushes a private sibling file before exposing the complete result, leaving an existing handover untouched. The normal stdout report continues to emit aggregates. The command exits 2 if it cannot publish the private file and exits 3 when the queue or another requested report section is held.
+
+The queue lists opaque case keys for both the opening backlog and the selected day’s intake, oldest first. Each row gives staffed seconds elapsed and whether that exceeds the 30-minute target. Only evidenced human attempts before Dubai-day close clear cases. Attempts after that boundary may still appear in the aggregate report through its review cutoff. TEST cases are excluded, and inbound conversations, browser clicks and automated acknowledgments leave cases in the queue.
+
+The private file records the review digest and exact exclusive close in `at_utc`. When intake, contact or opening evidence is incomplete or conflicts, `cases` is null. An empty reviewed list means zero pending cases in those complete sources at close. Delivery has its own evidence and holds. This queue does not establish current status after the cutoff or track contact disposition after the first attempt.
+
+Use an authorized receiver extract to reconcile the lead, accepted event and acceptance time. Establish TEST classification separately before including cases. Staff contact evidence needs the approved channel, actual attempt time, record time and owner-reconciled event identity. A proposal in the staff journal alone supplies neither verified channel nor a completed attempt. Carry-in cases require reviewed coverage of the previous backlog or complete earlier intake and attempt history.
+
+### Use a reviewed receiver extract
+
+The `--intake` file and the opening backlog’s `cases` member also support `bsre-reviewed-receiver-intake-v1`. Supply an object with `schema`, `values` and `classifications`. In `values`, use the exact header row `["lead_id", "event_id", "accepted_at_utc"]` followed by the approved rows in that order. These are columns B through D of the receiver’s lead tab. Export only the authorized date and case scope. Keep the original UTC timestamp and omit the other columns.
+
+For every physical receipt supply one classification with `lead_id`, `event_id`, `status` and `review_evidence_ref`. Use `GENUINE` only for a verified intake receipt and `TEST` for an identified test receipt. An unknown classification, crossed pair or duplicate lead or event holds the intake. The existing daily approval pins the complete extract and decisions together. An opening extract still needs reviewed proof of which older cases were awaiting first contact on that day.
+
+### Use a reviewed staff journal
+
+The day’s `--contacts` file or the opening backlog’s `contacts` member can contain an object with `schema` set to `bsre-reviewed-staff-contacts-v1`, `rows` and `decisions`. The existing daily approval binds the exact file, including the intake and journal coverage reviewed by the owner. A plain contact array remains supported.
+
+- Project only the fields in `ROW_FIELDS` in [the adapter](reviewed_staff_contacts.py) from in-scope contact proposals and their corrections. Use the Sheet’s blank strings and actual boolean values. Leave out names, contact details, notes and unrelated journal entries. Carry the saved request digest as a source fact and retain its original evidence privately.
+- Supply one decision per journal ID with `journal_id`, `status` and an opaque `review_evidence_ref`. For a contact proposal, use `INCLUDE` after verifying its activity, channel and evidence source, or `EXCLUDE` after confirming it should contribute no contact. A missing channel or evidence code cannot supply an included event.
+- Mark a correction `CORRECTION_RESOLVED` only after resolving it against its target contact. Supply that target row and its final inclusion decision. For a corrected factual outcome, use a separately evidenced contact record. The adapter never takes an event from the correction text or timestamp. A correction pointing to another correction, missing target, duplicate receipt or uncovered row holds the source.
+
+An included attempt contributes to first-response timing. An included confirmed contact contributes to the conversation count. TEST handling uses the separately reviewed intake. The adapter runs offline and returns aggregates through the existing command. It does not authenticate an owner or read a live workbook.
+
+### Use reviewed delivery captures
+
+The `--delivery` file also supports an object with `schema` set to `bsre-reviewed-delivery-captures-v1`, `sheet_rows` and `inbox_messages`. The daily review pins the complete file. Use the exact capture fields in [the adapter](reviewed_delivery_captures.py). Each capture uses its own opaque `capture_ref`. Keep the same verified `row_ref` or `message_ref` when reading the same destination record again.
+
+- For Sheet delivery, project only the literal `lead_id`, `event_id` and `accepted_at_utc` cells in that order. Bind the row reference to the reviewed receiver worksheet and readback.
+- For inbox delivery, retain the actual receipt time, sender, recipients, Inbox labels, Google's authentication results and the three exact receipt lines. Omit the rest of the message. The adapter checks the Real Estate no-reply sender, Marketing delivery and aligned DKIM and DMARC. The receipt time must fall between acceptance and observation.
+
+Both destination captures must match the reviewed pair and acceptance timestamp. A second distinct row or message for the same case remains a delivery exception. Existing normalized event arrays remain supported. The report excludes TEST cases from aggregate totals. To confirm a TEST delivery, verify that the individual TEST has one actual Sheet capture and one actual inbox capture before relying on those totals.
 
 ## Original four-campaign release packet
 

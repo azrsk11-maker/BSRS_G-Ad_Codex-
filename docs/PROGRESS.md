@@ -1,3 +1,33 @@
+## Reviewed Sheet and inbox captures for daily delivery · 3 December 2026
+
+The daily report can read minimized Lead Sheet and Marketing Inbox captures alongside reviewed receiver intake. It matches both receipt IDs and acceptance time, checks the approved inbox route and authentication, and preserves the distinction between re-reading one record and finding another delivery. The confirmed single TEST remains excluded from genuine totals. Actual hosted release, complete operating coverage and genuine attribution remain open. [Delivery capture contract](../tools/release-control/README.md#use-reviewed-delivery-captures)
+
+## Reviewed receiver intake for daily operations · 3 December 2026
+
+The daily report accepts the receiver’s three receipt columns with a separately evidenced classification for each lead and event pair. It links those cases to the staff journal and delivery evidence without exporting prospect contact columns. TEST and genuine rows remain distinct. Unknown or conflicting identities hold the intake section. Live source coverage and owner classification remain open. [Operator contract](../tools/release-control/README.md#use-a-reviewed-receiver-extract)
+
+## Reviewed staff journal input for daily operations · 3 December 2026
+
+The daily report can consume owner-reviewed journal projections alongside intake and delivery. Exact receipt identities and explicit decisions keep first attempts, confirmed conversations and resolved corrections distinct. Unreviewed, duplicate or ambiguous rows hold the affected contact section. The aggregate report still excludes TEST activity and preserves the existing contact input. Hosted source custody, actual staff evidence and complete carry-in coverage remain open. [Operator contract](../tools/release-control/README.md#use-a-reviewed-staff-journal)
+
+## Exact staff and delivery event timing · 3 December 2026
+
+The daily report now uses the millisecond timestamps produced by the receiver and restricted staff journal. Mixed timestamp formats compare in chronological order, and the handover uses the exact Dubai-day close. A first attempt one millisecond after the 30-minute staffed target counts as late. Integer aggregate durations round up after calculation, and the approval envelope retains whole-second cutoffs. Actual owner-reviewed source coverage remains required. [Daily report contract](../tools/release-control/README.md#daily-lead-operations-report)
+
+## Receipt-preserving recovery for staff entry · 3 December 2026
+
+The local recovery package restores the earlier form on the widened journal. Previously saved requests retain their receipts across either format. A pending typed request with no receipt is held for reconciliation. Existing journal rows and channel evidence stay in the expanded sheet during recovery. Hosted QA and authorized migration remain open. [Recovery procedure](../tools/release-control/staff-portal-contact/README.md#recovery-after-widening-the-journal)
+
+## Restricted staff contact evidence · 3 December 2026
+
+A private candidate adds a contact channel and requires an opaque evidence code for new staff contact entries. It leaves the assignment and receipt controls in place and continues to accept unchanged legacy requests without inferring a channel. Its local builder verifies the retained QA files before preparing a 26-column journal contract. Deployment, migration, recovery and actual owner reconciliation remain open. [Candidate and verification procedure](../tools/release-control/staff-portal-contact/README.md)
+
+## Private first-attempt handover · 3 December 2026
+
+Daily reporting can now save a private queue joining the reviewed opening backlog and that day’s intake. Staff can identify each unattempted case at Dubai-day close and whether it exceeded the 30-minute staffed target. The aggregate report retains its current format. The queue holds on incomplete or conflicting contact evidence. The first operating handover and measured 345-enquiry staffing capacity still require actual staff evidence. [Operator workflow](../tools/release-control/README.md#private-queue-at-the-dubai-day-close)
+
+The queue now publishes a complete private file after flushing its staged bytes. An interrupted write left 12 bytes at the final path in the original version. The revised path leaves the final name available for a clean retry and preserves any earlier complete handover. The current receiver and staff journal still require owner-reviewed TEST classification, contact channels and carry-in coverage before an operating handover can be generated.
+
 ## Replay of original Ads transport evidence · 3 December 2026
 
 Prelaunch checks, consent-only diagnostics and archived paid reviews now replay each applicable route’s original sanitized browser capture. The checker holds missing, cached or mismatched captures and still requires separate browser observations for consent, overrides and event counters. Synthetic tests exercise the replay and its failure cases. Live browser capture remains pending. [Evidence procedure](../tools/offplan-lead-first/README.md#current-off-plan-release-review)
