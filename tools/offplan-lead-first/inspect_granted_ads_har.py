@@ -72,10 +72,11 @@ def reviewed_route(review):
     require(isinstance(review["gtm_public_id"], str) and re.fullmatch(r"GTM-[A-Z0-9]+", review["gtm_public_id"])
             and isinstance(review["ads_tag_id"], str) and re.fullmatch(r"AW-[0-9]+", review["ads_tag_id"]),
             "Expected reviewed GTM and Ads tag identities")
-    if regional:
+    if regional or review["scope"] == "business":
+        identity_scope = "regional" if regional else "business"
         require(review["gtm_public_id"] == GTM_PUBLIC_ID
                 and sha256(review["ads_tag_id"].encode("ascii")).hexdigest() == ADS_TAG_ID_SHA256,
-                "Expected the exact regional GTM and Ads tag identities")
+                f"Expected the exact {identity_scope} GTM and Ads tag identities")
     return runtime_path
 
 

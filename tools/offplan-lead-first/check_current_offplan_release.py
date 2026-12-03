@@ -410,6 +410,24 @@ def empty_report():
     }
 
 
+def measurement_diagnostics(documents, pins, ads, hosted_documents, *, release, fixture, not_before, now):
+    """Show reviewed transport and action health while delivery still holds release."""
+    shared = {"release": release, "not_before": not_before, "now": now, "diagnostics_only": True}
+    hosted = section(documents, tuple(name for name in hosted_documents if name != "candidate_delivery"),
+        lambda: verify_hosted_evidence(documents, pins, ads, **shared, require_original=not fixture))
+    configuration = section(documents, measurement_documents(ads, release=release, fixture=fixture),
+        lambda: verify_measurement_evidence(documents, pins, ads, hosted["evidence"], **shared, fixture=fixture),
+        prerequisite=hosted["status"] == "MATCHED")
+    health = section(documents, (PROVIDER_HEALTH_DOCUMENT,) + (() if fixture else NATIVE_HEALTH_DOCUMENTS),
+        lambda: verify_provider_health(documents, pins, ads, configuration["evidence"], not_before=not_before,
+                                       now=now, require_native=not fixture),
+        prerequisite=configuration["status"] == "MATCHED")
+    return {
+        "hosted_route_and_privacy": hosted, "measurement_configuration": configuration, "provider_action_health": health,
+        "delivery_verified": False, "conversion_delivery_verified": False, "activation_authorized": False,
+    }
+
+
 def check_release(manifest_path, approved_review_sha256, *, now=None):
     report = empty_report()
     now = datetime.now(timezone.utc) if now is None else now
@@ -462,6 +480,9 @@ def check_release(manifest_path, approved_review_sha256, *, now=None):
         lambda: verify_provider_health(documents, pins, ads, measurement["evidence"],
                                        require_native=not fixture, **time_window),
         prerequisite=measurement["status"] == "MATCHED")
+    if ads is not None and hosted is None and "candidate_delivery" not in documents and "hosted_cutover" in documents:
+        report["measurement_diagnostics"] = measurement_diagnostics(
+            documents, pins, ads, hosted_documents, **time_window, release=release, fixture=fixture)
     gates["owner_staff_market_and_review"] = section(documents, AUTHORITY_DOCUMENTS,
         lambda: verify_authority_evidence(documents, pins, ads, **time_window, release=release,
                                           asset_evidence=asset_evidence),

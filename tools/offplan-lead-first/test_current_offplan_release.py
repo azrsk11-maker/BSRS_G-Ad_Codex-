@@ -322,6 +322,45 @@ class CurrentOffplanReleaseTests(TestCase):
         self.assertIs(report["prelaunch_evidence_matched"], False)
         self.assert_no_authority(report)
 
+    def test_no_conversion_diagnostics_remain_available_before_delivery(self):
+        release = checker.PHONE_RELEASE
+        documents = self.full_prelaunch_fixture(release)
+        gtm_pin = self.bind_native_gtm(documents)
+        del documents["candidate_delivery"]
+        documents["hosted_cutover"]["candidate_delivery_sha256"] = None
+        with patch.object(hosted_review, "GTM_CAPTURE_SHA256", gtm_pin):
+            approved, _ = self.make_review(documents, scope="business", release=release)
+            report = self.report(approved)
+            self.assertEqual(report["status"], "HOLD")
+            self.assertEqual(report["prelaunch"]["hosted_routes"]["missing"], ["candidate_delivery"])
+            self.assertEqual(report["prelaunch"]["measurement_configuration"]["status"], "HOLD")
+            diagnostics = report["measurement_diagnostics"]
+            for name in ("hosted_route_and_privacy", "measurement_configuration", "provider_action_health"):
+                self.assertEqual(diagnostics[name]["status"], "MATCHED")
+            self.assertEqual(set(diagnostics["measurement_configuration"]["evidence"]["configured_routes"]),
+                             {checker.UAE})
+            self.assertFalse(diagnostics["delivery_verified"])
+            self.assertFalse(diagnostics["conversion_delivery_verified"])
+            self.assertFalse(diagnostics["activation_authorized"])
+            self.assertEqual(report["postlaunch"]["status"], "AWAITING_GENUINE_PAID_EVIDENCE")
+            self.assert_no_authority(report)
+
+            for key, replacement in (("conversion_requests", 1),
+                                     ("consent", dict(hosted_review.ADS_ONLY_CONSENT, analytics_storage="granted"))):
+                with self.subTest(key=key):
+                    invalid = deepcopy(documents)
+                    invalid["hosted_measurement_checks"]["routes"][checker.UAE]["granted_ads_transport"][key] = replacement
+                    approved, _ = self.make_review(invalid, scope="business", release=release)
+                    diagnostics = self.report(approved)["measurement_diagnostics"]
+                    self.assertEqual(diagnostics["measurement_configuration"]["status"], "HOLD")
+                    self.assertEqual(diagnostics["provider_action_health"]["status"], "HOLD")
+
+            documents["provider_action_health"]["summary_tracking_status"] = "Misconfigured"
+            approved, _ = self.make_review(documents, scope="business", release=release)
+            diagnostics = self.report(approved)["measurement_diagnostics"]
+            self.assertEqual(diagnostics["measurement_configuration"]["status"], "MATCHED")
+            self.assertEqual(diagnostics["provider_action_health"]["status"], "HOLD")
+
     def test_business_replays_inherited_assets_and_checks_the_reviewer_binding(self):
         release = checker.PHONE_RELEASE
         docs = self.full_prelaunch_fixture(release)
