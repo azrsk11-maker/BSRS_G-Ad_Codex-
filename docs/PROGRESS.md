@@ -1,3 +1,7 @@
+## Eight off-plan buyer guides · 3 December 2026
+
+[Eight private off-plan buyer guides](audit/off-plan-buyer-guides-first-2026-12-03.md) passed native parsing across 64 blocks and one exact enquiry link per guide. The validator checked all 30 registered investment routes, reproduced 11 prior guide records and refused six mismatched cases. Public release remains open.
+
 ## All 50 project brief dispositions and isolated review exchange · 3 December 2026
 
 [The final eight project records](audit/project-guides-043-050-2026-12-03.md) complete the project cohort’s draft dispositions. Stock WordPress verified 38 new blocks and five conditional links. The combined private exchange round-tripped 33 review drafts, held out 17 and restored all imported routes after rollback. Production placement and publication remain open.

@@ -16,7 +16,11 @@ ORIGIN = "https://blackswanrealestate.ae"
 MEMBER = "black-swan-implementation/full-scope/pages/page-registry.json"
 ORIGINAL_SHA256 = "db9f0dcfea2511afb850d8a2d7feb2856658b5d02f9bd7ff359ae0e456c855da"
 RETAINED_SHA256 = "76e49ccb094a1af0f13d9447f263e8e8d1d314ba31c6d6d84d5e0eb16f9eff31"
-GUIDE_FAMILIES = {"COMMUNITY": ("communities", "resale"), "PROJECT": ("projects", "off_plan")}
+GUIDE_FAMILIES = {
+    "COMMUNITY": ("communities", "resale"),
+    "PROJECT": ("projects", "off_plan"),
+    "OFF-PLAN": ("investment", "off_plan"),
+}
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -37,10 +41,9 @@ def read_register(raw, expected):
 def guide_scope(original, retained, requested, resale_only):
     scope = {}
     for guide in requested:
-        match = re.fullmatch(r"(COMMUNITY|PROJECT)-[0-9]{3}", guide)
-        if not match:
+        family, _, number = guide.rpartition("-")
+        if family not in GUIDE_FAMILIES or not re.fullmatch(r"[0-9]{3}", number):
             raise ValueError(f"Unexpected guide ID: {guide}")
-        family = match[1]
         parent_path, role = GUIDE_FAMILIES[family]
         key = f"BSRE-PAGE-{guide}"
         first, second = original[key], retained[key]

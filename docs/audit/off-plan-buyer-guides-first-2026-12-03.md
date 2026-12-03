@@ -1,0 +1,18 @@
+# First eight off-plan buyer guides · 3 December 2026
+
+The original and retained registers agree on all 30 off-plan editorial IDs, routes and primary enquiry roles. The first eight completed private bodies use the registered `/investment/` family and exactly one existing off-plan enquiry link each. The public checks returned HTTP 404 at all eight planned URLs.
+
+| Brief | Planned route | Verified editorial scope |
+|---|---|---|
+| OFF-PLAN-001 | `/investment/dubai-off-plan-buying-guide/` | Project research, written reservation, sale agreement and initial registration are distinct stages. [DLD initial sale registration](https://dubailand.gov.ae/en/eservices/request-to-register-the-initial-sale) |
+| OFF-PLAN-002 | `/investment/dubai-new-launch-verification-guide/` | Match a dated launch to the registered phase, advertising permit and party’s authority. [DLD permit verification](https://dubailand.gov.ae/en/eservices/validate-real-estate-licenses-and-permits) |
+| OFF-PLAN-005 | `/investment/dubai-off-plan-deposit-and-total-budget-planning/` | Reconcile written instalments and price, and track applicable costs and milestone triggers separately. [DLD initial sale service](https://dubailand.gov.ae/en/eservices/request-to-register-the-initial-sale) |
+| OFF-PLAN-007 | `/investment/dubai-off-plan-handover-date-research/` | Distinguish displayed dates, contract timing and possession. The dated Peninsula One example illustrates distinct project fields. [DLD project status service](https://dubailand.gov.ae/en/eservices/real-estate-project-status-landing/real-estate-project-status/) · [Select Group project entry](https://www.select-group.ae/developments/peninsula-one) |
+| OFF-PLAN-008 | `/investment/dubai-off-plan-construction-progress-checks/` | Match the inspection to the recorded phase, source and date. Historical Azizi Venice 1 and Riwa evidence illustrates scope and issuer differences. [DLD project status service](https://dubailand.gov.ae/en/eservices/real-estate-project-status-landing/real-estate-project-status/) · [Meraas Riwa reports](https://meraas.com/en/project/mjl-riwa) |
+| OFF-PLAN-009 | `/investment/dubai-off-plan-floor-plan-selection/` | Verify unit, plan revision, area and orientation. The developer example is used for its field structure. [Emaar plan example](https://www.emaar.com/cms-media/uploads/ADDRESS-RESIDENCES_floorplan.pdf#page=4) · [DLD Property Map Request](https://dubailand.gov.ae/en/eservices/property-map-request) |
+| OFF-PLAN-016 | `/investment/dubai-off-plan-escrow-verification/` | Match the project and payment request through official channels. [DLD Mashrooi guide](https://dubailand.gov.ae/media/lompjcut/project-status-mashrooi-_en.pdf#page=2) |
+| OFF-PLAN-017 | `/investment/dubai-off-plan-spa-review-questions/` | Prepare questions for review of the exact agreement, payment terms, unit and registration. [DLD initial sale registration](https://dubailand.gov.ae/en/eservices/request-to-register-the-initial-sale) |
+
+WordPress 7.1.5 verified **64 native blocks and eight exact enquiry links**. Previous project and community records reproduced for 11 guides. Six targeted tests refused crossed route family, invalid scope, or duplicate, relative and incorrect enquiry links. The validator made zero WordPress writes or external submissions.
+
+Private bodies and reference notes require factual sign-off, native placement and public release approval. The guides contain no current inventory commitments, payment instructions or legal certification. [Separate campaign release tracker](https://github.com/azrsk11-maker/BSRS_G-Ad_Codex-/issues/14)
