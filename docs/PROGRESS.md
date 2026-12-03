@@ -1,3 +1,9 @@
+## Fujairah and Umm Al Quwain development context · 3 December 2026
+
+Primary sources establish limited context for Oceana in Fujairah and the announced Anantara residences on Al Siniya Island. The existing 701-row Planner capture reconciled 63 literal Fujairah matches and 53 Umm Al Quwain matches, including five and four preliminary residential purchase candidates respectively. G096 remains open with no verified registered sales, named project registry entries or new admissions for these two emirates. [Source and scope comparison](audit/FUJAIRAH_UAQ_DEVELOPMENT_CONTEXT_2026-12-03.md)
+
+The Fujairah municipal workbook confirms five years of land department service totals, with sale-specific registrations still unverified. Umm Al Quwain's two public initial advertising approval services both list developer and project registration certificates. This supplies an authority-backed evidence request for named projects. [Municipal evidence](audit/FUJAIRAH_UAQ_DEVELOPMENT_CONTEXT_2026-12-03.md#municipal-service-evidence)
+
 ## Ajman registered development units · 30 November 2026
 
 Ajman's Department of Land and Real Estate Regulation dataset adds six dated quarters of tentative and final sale registrations for units in development projects. The two independently grouped API results reconciled on counts and values across all six quarters. In the latest included quarter, Q2 2026, the fields show 1,202 initial registrations and 162 final registrations. These are separate registry events. The evidence supports purchase-market context for the existing off-plan and ready/secondary planning families. G096, individual keyword and page admissions, property facts and release approval remain open. [Quarterly evidence and source queries](audit/AJMAN_REGISTERED_UNIT_CONTEXT_2025_H1_2026.json) · [Ajman Data](https://data.ajman.ae/explore/assets/real-estate-units-registration/)
