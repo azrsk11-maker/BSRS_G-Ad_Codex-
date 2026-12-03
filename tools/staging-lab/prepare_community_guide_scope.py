@@ -16,6 +16,7 @@ ORIGIN = "https://blackswanrealestate.ae"
 MEMBER = "black-swan-implementation/full-scope/pages/page-registry.json"
 ORIGINAL_SHA256 = "db9f0dcfea2511afb850d8a2d7feb2856658b5d02f9bd7ff359ae0e456c855da"
 RETAINED_SHA256 = "76e49ccb094a1af0f13d9447f263e8e8d1d314ba31c6d6d84d5e0eb16f9eff31"
+GUIDE_FAMILIES = {"COMMUNITY": ("communities", "resale"), "PROJECT": ("projects", "off_plan")}
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -36,15 +37,18 @@ def read_register(raw, expected):
 def guide_scope(original, retained, requested, resale_only):
     scope = {}
     for guide in requested:
-        if not re.fullmatch(r"COMMUNITY-[0-9]{3}", guide):
-            raise ValueError(f"Unexpected community ID: {guide}")
+        match = re.fullmatch(r"(COMMUNITY|PROJECT)-[0-9]{3}", guide)
+        if not match:
+            raise ValueError(f"Unexpected guide ID: {guide}")
+        family = match[1]
+        parent_path, role = GUIDE_FAMILIES[family]
         key = f"BSRE-PAGE-{guide}"
         first, second = original[key], retained[key]
         route = first["route"]
-        if (route != second["route"] or not re.fullmatch(r"/communities/[a-z0-9-]+/", route)
-                or any(row["form_context"]["role"] != "resale" for row in (first, second))):
+        if (route != second["route"] or not re.fullmatch(rf"/{parent_path}/[a-z0-9-]+/", route)
+                or any(row["form_context"]["role"] != role for row in (first, second))):
             raise ValueError(f"Register route or primary enquiry mismatch: {guide}")
-        links = [f"{ORIGIN}/enquire/resale/"]
+        links = [f"{ORIGIN}/enquire/resale/"] if family == "COMMUNITY" else []
         if guide not in resale_only:
             links.append(f"{ORIGIN}/enquire/off-plan/")
         scope[guide] = {"route": route, "enquiry_links": links}
@@ -76,11 +80,12 @@ def main():
     parser.add_argument("--retained-register", required=True, type=Path)
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--guides", nargs="+", required=True)
-    parser.add_argument("--resale-only", nargs="*", default=[])
+    parser.add_argument("--resale-only", nargs="*", default=[], help="Selected community IDs using only resale")
     parser.add_argument("--read-public", action="store_true")
     args = parser.parse_args()
-    if len(set(args.guides)) != len(args.guides) or not set(args.resale_only) <= set(args.guides):
-        parser.error("Provide distinct guide IDs and select resale-only IDs from that cohort")
+    selected_communities = {guide for guide in args.guides if guide.startswith("COMMUNITY-")}
+    if len(set(args.guides)) != len(args.guides) or not set(args.resale_only) <= selected_communities:
+        parser.error("Provide distinct guide IDs and select resale-only community IDs from that cohort")
     try:
         with ZipFile(args.original_zip) as archive:
             original = read_register(archive.read(MEMBER), ORIGINAL_SHA256)
@@ -98,7 +103,7 @@ def main():
             })
             result["public_http_statuses"] = [route["status"] for route in routes]
     except (OSError, KeyError, TypeError, ValueError) as error:
-        parser.exit(1, f"Community scope held. {error}\n")
+        parser.exit(1, f"Guide scope held. {error}\n")
     print(json.dumps(result))
 
 
