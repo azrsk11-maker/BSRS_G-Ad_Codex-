@@ -1,3 +1,7 @@
+## UAE buyer contact window review · 3 December 2026
+
+The signed-off staffing hours and held Ads schedule are unchanged. The official covered marketing-call window ends at 18:00 Dubai time. The five-market review quantifies the late-enquiry cases against the 30-minute target and leaves the callback and channel classification for qualified review. The review tool binds the existing five paused pools to the held schedule and grants no Ads authority. [Contact-window assessment](audit/OFFPLAN_CONTACT_WINDOW_2026-12-03.md)
+
 ## Canonical UAE receipt recovery candidate · 3 December 2026
 
 The existing opt-in receipt-recovery builder now accepts the exact canonical Enquiries 0.2.35-r2 client as well as the pinned older source. The older candidate reproduces byte for byte. The recovery candidate keeps a short-lived session-bound proof in tab storage and checks the previous receipt after reload rather than resending the lead body. Recovery itself emits no measurement. Stock WordPress and the saved receiver require separate signed capability and release review before rollout. [Isolated recovery contract](../tools/staging-lab/README.md#client-interop)
