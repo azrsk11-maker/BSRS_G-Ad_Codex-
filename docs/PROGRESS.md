@@ -1,3 +1,7 @@
+## Eight project buyer drafts · 3 December 2026
+
+[Project guides 027–034](audit/project-guides-027-034-2026-12-03.md) now have private bodies and dated evidence. Stock WordPress verified 39 blocks and five conditional off-plan links. Three link-free drafts remain on hold, and all eight proposed routes returned 404. [Issue #230](https://github.com/azrsk11-maker/BSRS_G-Ad_Codex-/issues/230) records the Park Gate classification decision.
+
 ## Six Dubai buyer guide drafts · 3 December 2026
 
 [The six buyer guide evidence records](audit/community-guides-016-021-2026-12-03.md) preserve registered routes and distinguish building-specific facts from wider district descriptions. The native parser verified 57 blocks and 11 enquiry links and reproduced the previous 29-block evidence. All six registered paths returned HTTP 404. The bodies remain private pending native mapping, factual review and publication approval.
