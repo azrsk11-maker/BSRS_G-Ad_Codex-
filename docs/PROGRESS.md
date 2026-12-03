@@ -1,3 +1,7 @@
+## Six China, Singapore and US buyer guides · 3 December 2026
+
+[The China, Singapore and US guides](audit/china-singapore-us-buyer-guides-2026-12-03.md) add six private drafts and 42 native blocks. The isolated exchange reproduced all 18 earlier guides and verified 24 total drafts, anonymous exclusion and rollback. Selected receipts now cover 144 of the 300 editorial briefs, with 21 documented holds. Jurisdiction review and hosted acceptance remain open.
+
 ## Five Saudi Arabia and Oman buyer guides · 3 December 2026
 
 [The Saudi Arabia and Oman guides](audit/saudi-oman-buyer-editorial-guides-2026-12-03.md) add five private drafts and 35 native blocks. The cumulative isolated exchange verified 18 international drafts, reproduced 13 prior records and verified anonymous exclusion and rollback. Selected receipts now cover 138 of the 300 editorial briefs, with 21 documented holds. Jurisdiction review and publication remain pending.
