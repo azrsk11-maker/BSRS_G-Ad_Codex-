@@ -1,3 +1,9 @@
+## Authenticated receiver and two off-plan draft checks · 4 December 2026 Dubai
+
+Marketing's active Apps Script receiver points to Version 2. Both files in its immutable project history match the retained release snapshot after line-ending normalization, and its single listed trigger points to Version 2. Fresh WordPress admin access redirected to sign-in, so the effective hosted webhook and full website-to-receiver binding remain open. Two newly sourced off-plan project drafts passed isolated import and rollback, bringing the original 300-brief ledger to 255 isolated imports and 43 evidence or route holds. [Exact review scope](audit/receiver-version-and-project-stage-2026-12-04.md)
+
+The scoped execution review established three generic server errors in seven days and 50 completed runs in the latest displayed sample. All 13 retained Sheet records had send timestamps before all three failure windows. This narrows the observed impact to the audited records. Production delivery and representative capacity remain separate gates.
+
 ## Disposition recorded for all 300 editorial briefs · 3 December 2026
 
 [The final rental economics and editorial audit](audit/final-rental-and-editorial-dispositions-2026-12-03.md) records 246 isolated WordPress imports with rollback, eight earlier isolated storage and rendering checks, 45 evidence or route holds, and one owner-withdrawn change. All 20 rental economics briefs have a disposition. Website publication and campaign activation remain held.
