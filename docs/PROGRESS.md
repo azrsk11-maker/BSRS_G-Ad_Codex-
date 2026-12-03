@@ -1,3 +1,7 @@
+## GTM prepublication evidence · 3 December 2026
+
+The offline prepublication checker binds the complete native Version 1 and Workspace 2 exports to the exact reviewed 0.2.35 website archive and the cutover window. It checks the empty rollback and the one guarded bootstrap and trigger with the existing full export verifier. A historical replay passed for the retained native export pair and rejected a later Versions summary used in place of a complete live export. Live tracking publication and measurement remain separately authorized operations. [Prepublication procedure](../tools/offplan-lead-first/measurement-release/README.md#gtm-prepublication-readback-for-the-0235-website-candidate)
+
 ## Original Ads evidence for the first genuine transaction · 3 December 2026
 
 The combined business report now preserves a matched paid projection and keeps the genuine receipt unconfirmed until a supported original Ads source can be reviewed. A coherent synthetic business packet previously returned `MATCHED` without those original provider bytes. Contradictory projections still hold, fixture-only outcomes retain their status and prelaunch measurement remains separate. No conversion action, approval, campaign or live measurement changed. [Postlaunch instructions](../tools/offplan-lead-first/README.md#current-off-plan-release-review)

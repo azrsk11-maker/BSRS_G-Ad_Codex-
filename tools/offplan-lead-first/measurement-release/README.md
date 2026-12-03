@@ -335,6 +335,18 @@ python -B tools/offplan-lead-first/measurement-release/compose_country_review.py
 
 The recovery profile uses forward SHA-256 `a059b35048a667097efb58d99f7c0143813e49e9f1f0bd4a41674dc1039c1131` and reproduces 59 members with SHA-256 `8c1c726ffd8d17133ac6be00eaf7da099f52da54578e05dc3b96e89a2bd2b2eb`. The installed version advances to `0.2.25` through native replacement, preserving the database schema. The granted-capture lock still depends on a single hosted database lock domain. Ordinary intake keeps the receiver's idempotency contract. Validate the production preimage, lock domain and exact installed digest under the independent review and change authorization before considering a live switch.
 
+## GTM prepublication readback for the 0.2.35 website candidate
+
+Before the separately authorized tracking cutover, verify the authenticated owned container Versions view and the full export of current live Version 1. Verify the selected Default Workspace 2 and export all of its objects. If the workspace is out of date, obtain a new complete reviewed export after resolving any differences under the applicable change approval. Use the actual current observation time and preserve the original exports privately. [Google publishing and version controls](https://support.google.com/tagmanager/answer/6107163?hl=en) · [Workspace conflict guidance](https://support.google.com/tagmanager/answer/7059647?hl=en)
+
+Pin a `BSRE_OFFPLAN_GTM_PREPUBLICATION_READBACK` JSON object. It contains `scope`, the authenticated `account_id`, `container_id`, `public_id`, `observed_at_utc` in `YYYY-MM-DDTHH:MM:SSZ` format, `live_version_id`, `draft_workspace_id`, `live_export_sha256`, `draft_export_sha256` and `reviewed_forward_archive_sha256`. Use the original capture that already binds the owned container identity. Supply the start of the authorized cutover window in UTC.
+
+```sh
+python -B tools/offplan-lead-first/measurement-release/check_gtm_prepublication.py LIVE_EXPORT DRAFT_EXPORT FORWARD_035_ZIP READBACK TRUSTED_READBACK_SHA256 ORIGINAL_CAPTURE NOT_BEFORE_UTC
+```
+
+The checker matches the exact reviewed 0.2.35 archive, zero-tag rollback, one guarded bootstrap and one Page View trigger. It returns local evidence only. Hosted notes, independent approval, a separate tracking authorization and postpublication provider diagnostics still govern the cutover. Use the reconciled production TEST record and keep prelaunch diagnostic submissions and conversion events at zero.
+
 ## Published GTM export readback
 
 After authorized publication, record the live version shown in the owned container's Versions screen and export that exact version. In a private observation JSON, record `scope` as `BSRE_OFFPLAN_GTM_VERSIONS_LIVE_READBACK`, the original `account_id`, `container_id` and `public_id`, `observed_at_utc` as `YYYY-MM-DDTHH:MM:SSZ`, `live_version_id`, and `live_export_sha256`. Pin the observation and the original native export capture separately. [Google Tag Manager version documentation](https://support.google.com/tagmanager/answer/6107163?hl=en)
