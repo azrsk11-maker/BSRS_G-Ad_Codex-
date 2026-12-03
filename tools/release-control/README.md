@@ -56,6 +56,15 @@ The day’s `--contacts` file or the opening backlog’s `contacts` member can c
 
 An included attempt contributes to first-response timing. An included confirmed contact contributes to the conversation count. TEST handling uses the separately reviewed intake. The adapter runs offline and returns aggregates through the existing command. It does not authenticate an owner or read a live workbook.
 
+### Use reviewed delivery captures
+
+The `--delivery` file also supports an object with `schema` set to `bsre-reviewed-delivery-captures-v1`, `sheet_rows` and `inbox_messages`. The daily review pins the complete file. Use the exact capture fields in [the adapter](reviewed_delivery_captures.py). Each capture uses its own opaque `capture_ref`. Keep the same verified `row_ref` or `message_ref` when reading the same destination record again.
+
+- For Sheet delivery, project only the literal `lead_id`, `event_id` and `accepted_at_utc` cells in that order. Bind the row reference to the reviewed receiver worksheet and readback.
+- For inbox delivery, retain the actual receipt time, sender, recipients, Inbox labels, Google's authentication results and the three exact receipt lines. Omit the rest of the message. The adapter checks the Real Estate no-reply sender, Marketing delivery and aligned DKIM and DMARC. The receipt time must fall between acceptance and observation.
+
+Both destination captures must match the reviewed pair and acceptance timestamp. A second distinct row or message for the same case remains a delivery exception. Existing normalized event arrays remain supported. The report excludes TEST cases from aggregate totals. To confirm a TEST delivery, verify that the individual TEST has one actual Sheet capture and one actual inbox capture before relying on those totals.
+
 ## Original four-campaign release packet
 
 The packet below covers the original AED2,000 average daily UAE portfolio. The later AED2,500 off-plan plan uses its separate [Ads account readback](../offplan-lead-first/README.md#read-only-ads-account-settings-verification) and [hosted route checks](../offplan-lead-first/README.md#hosted-native-route-readback).

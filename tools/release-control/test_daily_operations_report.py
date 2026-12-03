@@ -12,6 +12,7 @@ from unittest.mock import patch
 
 import daily_operations_report as operations
 from daily_operations_report import BACKLOG_REPORT_SCHEMA, BACKLOG_REVIEW_SCHEMA, REVIEW_SCHEMA, daily_operations_report
+from test_reviewed_delivery_captures import delivery_source, inbox_capture, sheet_capture
 from test_reviewed_receiver_intake import classify_receipt, receipt_values, receiver_source
 from test_reviewed_staff_contacts import decision, fixture_lead, journal_row, reviewed_source
 
@@ -432,6 +433,46 @@ class DailyOperationsReportTests(unittest.TestCase):
                 self.assertEqual(held["holds"], {section: "SOURCE_BYTES_OR_EVIDENCE_INVALID"})
                 self.assertIsNone(held["counts"][section])
                 self.assertIsNone(held[HANDOVER_SECTION]["cases"])
+
+    def test_reviewed_delivery_links_receipts_and_counts_records_instead_of_rereads(self):
+        genuine, test = receipt_values(1), receipt_values(2)
+        sheet = sheet_capture("first", genuine)
+        inbox = inbox_capture("first", genuine)
+        capture = delivery_source([
+            sheet, dict(sheet), sheet | {"capture_ref": "synthetic-sheet-reread"}, sheet_capture("test", test),
+        ], [
+            inbox, inbox | {"capture_ref": "synthetic-inbox-reread"}, inbox_capture("test-one", test),
+            inbox_capture("test-two", test),
+        ])
+        self.documents = {
+            "intake": receiver_source([genuine, test], [classify_receipt(genuine), classify_receipt(test, "TEST")]),
+            "contacts": [], "delivery": capture,
+        }
+
+        result = self.report(self.write_inputs())
+        self.assertEqual(result["holds"], {})
+        self.assertEqual(result["counts"]["delivery"], {
+            "accepted_cases": 1, "both_complete_cases": 1, "delivery_exception_cases": 0,
+            "destinations": {
+                destination: {"missing_cases": 0, "single_match_cases": 1, "duplicate_cases": 0}
+                for destination in ("private_lead_sheet", "marketing_inbox")
+            },
+        })
+        aggregate = json.dumps(result)
+        for private_value in (*genuine[:2], *test[:2], sheet["row_ref"], inbox["message_ref"]):
+            self.assertNotIn(private_value, aggregate)
+
+        capture["inbox_messages"].append(inbox_capture("genuine-duplicate", genuine))
+        duplicate = self.report(self.write_inputs())["counts"]["delivery"]
+        self.assertEqual(duplicate["both_complete_cases"], 0)
+        self.assertEqual(duplicate["delivery_exception_cases"], 1)
+        self.assertEqual(duplicate["destinations"]["marketing_inbox"]["duplicate_cases"], 1)
+
+        capture["inbox_messages"][0] = inbox | {"delivered_to": "outside@example.invalid"}
+        held = self.report(self.write_inputs())
+        self.assertEqual(held["holds"], {"delivery": "SOURCE_BYTES_OR_EVIDENCE_INVALID"})
+        self.assertEqual(held["counts"]["intake"], {"accepted_enquiries": 1})
+        self.assertIsNone(held["counts"]["delivery"])
 
     def test_private_handover_is_unknown_without_all_reviewed_contact_inputs(self):
         v1 = self.report(self.write_inputs(), include_handover=True)

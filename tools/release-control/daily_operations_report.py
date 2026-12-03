@@ -12,6 +12,7 @@ import tempfile
 from contact_outcomes import summarize_contact_events
 from daily_delivery import summarize_delivery
 from release_packet import instant, load_json
+from reviewed_delivery_captures import project_delivery_captures
 from reviewed_receiver_intake import project_receiver_intake
 from reviewed_staff_contacts import project_staff_contacts
 from staff_timing import DUBAI, TARGET_SECONDS, evidence_instant, rounded_up_seconds
@@ -102,6 +103,11 @@ def checked_contact_source(cases, source, as_of_utc, *, occurred_in=None, pendin
     rows = project_staff_contacts(cases, source, as_of_utc=as_of_utc) if isinstance(source, dict) else source
     summary = summarize_contact_events(cases, rows, as_of_utc, occurred_in=occurred_in, pending_at=pending_at)
     return summary, rows
+
+
+def checked_delivery_source(cases, source, as_of_utc):
+    rows = project_delivery_captures(cases, source) if isinstance(source, dict) else source
+    return summarize_delivery(cases, rows, as_of_utc)
 
 
 def summarize_opening_backlog(projection, day_cases, start, end, as_of_utc, *, pending_at=None):
@@ -202,7 +208,7 @@ def daily_operations_report(review_path, approved_review_sha256, *, intake, cont
         "intake": {"accepted_enquiries": sum(not row["is_test"] for row in cases.values())},
         "contacts": contact_counts,
         "delivery": resolve_source("delivery", sources["delivery"], delivery, holds,
-                                   lambda rows: summarize_delivery(cases, rows, as_of_utc)),
+                                   lambda rows: checked_delivery_source(cases, rows, as_of_utc)),
     }
     if include_backlog:
         backlog = resolve_source(

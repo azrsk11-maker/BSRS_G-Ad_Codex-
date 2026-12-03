@@ -1,3 +1,7 @@
+## Reviewed Sheet and inbox captures for daily delivery · 3 December 2026
+
+The daily report can read minimized Lead Sheet and Marketing Inbox captures alongside reviewed receiver intake. It matches both receipt IDs and acceptance time, checks the approved inbox route and authentication, and preserves the distinction between re-reading one record and finding another delivery. The confirmed single TEST remains excluded from genuine totals. Actual hosted release, complete operating coverage and genuine attribution remain open. [Delivery capture contract](../tools/release-control/README.md#use-reviewed-delivery-captures)
+
 ## Reviewed receiver intake for daily operations · 3 December 2026
 
 The daily report accepts the receiver’s three receipt columns with a separately evidenced classification for each lead and event pair. It links those cases to the staff journal and delivery evidence without exporting prospect contact columns. TEST and genuine rows remain distinct. Unknown or conflicting identities hold the intake section. Live source coverage and owner classification remain open. [Operator contract](../tools/release-control/README.md#use-a-reviewed-receiver-extract)
