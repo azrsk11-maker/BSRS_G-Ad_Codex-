@@ -1,3 +1,7 @@
+## G39 synthetic CURRENT probe preparation · 4 December 2026
+
+The Bookworm native job reached the existing freshness deadline in the final G39 journal checkpoint. The [fixture candidate](../tools/website-tracking/g5-local-history-runtime/README.md) consolidates four fixture queries while preserving current connection, transaction, isolation and read-only checks. On disposable pipe-only MariaDB 10.11.19, four 128-call samples per variant had medians of 11.259 and 2.780 seconds. Fifteen checks passed against the exact candidate guard. The candidate remains separate from the default native writer and its proof. Full Bookworm timing and candidate activation remain open. No production or Ads changed.
+
 ## Verified keyword history prefix · 4 December 2026
 
 The Windows foundation run timed out on two keyword checks. In a focused comparison, the same 14 bank tests passed in 194.034 seconds with existing history setup and 120.255 seconds with the checked prefix. The paired worker now uses the prefix only with the original test identities, reviewed source pins, complete per-stage output checks and exact bank base digest. The complete efficiency suite ran 170 cases with three platform skips and no failures. The negative composition gate and whole-foundation performance remain separate. No keywords, authorizations, production settings or Ads changed. [Runner and measurement scope](../tools/efficiency/README.md)
