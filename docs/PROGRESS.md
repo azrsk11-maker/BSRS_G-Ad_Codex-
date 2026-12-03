@@ -1,3 +1,7 @@
+## Six Dubai buyer guide drafts · 3 December 2026
+
+[The six buyer guide evidence records](audit/community-guides-016-021-2026-12-03.md) preserve registered routes and distinguish building-specific facts from wider district descriptions. The native parser verified 57 blocks and 11 enquiry links and reproduced the previous 29-block evidence. All six registered paths returned HTTP 404. The bodies remain private pending native mapping, factual review and publication approval.
+
 ## Emaar South and Palm buyer guide evidence · 3 December 2026
 
 [Three second-cohort guide records](audit/community-guides-013-015-2026-12-03.md) preserve the registered Emaar South, Palm Jumeirah and Palm Jebel Ali routes. A reusable WordPress block check passed 29 current blocks and reproduced the earlier 37-block result. The three paths returned 404 and the drafts await CMS placement, factual review and release approval.

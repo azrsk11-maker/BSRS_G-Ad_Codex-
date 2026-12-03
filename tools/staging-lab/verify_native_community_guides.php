@@ -29,6 +29,9 @@ $publishers = [
     'www.dubaiholdingcommunities.ae', 'emaar.com', 'www.emaar.com', 'properties.emaar.com',
     'ecm.ae', 'www.ecm.ae', 'communities.emaar.com', 'uae.emaar.com',
     'nakheel.com', 'www.nakheel.com', 'dubaisouth.ae', 'www.dubaisouth.ae',
+    'imtiaz.ae', 'sobharealty.com', 'meraas.com', 'www.arada.com',
+    'jlt.ae', 'dmcc.ae', 'rta.ae', 'www.rta.ae', 'dubailand.gov.ae',
+    'www.dubaiharbour.com', 'english.cscec.com',
 ];
 $result = [];
 foreach ($scope as $id => $guide) {
