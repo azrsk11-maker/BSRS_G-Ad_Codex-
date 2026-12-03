@@ -1,5 +1,5 @@
 <?php
-/** Store, render and undo exact community guide drafts inside a fresh SQLite WordPress fixture. */
+/** Store, render, exchange and undo pinned editorial drafts in a fresh SQLite WordPress fixture. */
 if (!in_array($argc, [7, 9, 11], true) || PHP_SAPI !== 'cli') {
     throw new RuntimeException('Pass stock core, SQLite driver, private input root, empty scratch, manifest and its SHA-256. See audit handover for optional WXR arguments.');
 }
@@ -20,10 +20,10 @@ function exact(string $path, string $pin): string {
     return $raw;
 }
 
-function verifyDraftExchange(string $xml, array $guides): void {
+function verifyDraftExchange(string $xml, array $guides, bool $regional): void {
     verify(!str_contains($xml, '<!DOCTYPE'), 'WXR document types are outside this exchange.');
     $parsed = simplexml_load_string($xml, SimpleXMLElement::class, LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING);
-    verify($parsed instanceof SimpleXMLElement && count($parsed->channel->item) === count($guides) + 1,
+    verify($parsed instanceof SimpleXMLElement && count($parsed->channel->item) === count($guides) + (int) !$regional,
         'WXR item count differs from the private manifest.');
     $author = $parsed->channel->children('wp', true)->author;
     verify(count($author) === 1 && (string) $author->author_login === 'isolated-reviews' &&
@@ -36,20 +36,60 @@ function verifyDraftExchange(string $xml, array $guides): void {
         verify((string) $fields->post_type === 'page' && (string) $fields->status === 'draft' &&
             count($fields->comment) === 0 && count($item->category) === 0, 'WXR contains content other than review drafts.');
         $body = (string) $item->children('content', true)->encoded;
-        if ((string) $fields->post_name === 'communities') {
+        if (!$regional && (string) $fields->post_name === 'communities') {
             verify($parent === 0 && $body === '' && (int) $fields->post_parent === 0 &&
                 count($fields->postmeta) === 0, 'Invalid review hierarchy root.');
             $parent = (int) $fields->post_id;
             continue;
         }
         $brief = (string) $fields->postmeta->meta_value;
-        verify($parent > 0 && (int) $fields->post_parent === $parent && count($fields->postmeta) === 1 &&
-            (string) $fields->postmeta->meta_key === 'bsre_brief_id' && isset($guides[$brief]) && !isset($seen[$brief]) &&
+        verify(($regional || $parent > 0) && (int) $fields->post_parent === $parent && count($fields->postmeta) === 1 &&
+            (string) $fields->postmeta->meta_key === reviewMetaKey($regional) && isset($guides[$brief]) && !isset($seen[$brief]) &&
             (string) $fields->post_name === basename($guides[$brief]['route']) && $body === $guides[$brief]['body'],
             'WXR draft metadata or bytes differ from the exact review input.');
+        if ($regional) {
+            verify((string) $item->title === $guides[$brief]['title'] &&
+                (string) $fields->post_date === $guides[$brief]['date'], 'WXR regional title or fixture date changed.');
+        }
         $seen[$brief] = true;
     }
     verify(count($seen) === count($guides), 'WXR is missing reviewed drafts.');
+}
+
+function reviewMetaKey(bool $regional): string {
+    return $regional ? 'bsre_review_locale' : 'bsre_brief_id';
+}
+
+function readRegionalDrafts(array $manifest, string $directory): array {
+    $locales = ['de-DE', 'en-DE', 'en-FR', 'fr-FR', 'en-TW', 'zh-Hant-TW'];
+    verify(($manifest['draft_creation_authorized'] ?? null) === false &&
+        ($manifest['publication_authorized'] ?? null) === false &&
+        ($manifest['ads_or_tracking_change_authorized'] ?? null) === false &&
+        is_array($manifest['drafts'] ?? null) && count($manifest['drafts']) === count($locales), 'Unexpected regional source scope.');
+    $drafts = [];
+    foreach ($manifest['drafts'] as $row) {
+        $locale = $row['locale'] ?? '';
+        verify(in_array($locale, $locales, true) && !isset($drafts[$locale]), 'Invalid or repeated review locale.');
+        $slug = 'off-plan-dubai-' . strtolower($locale);
+        $title = $row['editor_title'] ?? '';
+        verify(($row['path'] ?? null) === "/$slug/" && ($row['slug'] ?? null) === $slug &&
+            ($row['post_type'] ?? null) === 'page' && ($row['post_status'] ?? null) === 'draft' &&
+            ($row['post_parent'] ?? null) === 0 && ($row['page_template'] ?? null) === 'default' &&
+            array_key_exists('cms_page_id', $row) && $row['cms_page_id'] === null &&
+            ($row['editor_body_file'] ?? null) === "$slug.private.html" && $title !== '' &&
+            hash('sha256', $title) === ($row['editor_title_sha256'] ?? null), 'Unexpected regional title or page identity.');
+        $bodyPath = realpath("$directory/$slug.private.html");
+        verify($bodyPath !== false && str_starts_with($bodyPath, $directory . DIRECTORY_SEPARATOR), 'Unsafe draft body path.');
+        $body = exact($bodyPath, $row['editor_body_sha256']);
+        verify(strlen($body) === ($row['editor_body_bytes'] ?? null) &&
+            !preg_match('/<\s*(script|iframe|form|img|style|input|button)\b|\bon\w+=/i', $body), 'Unexpected regional markup.');
+        // Core import deduplicates on title and date. Use distinct fictional draft timestamps.
+        $date = sprintf('2000-01-01 00:00:%02d', array_search($locale, $locales, true) + 1);
+        $drafts[$locale] = ['route' => "/$slug/", 'body' => $body, 'title' => $title, 'date' => $date,
+            'body_sha256' => $row['editor_body_sha256'], 'links' => ['https://blackswanrealestate.ae/enquire/off-plan/'],
+            'stage_ctas' => 1];
+    }
+    return $drafts;
 }
 
 function scopeBody(string $root, string $relative, string $pin): string {
@@ -87,15 +127,17 @@ if ($mode === 'wxr-export') {
     exact($argv[10], 'd1b4d5c516351a5433fd98a58e1ff965c7822048d63de38840b6c7c506f422a6');
 }
 $manifest = json_decode(exact($manifestFile, $manifestPin), true, 20, JSON_THROW_ON_ERROR);
-verify(is_array($manifest) && count($manifest) === 2 &&
+$regional = ($manifest['schema'] ?? null) === 'bsre.offplan.native-editor-review-packet.v1';
+verify($regional || (is_array($manifest) && count($manifest) === 2 &&
     ($manifest['schema'] ?? null) === 'bsre-isolated-guide-editor-v1' &&
     is_array($manifest['subjects'] ?? null) && count($manifest['subjects']) > 0 &&
-    count($manifest['subjects']) <= 300, 'Invalid guide manifest.');
+    count($manifest['subjects']) <= 300), 'Invalid draft manifest.');
 
 $stageCtas = ['/enquire/resale/', '/enquire/off-plan/'];
 $allowedPublishers = ['nshama.ae', 'nshamacommunity.ae', 'rta.ae'];
-$guides = $routes = [];
-foreach ($manifest['subjects'] as $id => $row) {
+$routes = [];
+$guides = $regional ? readRegionalDrafts($manifest, dirname(realpath($manifestFile))) : [];
+foreach ($manifest['subjects'] ?? [] as $id => $row) {
     verify((bool) preg_match('/^COMMUNITY-[0-9]{3}$/D', $id) && is_array($row) && count($row) === 4 &&
         is_string($row['route'] ?? null) && preg_match('~^/communities/[a-z0-9-]+/$~D', $row['route']) &&
         is_string($row['body_path'] ?? null) && is_string($row['body_sha256'] ?? null) &&
@@ -123,7 +165,7 @@ foreach ($manifest['subjects'] as $id => $row) {
     $guides[$id] = $row + ['body' => $body, 'stage_ctas' => count($ctas)];
 }
 if ($mode === 'wxr-import') {
-    verifyDraftExchange($reviewExchange, $guides);
+    verifyDraftExchange($reviewExchange, $guides, $regional);
 }
 
 define('ABSPATH', rtrim($core, '/\\') . '/');
@@ -173,14 +215,19 @@ verify($wp_version === '7.1.5' && file_exists(DB_PATH) && !is_multisite() && !is
 update_option('blogname', 'Isolated buyer guide review');
 update_option('blog_public', '0');
 
-function insertDraft(string $slug, int $parent, string $body, int $author = 0): WP_Post {
-    $id = wp_insert_post(wp_slash([
-        'post_title' => $slug, 'post_name' => $slug, 'post_type' => 'page',
+function insertDraft(string $slug, int $parent, string $body, int $author = 0, ?string $title = null, ?string $date = null): WP_Post {
+    $fields = [
+        'post_title' => $title ?? $slug, 'post_name' => $slug, 'post_type' => 'page',
         'post_status' => 'draft', 'post_parent' => $parent, 'post_content' => $body, 'post_author' => $author,
-    ]), true);
+    ];
+    if ($date !== null) {
+        $fields['post_date'] = $date;
+    }
+    $id = wp_insert_post(wp_slash($fields), true);
     verify(is_int($id) && $id > 0, 'Draft storage failed in the isolated fixture.');
     $stored = get_post($id);
-    verify($stored instanceof WP_Post && $stored->post_content === $body && $stored->post_status === 'draft' &&
+    verify($stored instanceof WP_Post && $stored->post_title === $fields['post_title'] &&
+        $stored->post_content === $body && $stored->post_status === 'draft' &&
         $stored->post_parent === $parent && $stored->post_name === $slug, 'Stored draft bytes or identity changed.');
     return $stored;
 }
@@ -194,11 +241,21 @@ if ($mode !== 'editor') {
 }
 
 // The target control occupies the source parent ID to exercise native parent remapping.
-$parent = $mode === 'wxr-import' ? null : insertDraft('communities', 0, '', $reviewer);
-$control = insertDraft('unrelated-fixture-control', 0, '<p>Unrelated fixture draft.</p>');
-$controlBytes = $control->post_content;
+$parent = $regional || $mode === 'wxr-import' ? null : insertDraft('communities', 0, '', $reviewer);
+$control = insertDraft($regional ? 'off-plan-dubai-en-in' : 'unrelated-fixture-control', 0, '<p>Unrelated fixture draft.</p>');
+$controls = [$control->ID => $control];
+if ($regional) {
+    $notice = insertDraft('property-enquiry-privacy-notice', 0, '<p>Unrelated notice fixture.</p>');
+    $hub = insertDraft('enquire', 0, '<p>Unrelated hub fixture.</p>');
+    $uae = insertDraft('off-plan', $hub->ID, '<p>Unrelated UAE fixture.</p>');
+    $controls += [$notice->ID => $notice, $hub->ID => $hub, $uae->ID => $uae];
+}
 if ($mode === 'wxr-import') {
-    verify($control->ID === 1 && get_page_by_path('communities') === null, 'Import target is not the expected empty hierarchy.');
+    verify($control->ID === 1 && get_page_by_path('communities') === null, 'Import target is not the expected review fixture.');
+    foreach ($guides as $row) {
+        verify(get_page_by_path(trim($row['route'], '/'), OBJECT, ['page', 'attachment']) === null,
+            'A proposed review route is already occupied.');
+    }
     $unpack = "$scratch/importer";
     (new PharData($argv[10]))->extractTo($unpack);
     define('WP_LOAD_IMPORTERS', true);
@@ -214,13 +271,16 @@ if ($mode === 'wxr-import') {
     $importer->import($bundle, ['rewrite_urls' => false]);
     ob_end_clean();
     wp_set_current_user(0);
-    $parent = get_page_by_path('communities');
-    verify($parent instanceof WP_Post && $parent->post_status === 'draft' && $parent->post_parent === 0 &&
-        (int) $parent->post_author === $reviewer && $parent->ID !== 1, 'Importer failed to remap the draft parent.');
-    verify(count(get_users()) === 1 && get_posts(['post_type' => 'attachment', 'post_status' => 'any']) === [],
-        'Import created other authors or attachments.');
+    if (!$regional) {
+        $parent = get_page_by_path('communities');
+        verify($parent instanceof WP_Post && $parent->post_status === 'draft' && $parent->post_parent === 0 &&
+            (int) $parent->post_author === $reviewer && $parent->ID !== 1, 'Importer failed to remap the draft parent.');
+    }
+    verify(count(get_users()) === 1 && get_posts(['post_type' => 'attachment', 'post_status' => 'any']) === [] &&
+        get_option('active_plugins') === [], 'Import created other authors, attachments or active plugins.');
     $archiveHash = $argv[9];
 }
+$parentId = $parent?->ID ?? 0;
 $subjects = $owned = [];
 foreach ($guides as $guideId => $row) {
     $slug = basename($row['route']);
@@ -228,15 +288,19 @@ foreach ($guides as $guideId => $row) {
     if ($mode === 'wxr-import') {
         verify($existing instanceof WP_Post && $existing->post_status === 'draft' &&
             $existing->post_content === $row['body'] && (int) $existing->post_author === $reviewer &&
-            $existing->post_parent === $parent->ID && get_post_meta($existing->ID, 'bsre_brief_id', true) === $guideId,
+            $existing->post_parent === $parentId && get_post_meta($existing->ID, reviewMetaKey($regional), true) === $guideId,
             'Imported post bytes, status, parent, author or brief ID changed.');
         $post = $existing;
     } else {
         verify($existing === null, 'Local guide route is already occupied.');
-        $post = insertDraft($slug, $parent->ID, $row['body'], $reviewer);
+        $post = insertDraft($slug, $parentId, $row['body'], $reviewer, $row['title'] ?? null, $row['date'] ?? null);
         if ($mode === 'wxr-export') {
-            verify((bool) add_post_meta($post->ID, 'bsre_brief_id', $guideId, true), 'Could not bind export brief ID.');
+            verify((bool) add_post_meta($post->ID, reviewMetaKey($regional), $guideId, true), 'Could not bind review metadata.');
         }
+    }
+    if ($regional) {
+        verify($post->post_title === $row['title'] && $post->post_date === $row['date'] &&
+            get_page_template_slug($post) === '', 'Regional draft title, fixture date or default template changed.');
     }
     verify('/' . get_page_uri($post->ID) . '/' === $row['route'], 'Native parent and slug changed.');
     setup_postdata($post);
@@ -253,6 +317,10 @@ foreach ($guides as $guideId => $row) {
     $owned[$post->ID] = $row['route'];
     $subjects[$guideId] = ['route' => $row['route'], 'body_sha256' => $row['body_sha256'],
         'rendered_links' => count($links), 'rendered_stage_ctas' => $row['stage_ctas']];
+    if ($regional) {
+        $subjects[$guideId]['title_sha256'] = hash('sha256', $post->post_title);
+        $subjects[$guideId]['fixture_id'] = $post->ID;
+    }
 }
 wp_reset_postdata();
 $visible = get_posts(['post_type' => 'page', 'post_status' => 'publish', 'numberposts' => -1]);
@@ -263,7 +331,7 @@ if ($mode === 'wxr-export') {
     ob_start();
     export_wp(['content' => 'page', 'status' => 'draft', 'author' => $reviewer]);
     $xml = ob_get_clean();
-    verifyDraftExchange($xml, $guides);
+    verifyDraftExchange($xml, $guides, $regional);
     $output = fopen($bundle, 'xb');
     verify($output !== false && fwrite($output, $xml) === strlen($xml) && fclose($output), 'WXR write failed.');
     $archiveHash = hash('sha256', $xml);
@@ -271,21 +339,25 @@ if ($mode === 'wxr-export') {
 
 foreach ($owned as $draftId => $route) {
     $draft = get_post($draftId);
-    verify($draft instanceof WP_Post && $draft->post_status === 'draft' && $draft->post_parent === $parent->ID &&
+    verify($draft instanceof WP_Post && $draft->post_status === 'draft' && $draft->post_parent === $parentId &&
         '/' . get_page_uri($draftId) . '/' === $route, 'Rollback scope changed before deleting draft.');
     verify(wp_delete_post($draftId, true) instanceof WP_Post && get_post($draftId) === null &&
         get_page_by_path(trim($route, '/')) === null, 'Isolated draft rollback failed.');
 }
 $retained = get_posts(['post_type' => 'page', 'post_status' => 'any', 'numberposts' => -1, 'fields' => 'ids']);
 sort($retained);
-$expectedRetained = [$parent->ID, $control->ID];
+$expectedRetained = $parent === null ? array_keys($controls) : [$parentId, ...array_keys($controls)];
 sort($expectedRetained);
-verify($retained === $expectedRetained && get_post($control->ID)->post_content === $controlBytes &&
-    get_post_status($parent->ID) === 'draft' && get_post_status($control->ID) === 'draft' &&
+foreach ($controls as $controlId => $before) {
+    verify(get_post($controlId)->to_array() === $before->to_array(), 'Scoped rollback changed a protected draft.');
+}
+verify(count($owned) === count($guides) && $retained === $expectedRetained &&
+    ($parent === null || get_post_status($parentId) === 'draft') &&
     $GLOBALS['bsre_transport_attempts'] === 0, 'Rollback affected fixture controls or tried a transport.');
 
 echo json_encode([
-    'status' => 'MATCHED_ISOLATED_GUIDE_DRAFTS_AND_ROLLBACK', 'mode' => $mode, 'wxr_sha256' => $archiveHash,
+    'status' => $regional ? 'MATCHED_ISOLATED_OFFPLAN_DRAFTS_AND_ROLLBACK' : 'MATCHED_ISOLATED_GUIDE_DRAFTS_AND_ROLLBACK',
+    'mode' => $mode, 'wxr_sha256' => $archiveHash,
     'manifest_sha256' => $manifestPin, 'wordpress' => $wp_version, 'php' => PHP_VERSION,
     'stored_drafts' => count($subjects), 'anonymous_query_exclusions' => count($subjects),
     'published_fixture_pages' => count($visible), 'restored_empty_guide_routes' => count($owned),
