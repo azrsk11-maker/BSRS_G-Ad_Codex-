@@ -80,7 +80,7 @@ function verifyDraftExchange(string $xml, array $guides, array $hierarchy): void
 
 function scopeBody(string $root, string $relative, string $pin, ?string $briefId): string {
     $directory = $briefId === null
-        ? '(?!(?i:(?:PROJECT|OFF-PLAN|DEVELOPER|INTERNATIONAL|FINANCE|READY|COMMERCIAL)-[0-9]{3})/DRAFT\.)[a-zA-Z0-9-]+/(?:COMMUNITY-[0-9]{3}/)?'
+        ? '(?!(?i:(?:PROJECT|OFF-PLAN|DEVELOPER|INTERNATIONAL|FINANCE|READY|COMMERCIAL|COMPARISON-EVENT)-[0-9]{3})/DRAFT\.)[a-zA-Z0-9-]+/(?:COMMUNITY-[0-9]{3}/)?'
         : '(?:[a-zA-Z0-9-]+/)?' . preg_quote($briefId, '~') . '/';
     verify((bool) preg_match('~^' . $directory . 'DRAFT\.private\.html$~D', $relative), 'Invalid guide body path.');
     $path = realpath($root . DIRECTORY_SEPARATOR . $relative);
@@ -134,6 +134,7 @@ $guideScopes = [
     'bsre-isolated-finance-editor-v1' => ['investment', '/^FINANCE-[0-9]{3}$/D', 'Finance'],
     'bsre-isolated-ready-editor-v1' => ['property', '/^READY-[0-9]{3}$/D', 'Ready'],
     'bsre-isolated-commercial-editor-v1' => ['property', '/^COMMERCIAL-[0-9]{3}$/D', 'Commercial'],
+    'bsre-isolated-comparison-editor-v1' => ['compare', '/^COMPARISON-EVENT-00[1-6]$/D', 'Comparison'],
     'bsre-isolated-legacy-ready-editor-v1' => ['property', '/^READY-[0-9]{3}$/D', 'Legacy ready'],
     'bsre-isolated-ready-cta-correction-v1' => ['property', '/^READY-[0-9]{3}$/D', 'Ready CTA correction'],
 ];
@@ -291,7 +292,7 @@ foreach ($manifest['subjects'] as $id => $row) {
         // WordPress Importer deduplicates equal titles and dates across parents.
         $row['exchange_title'] = trim($row['route'], '/');
     }
-    if ($isInternational || $resaleOnly) {
+    if ($isInternational || $resaleOnly || $parentSlug === 'compare') {
         verifySingleEnquiryLink($body, $row['links'][0], $guideLabel, $enquiryStage);
     }
     $guides[$id] = $row + ['body' => $body, 'stage_ctas' => count($ctas), 'parent_path' => $parentPath];
