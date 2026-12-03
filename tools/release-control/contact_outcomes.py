@@ -1,14 +1,14 @@
 """Summarize separately reviewed private contact projections for operations reporting.
 
 The caller establishes intake identity, source completeness, review and freshness.
-Only aggregate timing and contact counts leave this module.
+Only callers building a private handover request pending case identities.
 """
 
 from collections.abc import Mapping
 import re
 
 from release_packet import instant
-from staff_timing import summarize
+from staff_timing import staffed_clock, summarize
 
 
 CASE_FIELDS = {"case_key", "accepted_event_key", "accepted_at_utc", "is_test"}
@@ -78,7 +78,7 @@ def _measure_attempts(cases, attempts, as_of_utc):
         raise ValueError("CONTACT_TIMING_INVALID") from None
 
 
-def summarize_contact_events(cases, events, as_of_utc, *, occurred_in=None):
+def summarize_contact_events(cases, events, as_of_utc, *, occurred_in=None, pending_at=None):
     """Return staffed first-attempt timing and distinct verified contact cases.
 
     Cases are keyed by opaque case key. Events are a bounded list of dictionaries
@@ -91,6 +91,8 @@ def summarize_contact_events(cases, events, as_of_utc, *, occurred_in=None):
     Exact retries are folded. Changed events or reused occurrence evidence
     under another event ID raise ValueError using fixed, non-identifying codes.
     A verified conversation never supplies a missing first human attempt.
+    The private pending list uses the supplied point before or at the evidence
+    cutoff and counts only attempts strictly before that point.
     """
     cutoff = _utc(as_of_utc)
     reviewed = _reviewed_cases(cases, cutoff)
@@ -136,9 +138,20 @@ def summarize_contact_events(cases, events, as_of_utc, *, occurred_in=None):
         elif stage == "conversation_verified":
             contacts[channel].add(key)
 
-    return {
+    summary = {
         "eligible_case_count": sum(not is_test for _, _, is_test in reviewed.values()),
         "first_attempt_timing": _measure_attempts(reviewed, attempts, as_of_utc),
         "verified_contact_case_count": len(set().union(*contacts.values())),
         "verified_contact_cases_by_channel": {channel: len(keys) for channel, keys in contacts.items()},
     }
+    if pending_at is not None:
+        if pending_at > cutoff:
+            raise ValueError("CONTACT_HANDOVER_AFTER_CUTOFF")
+        clock = staffed_clock(pending_at)
+        summary["pending_for_handover"] = [
+            (accepted, key, clock - staffed_clock(accepted))
+            for key, (_, accepted, is_test) in reviewed.items()
+            if not is_test and accepted < pending_at
+            and (key not in attempts or _utc(attempts[key]) >= pending_at)
+        ]
+    return summary
