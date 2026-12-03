@@ -1,7 +1,7 @@
 """Join reviewed release evidence for the current off-plan Search scope."""
 
 from argparse import ArgumentParser
-from datetime import datetime, timezone
+from datetime import datetime, time, timezone
 from hashlib import sha256
 import json
 from math import isfinite
@@ -14,6 +14,7 @@ from check_hosted_native_routes import INDIA, SITE, UAE
 from check_offplan_activation_scope import MATCHED as ADS_SCOPE_MATCHED, verify as verify_activation_scope
 from check_offplan_ad_destinations import DUBAI, verify as verify_ad_destinations
 from check_offplan_url_options import SCHEMA_V2 as URL_OPTIONS_V2, verify as verify_url_options
+from check_staffed_schedules import DAYS
 from release_review_ads import (
     ADS_DOCUMENTS, PAUSED_SCHEDULE_SEARCH, SERVING_CAMPAIGN_DETAILS_DOCUMENT, STAGED_CHILDREN_DOCUMENT,
     check_budget_assignments, latest_campaign_detail_time, planned_scope, read_time as read_ads_time,
@@ -495,6 +496,11 @@ def verify_archived_postlaunch(documents, pins, ads, *, not_before, now, route, 
         serving_settings_at = instant(documents["ads_serving"]["latest_readback_utc"])
         paid_name = (INDIA_POSTLAUNCH_DOCUMENTS if route == INDIA else POSTLAUNCH_DOCUMENTS)[-1]
         click_at = instant(documents[paid_name]["paid_click"]["clicked_at_utc"])
+        dubai_click = click_at.astimezone(DUBAI)
+        reviewed_week = {row["day"]: row for row in documents["ads_schedule"]["reviewed_week"]}
+        shift = reviewed_week[DAYS[dubai_click.weekday()]]
+        require(ads["schedule_receipt_sha256"] == pins["ads_schedule"]
+                and time.fromisoformat(shift["start"]) <= dubai_click.time() < time.fromisoformat(shift["end"]))
         serving_geography_at = verify_serving_campaign_details(documents, pins, not_before=serving_settings_at, now=click_at)
         require(serving_settings_at <= serving_geography_at < click_at)
         serving_ready_at = max(serving_window, serving_settings_at,
