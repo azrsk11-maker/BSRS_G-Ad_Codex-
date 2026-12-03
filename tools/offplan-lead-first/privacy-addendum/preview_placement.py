@@ -1,4 +1,4 @@
-"""Compose a local placement preview from a pinned public WordPress Pages response."""
+"""Compose a local notice review from a pinned public or editable WordPress body."""
 
 from argparse import ArgumentParser
 from hashlib import sha256
@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 from xml.etree import ElementTree
 
+from preview_localized_notices import ENGLISH_ARTICLE_SHA256
 from verify_drafts import EMAIL, GOOGLE, HEADING, HERE, check_fragment, require
 
 PAGE_ID = 26761
@@ -25,7 +26,16 @@ def preview(capture, expected_sha256, folder=HERE):
     content = page["content"]
     require(set(content) == {"rendered", "protected"} and content["protected"] is False,
             "public rendered content is required")
-    original = content["rendered"].encode("utf-8")
+    return insert_addendum(content["rendered"].encode("utf-8"), folder)
+
+
+def preview_editable(original, expected_sha256, folder=HERE):
+    require(sha256(original).hexdigest() == expected_sha256 == ENGLISH_ARTICLE_SHA256,
+            "editable notice differs from its reviewed preimage")
+    return insert_addendum(original, folder)
+
+
+def insert_addendum(original, folder):
     require(b"<!" not in original and b"<?" not in original, "notice contains markup declarations")
     root = ElementTree.fromstring(original)
     require(root.tag == "article" and root.get("class") == "bsre-enquiry-privacy", "notice wrapper differs")
@@ -60,11 +70,14 @@ def main():
     args.add_argument("capture", type=Path)
     args.add_argument("--expected-sha256", required=True)
     args.add_argument("--output", type=Path, required=True)
+    args.add_argument("--editable-body", action="store_true", help="use the pinned raw WordPress editor body")
     options = args.parse_args()
-    combined = preview(options.capture.read_bytes(), options.expected_sha256)
+    compose = preview_editable if options.editable_body else preview
+    combined = compose(options.capture.read_bytes(), options.expected_sha256)
     with options.output.open("xb") as output:
         output.write(combined)
-    print(json.dumps({"scope": "LOCAL_PREVIEW_ONLY", "page_id": PAGE_ID, "published": False,
+    scope = "LOCAL_EDITOR_REVIEW_ONLY" if options.editable_body else "LOCAL_PREVIEW_ONLY"
+    print(json.dumps({"scope": scope, "page_id": PAGE_ID, "published": False,
                       "preview_sha256": sha256(combined).hexdigest()}))
 
 

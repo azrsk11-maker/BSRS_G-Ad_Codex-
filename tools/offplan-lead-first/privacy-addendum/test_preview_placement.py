@@ -1,8 +1,9 @@
 from hashlib import sha256
 import json
 import unittest
+from unittest.mock import patch
 
-from preview_placement import ANCHOR, HERE, PAGE_ID, PUBLIC_URL, SLUG, preview
+from preview_placement import ANCHOR, HERE, PAGE_ID, PUBLIC_URL, SLUG, preview, preview_editable
 from verify_drafts import GOOGLE, HEADING
 
 
@@ -27,6 +28,16 @@ class NoticePlacementTests(unittest.TestCase):
     def test_refuses_stale_capture(self):
         with self.assertRaisesRegex(ValueError, "capture differs"):
             preview(json.dumps(self.page).encode(), "0" * 64)
+
+    def test_editable_body_matches_public_insertion_for_the_pinned_article(self):
+        original = self.original.encode()
+        pin = sha256(original).hexdigest()
+        with patch("preview_placement.ENGLISH_ARTICLE_SHA256", pin):
+            self.assertEqual(preview_editable(original, pin), self.compose())
+            changed = original + b"\n"
+            for claimed in (pin, sha256(changed).hexdigest()):
+                with self.subTest(pin=claimed), self.assertRaisesRegex(ValueError, "reviewed preimage"):
+                    preview_editable(changed, claimed)
 
     def test_refuses_wrong_page_or_status(self):
         for field, value in (("id", PAGE_ID + 1), ("link", PUBLIC_URL + "other/"), ("status", "draft")):
