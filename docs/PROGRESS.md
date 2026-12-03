@@ -1,3 +1,7 @@
+## Taiwan native contact wording · 3 December 2026
+
+The offline composer produces held variants of the exact WordPress forward and scoped recovery archives. Only the Traditional Chinese off-plan template changes. Translated contact labels and language attributes accompany the two fixed WhatsApp page-reference corrections. The recipient, form mapping, signed intake path, assets and canonical and Taiwan English templates are preserved. The original review kit and production remain unchanged. [Taiwan contact review](../tools/offplan-lead-first/measurement-release/README.md#taiwan-contact-copy-review)
+
 ## Original Ads evidence for the first genuine transaction · 3 December 2026
 
 The combined business report now preserves a matched paid projection and keeps the genuine receipt unconfirmed until a supported original Ads source can be reviewed. A coherent synthetic business packet previously returned `MATCHED` without those original provider bytes. Contradictory projections still hold, fixture-only outcomes retain their status and prelaunch measurement remains separate. No conversion action, approval, campaign or live measurement changed. [Postlaunch instructions](../tools/offplan-lead-first/README.md#current-off-plan-release-review)
