@@ -1,3 +1,7 @@
+## First six luxury property briefs · 3 December 2026
+
+[Five private drafts and one evidence hold](audit/luxury-first-six-2026-12-03.md) cover the initial luxury property routes. The batch verified exact resale links, isolated WordPress import and scoped rollback. The same verifier setup reproduced both earlier event subjects. Selected receipts now cover 226 of 300 editorial briefs, with 30 documented holds. Factual, title and hosted acceptance remain separate.
+
 ## All twenty comparison and event briefs reviewed · 3 December 2026
 
 [Two event research drafts and six event holds](audit/event-briefs-013-020-2026-12-03.md) complete this review cohort. The category has twelve isolated drafts and eight evidence holds. The existing public webinar hub is a reuse candidate and has no announced next date. Selected receipts now cover 221 of 300 editorial briefs, with 29 explicit holds. No event registration or publication took place.

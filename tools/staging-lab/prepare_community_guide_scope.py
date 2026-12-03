@@ -25,6 +25,7 @@ GUIDE_FAMILIES = {
     "FINANCE": ("investment", "resale"),
     "READY": ("property", "resale"),
     "COMMERCIAL": ("property", "resale"),
+    "LUXURY": ("property", "resale"),
     "COMPARISON-EVENT": ("compare", "off_plan"),
 }
 
@@ -59,7 +60,7 @@ def guide_scope(original, retained, requested, resale_only):
         if (route != second["route"] or not re.fullmatch(rf"/{parent_pattern}/[a-z0-9-]+/", route)
                 or any(row["form_context"]["role"] != role for row in (first, second))):
             raise ValueError(f"Register route or primary enquiry mismatch: {guide}")
-        registered_resale = family in {"FINANCE", "READY", "COMMERCIAL"}
+        registered_resale = family in {"FINANCE", "READY", "COMMERCIAL", "LUXURY"}
         if registered_resale and any(row["conversion_route"] != "/enquire/resale/" for row in (first, second)):
             raise ValueError(f"Register resale CTA mismatch: {guide}")
         if family == "COMPARISON-EVENT" and any(row["conversion_route"] != "/enquire/off-plan/" for row in (first, second)):
