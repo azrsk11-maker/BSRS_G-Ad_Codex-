@@ -10,6 +10,7 @@ on:
       - 'tools/staging-lab/fixtures/bsre-enquiries/includes/protocol.php'
       - 'tools/staging-lab/fixtures/receiver-v2/Code.gs'
       - 'tools/staging-lab/receiver-lab.mjs'
+      - 'tools/website-tracking/tracking-system/check-website-receiver-binding*.py'
       - 'tools/website-tracking/tracking-system/bsre-uae-receipt-recovery.php'
       - 'tools/website-tracking/tracking-system/bsre-uae-receipt-recovery.test.php'
       - 'tools/website-tracking/tracking-system/build-reload-guard-candidate.mjs'
@@ -89,6 +90,7 @@ jobs:
         run: |
           python3 -B prepare-receipt-stack-review-test.py
           python3 -B prepare-receiver-project-review-test.py
+          python3 -B check-website-receiver-binding-test.py
       - name: Verify mount digest guards with public inputs
         run: |
           node --test --test-name-pattern='^rejects arbitrary source bytes without a private archive$' build-uae-receipt-mount-candidate.test.mjs
