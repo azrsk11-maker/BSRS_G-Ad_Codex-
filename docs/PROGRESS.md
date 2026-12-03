@@ -1,3 +1,7 @@
+## UAE receipt recovery and invalid attempt timestamps · 4 December 2026 Dubai
+
+The review assembler can derive a separate UAE recovery package with the Version 2 outbox timestamp guard. The combined receiver preserves the original intake identity across a simulated lost acknowledgement, returns that receipt without writes and quarantines the invalid mail attempt. Repeated outbox runs send nothing until explicit reconciliation. The 20 local client and receiver tests passed. The original eleven-file package reproduced byte for byte and the new package rejected verification in the original mode. No live deployment or Ads change occurred.
+
 ## Canonical UAE receipt recovery candidate · 3 December 2026
 
 The existing opt-in receipt-recovery builder now accepts the exact canonical Enquiries 0.2.35-r2 client as well as the pinned older source. The older candidate reproduces byte for byte. The recovery candidate keeps a short-lived session-bound proof in tab storage and checks the previous receipt after reload rather than resending the lead body. Recovery itself emits no measurement. Stock WordPress and the saved receiver require separate signed capability and release review before rollout. [Isolated recovery contract](../tools/staging-lab/README.md#client-interop)

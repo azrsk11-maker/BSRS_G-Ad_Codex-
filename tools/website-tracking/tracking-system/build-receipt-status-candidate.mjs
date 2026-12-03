@@ -1,11 +1,13 @@
 import {createHash} from 'node:crypto';
+import {deriveStaleAttemptReceiver} from '../../staging-lab/derive-receiver-stale-attempt.mjs';
 
 // Derive a review candidate without changing the preserved receiver fixture.
-export function buildReceiptStatusCandidate(bytes) {
+export function buildReceiptStatusCandidate(bytes, {quarantineInvalidAttempts = false} = {}) {
   if (createHash('sha256').update(bytes).digest('hex') !== '6669cb28e5267a49e061427b736cdbdbad87bee6cbb946e99483d9439f61fa38') {
     throw new Error('RECEIVER_STATUS_SOURCE_CHANGED');
   }
-  let code = Buffer.from(bytes).toString('utf8');
+  const receiver = quarantineInvalidAttempts ? deriveStaleAttemptReceiver(Buffer.from(bytes)) : Buffer.from(bytes);
+  let code = receiver.toString('utf8');
   const newline = code.includes('\r\n') ? '\r\n' : '\n';
   function replace(before, after) {
     const anchor = before.replaceAll('\n', newline);
