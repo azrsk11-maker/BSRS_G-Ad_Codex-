@@ -19,10 +19,8 @@ $scope = json_decode($scopeRaw, true, 20, JSON_THROW_ON_ERROR);
 if (!is_array($scope) || array_is_list($scope) || !$scope) {
     throw new RuntimeException('Expected at least one explicitly selected guide.');
 }
-$allowedEnquiryLinks = [
-    'https://blackswanrealestate.ae/enquire/resale/',
-    'https://blackswanrealestate.ae/enquire/off-plan/',
-];
+$offPlan = 'https://blackswanrealestate.ae/enquire/off-plan/';
+$allowedEnquiryLinks = ['https://blackswanrealestate.ae/enquire/resale/', $offPlan];
 $publishers = [
     'dp.ae', 'www.dp.ae', 'dubaiholding.com', 'www.dubaiholding.com',
     'dubaiholdingrealestate.com', 'www.dubaiholdingrealestate.com', 'dubaiholdingcommunities.ae',
@@ -36,11 +34,14 @@ $publishers = [
 $result = [];
 foreach ($scope as $id => $guide) {
     $existingEnquiryLinks = $guide['enquiry_links'] ?? null;
-    if (!preg_match('/^COMMUNITY-[0-9]{3}$/D', $id)
-        || !is_string($guide['route'] ?? null) || !preg_match('~^/communities/[a-z0-9-]+/$~D', $guide['route'])
+    $project = str_starts_with($id, 'PROJECT-');
+    $parentPath = $project ? 'projects' : 'communities';
+    if (!preg_match('/^(COMMUNITY|PROJECT)-[0-9]{3}$/D', $id)
+        || !is_string($guide['route'] ?? null) || !preg_match("~^/$parentPath/[a-z0-9-]+/$~D", $guide['route'])
         || !$existingEnquiryLinks || !is_array($existingEnquiryLinks) || !array_is_list($existingEnquiryLinks)
         || array_filter($existingEnquiryLinks, static fn ($url) => !in_array($url, $allowedEnquiryLinks, true))
-        || count($existingEnquiryLinks) !== count(array_unique($existingEnquiryLinks))) {
+        || count($existingEnquiryLinks) !== count(array_unique($existingEnquiryLinks))
+        || ($project && $existingEnquiryLinks !== [$offPlan])) {
         throw new RuntimeException('Unexpected private guide identity, route or CTA scope.');
     }
     $route = $guide['route'];
@@ -72,6 +73,9 @@ foreach ($scope as $id => $guide) {
         $blocks++;
     }
     preg_match_all('/href="([^"]+)"/', $draft, $matches);
+    if ($project && ($matches[1] !== [$offPlan] || preg_match_all('/<a\b/i', $draft) !== 1)) {
+        throw new RuntimeException("Expected one exact off-plan enquiry link for $id");
+    }
     $links = array_unique(array_map(static function ($url) {
         $url = html_entity_decode($url, ENT_QUOTES | ENT_HTML5);
         return str_starts_with($url, '/enquire/') ? 'https://blackswanrealestate.ae' . $url : $url;
@@ -103,6 +107,7 @@ foreach ($scope as $id => $guide) {
         'COMMUNITY-037' => [...$publishers, 'www.majidalfuttaim.com', 'www.tilalalghaf.com', 'www.rgsgd.com'],
         'COMMUNITY-038' => [...$publishers, 'www.dsc.ae'],
         'COMMUNITY-039' => [...$publishers, 'up.ae'],
+        'COMMUNITY-040' => [...$publishers, 'www.dso.ae', 'dlp.dubai.gov.ae'],
         default => $publishers,
     };
     $primaryReferences = array_values(array_unique(array_filter($referenceMatches[0], static fn ($url) =>
