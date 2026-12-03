@@ -143,7 +143,7 @@ COPY tools/staging-lab/build-actual-purge-runtime-lab.mjs tools/staging-lab/buil
 COPY tools/website-tracking/g5-local-history-runtime /opt/lab/website-tracking/g5-local-history-runtime
 # Read only the existing curated receiver/G5/Intake build inputs; create only the new fixed root.
 RUN node /opt/lab/staging-lab/build-actual-purge-runtime-lab.mjs \
-    && node /opt/lab/staging-lab/build-local-history-runtime-lab.mjs --input-context=retention-expiry-v1
+    && node /opt/lab/staging-lab/build-local-history-runtime-lab.mjs --synthetic-current-probe
 
 USER mysql
 ENTRYPOINT ["sh", "/opt/lab/entrypoint.sh"]
