@@ -1,0 +1,49 @@
+name: Isolated native 360-slot portfolio
+on:
+  pull_request:
+    branches: [main, 'codex/**']
+    paths:
+      - '.github/workflows/native-portfolio-scale.yml'
+      - 'tools/native-wordpress/native-page-manifest.json'
+      - 'tools/native-wordpress/native-draft-writer.php'
+      - 'tools/native-wordpress/portfolio-discovery.php'
+      - 'tools/native-wordpress/query-exclusions.php'
+      - 'tools/native-wordpress/tests/native-portfolio-scale-test.php'
+      - 'tools/native-wordpress/tests/native-portfolio-visibility-test.php'
+      - 'tools/staging-lab/Dockerfile.portfolio-scale'
+      - 'tools/staging-lab/isolation.php'
+      - 'tools/staging-lab/portfolio-scale.sh'
+      - 'tools/staging-lab/wp-config.php'
+permissions:
+  contents: read
+concurrency:
+  group: native-portfolio-scale-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  native-portfolio-scale:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify source and build the disposable stock WordPress image
+        env:
+          REPOSITORY_VISIBILITY: ${{ github.event.repository.visibility }}
+        run: |
+          test "$REPOSITORY_VISIBILITY" = public
+          sh -n tools/staging-lab/portfolio-scale.sh
+          php -l tools/native-wordpress/tests/native-portfolio-scale-test.php
+          php -l tools/native-wordpress/portfolio-discovery.php
+          php -l tools/native-wordpress/tests/native-portfolio-visibility-test.php
+          sha256sum tools/native-wordpress/{native-draft-writer.php,native-page-manifest.json,portfolio-discovery.php,query-exclusions.php,tests/native-portfolio-scale-test.php,tests/native-portfolio-visibility-test.php}
+          docker build --file tools/staging-lab/Dockerfile.portfolio-scale --tag bsre-native-portfolio-scale .
+      - name: Reconcile the 360 native drafts without network access
+        run: |
+          docker create --name bsre-native-portfolio-scale --network none --read-only --cap-drop ALL --security-opt no-new-privileges --memory 768m --cpus 2 --pids-limit 96 --tmpfs /tmp:rw,noexec,nosuid,size=384m,mode=1777 bsre-native-portfolio-scale
+          docker inspect bsre-native-portfolio-scale --format 'Network={{.HostConfig.NetworkMode}} ReadOnly={{.HostConfig.ReadonlyRootfs}} User={{.Config.User}} CapDrop={{json .HostConfig.CapDrop}} Security={{json .HostConfig.SecurityOpt}} Binds={{json .HostConfig.Binds}}'
+          docker start --attach bsre-native-portfolio-scale
+          test "$(docker inspect bsre-native-portfolio-scale --format '{{.State.ExitCode}}')" = 0
+      - name: Remove the disposable container and database
+        if: always()
+        run: docker rm --force bsre-native-portfolio-scale >/dev/null 2>&1 || true
