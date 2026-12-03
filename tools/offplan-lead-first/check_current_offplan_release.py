@@ -17,7 +17,8 @@ from check_offplan_url_options import SCHEMA_V2 as URL_OPTIONS_V2, verify as ver
 from release_review_ads import (
     ADS_DOCUMENTS, check_budget_assignments, latest_campaign_detail_time, planned_scope, verify_ads_evidence,
 )
-from release_review_authority import AUTHORITY_DOCUMENTS, verify_authority_evidence
+from release_review_assets import DOCUMENT as INHERITED_ASSETS_DOCUMENT, verify_inherited_assets
+from release_review_authority import AUTHORITY_DOCUMENTS, check_ads_review, verify_authority_evidence
 from release_review_budget_search import PAUSED_BUDGET_SEARCH, SERVING_BUDGET_SEARCH, verify_budget_search
 from release_review_common import (
     FORWARD_SHA256, FORWARD_VERSION, PHONE_RELEASE, R7_RELEASE, RECOVERY_SHA256, RECOVERY_VERSION,
@@ -78,7 +79,7 @@ DOCUMENTS = (
     set(AUTHORITY_DOCUMENTS) |
     set(POSTLAUNCH_DOCUMENTS) | set(INDIA_POSTLAUNCH_DOCUMENTS) | set(KEYWORD_URL_DOCUMENTS) |
     {SERVING_BUDGET_DOCUMENT, PAUSED_BUDGET_SEARCH, SERVING_BUDGET_SEARCH,
-     NEGATIVE_INVENTORY_DOCUMENT, CONVERSION_GOAL_DOCUMENT, GA4_IMPORT_DOCUMENT}
+     NEGATIVE_INVENTORY_DOCUMENT, CONVERSION_GOAL_DOCUMENT, GA4_IMPORT_DOCUMENT, INHERITED_ASSETS_DOCUMENT}
 )
 MAX_DOCUMENT_BYTES = 2_000_000
 DIGEST = re.compile(r"[a-f0-9]{64}")
@@ -356,6 +357,12 @@ def verify_archived_postlaunch(documents, pins, ads, *, not_before, now, route, 
     verify_keyword_urls(documents, pins, not_before=not_before, now=serving_window, release=release)
     verify_conversion_goals(documents, pins, ads, not_before=not_before, now=serving_window)
     verify_ga4_imports(documents, pins, ads, not_before=not_before, now=serving_window)
+    if not fixture or INHERITED_ASSETS_DOCUMENT in pins:
+        assets = verify_inherited_assets(documents, pins, not_before=not_before, now=serving_window)
+        authority = documents["authority"]
+        check_ads_review(authority["ads_review"], documents, pins, asset_evidence=assets)
+        assets_at = instant(assets["latest_readback_utc"])
+        require(assets_at < serving_window and assets_at <= instant(authority["observed_at_utc"]) <= serving_window)
     hosted = verify_hosted_evidence(
         documents, pins, ads, not_before=not_before, now=serving_window, release=release,
         require_original=not fixture,
@@ -377,6 +384,7 @@ def verify_archived_postlaunch(documents, pins, ads, *, not_before, now, route, 
 def postlaunch_section(documents, pins, names, ads, *, not_before, now, fixture, route, release=R7_RELEASE):
     needed = (*names, SERVING_BUDGET_DOCUMENT, *ADS_DOCUMENTS, *KEYWORD_URL_DOCUMENTS, NEGATIVE_INVENTORY_DOCUMENT,
               *(() if fixture else (PAUSED_BUDGET_SEARCH, SERVING_BUDGET_SEARCH)),
+              *(() if fixture and INHERITED_ASSETS_DOCUMENT not in pins else (INHERITED_ASSETS_DOCUMENT, "authority")),
               CONVERSION_GOAL_DOCUMENT, GA4_IMPORT_DOCUMENT, *HOSTED_DOCUMENTS,
               *(() if fixture else HOSTED_ROUTE_ORIGINAL_DOCUMENTS), DISCOVERY_DOCUMENT,
               *measurement_documents(ads, release=release, fixture=fixture),
@@ -426,6 +434,11 @@ def check_release(manifest_path, approved_review_sha256, *, now=None):
     gates["paused_ads"] = section(documents, ads_documents,
         lambda: verify_ads_evidence(documents, pins, **time_window, require_native_budget=not fixture))
     ads = gates["paused_ads"].get("evidence")
+    asset_evidence = None
+    if not fixture or INHERITED_ASSETS_DOCUMENT in pins:
+        gates["inherited_ad_assets"] = section(documents, (INHERITED_ASSETS_DOCUMENT,),
+            lambda: verify_inherited_assets(documents, pins, **time_window), prerequisite=ads is not None)
+        asset_evidence = gates["inherited_ad_assets"].get("evidence")
     gates["keyword_urls"] = section(documents, (*KEYWORD_URL_DOCUMENTS, NEGATIVE_INVENTORY_DOCUMENT),
         lambda: verify_keyword_urls(documents, pins, **time_window, release=release), prerequisite=ads is not None)
     gates["conversion_goal_selection"] = section(documents, (CONVERSION_GOAL_DOCUMENT,),
@@ -450,8 +463,9 @@ def check_release(manifest_path, approved_review_sha256, *, now=None):
                                        require_native=not fixture, **time_window),
         prerequisite=measurement["status"] == "MATCHED")
     gates["owner_staff_market_and_review"] = section(documents, AUTHORITY_DOCUMENTS,
-        lambda: verify_authority_evidence(documents, pins, ads, **time_window, release=release),
-        prerequisite=ads is not None)
+        lambda: verify_authority_evidence(documents, pins, ads, **time_window, release=release,
+                                          asset_evidence=asset_evidence),
+        prerequisite=ads is not None and ("inherited_ad_assets" not in gates or asset_evidence is not None))
 
     uae_paid_present = bool(set(POSTLAUNCH_DOCUMENTS[2:]).intersection(pins))
     india_paid_present = bool(set(INDIA_POSTLAUNCH_DOCUMENTS[2:]).intersection(pins))
