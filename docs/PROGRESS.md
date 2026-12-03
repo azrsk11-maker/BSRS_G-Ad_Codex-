@@ -1,3 +1,7 @@
+## Exact Apps Script receiver source snapshots · 3 December 2026
+
+The held bundle binds exactly two source files for each of saved Version 2, the prior status-capable receiver and the selective-read candidate. It preserves the authenticated historical manifest byte for byte. The offline comparator rejects a wrong project, extra editor files or the wrong code variant. Hosted deployment identity, current editor inventory, triggers, configuration, independent review and authorization remain separate.
+
 ## Selective Sheet reads for receipt status · 3 December 2026
 
 The separate held receiver candidate scans request IDs and fetches only the unique receipt row's validation fields. Its exact output and prior status-capable inverse reproduced. Focused tests preserve duplicate and corruption rejection, signed transport, ordinary intake and queue outcomes. At 345 synthetic rows a successful lookup read 377 cells across three ranges, compared with 8,996 across two. Provider latency and hosted release remain separate.

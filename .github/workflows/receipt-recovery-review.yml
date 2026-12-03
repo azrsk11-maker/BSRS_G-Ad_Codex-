@@ -27,6 +27,7 @@ on:
       - 'tools/website-tracking/tracking-system/india-receipt-recovery*.php'
       - 'tools/website-tracking/tracking-system/prepare-india-receipt-review.py'
       - 'tools/website-tracking/tracking-system/prepare-receipt-stack-review*.py'
+      - 'tools/website-tracking/tracking-system/prepare-receiver-project-review*.py'
       - 'tools/website-tracking/tracking-system/build-uae-receipt-mount-candidate.mjs'
       - 'tools/website-tracking/tracking-system/build-uae-receipt-mount-candidate.test.mjs'
       - 'tools/website-tracking/tracking-system/lead-retry-fixture.test.mjs'
@@ -84,8 +85,10 @@ jobs:
           php -l bsre-india-receipt-recovery.php
           php india-receipt-recovery.test.php
           node --test --test-name-pattern='without (needing the private archive|private files)$' build-india-receipt-{client,intake,mount}-candidate.test.mjs
-      - name: Verify receipt overlay ordering and inverse
-        run: python3 -B prepare-receipt-stack-review-test.py
+      - name: Verify receipt overlay inverse and receiver project identity
+        run: |
+          python3 -B prepare-receipt-stack-review-test.py
+          python3 -B prepare-receiver-project-review-test.py
       - name: Verify mount digest guards with public inputs
         run: |
           node --test --test-name-pattern='^rejects arbitrary source bytes without a private archive$' build-uae-receipt-mount-candidate.test.mjs
