@@ -104,6 +104,39 @@ function verifyOutboxRecovery(combined) {
   }
 }
 
+test('resale receipt and outbox preserve commercial enquiry details without claiming qualification', () => {
+  const fixture = lab(original);
+  const body = {
+    ...fixture.payload(),
+    name: 'TEST Synthetic commercial buyer',
+    role: 'resale',
+    timeline: 'In 1–3 months',
+    landing_page: 'https://blackswanrealestate.ae/enquire/resale/',
+    property_type: 'Other / to discuss',
+    property_details: 'Synthetic office purchase enquiry. Confirm permitted use and access.',
+  };
+  const accepted = fixture.post(body);
+  assert.equal(accepted.accepted, true);
+  assert.deepEqual(fixture.post(body), accepted);
+  assert.equal(fixture.rows.length, 2);
+  const row = fixture.rows[1];
+  const payload = JSON.parse(row[5]);
+  assert.equal(payload.property_details, body.property_details);
+  assert.equal(payload.property_type, body.property_type);
+  assert.equal(row[14], 'resale');
+  assert.equal(row[19], 'NEW_UNASSIGNED');
+  assert.equal(row[21], 'UNREVIEWED');
+  assert.equal(fixture.mail.length, 0);
+
+  assert.equal(fixture.context.processLeadOutbox().sent, 1);
+  assert.equal(fixture.context.processLeadOutbox().sent, 0);
+  const [message] = fixture.mail;
+  assert.equal(message.to, 'marketing@blackswanrealestate.ae');
+  assert.ok(message.subject.endsWith(accepted.lead_id));
+  assert.ok(message.body.includes(`Event ID: ${accepted.event_id}\n`));
+  assert.ok(message.body.includes(JSON.stringify(body.property_details)));
+});
+
 test('status accepts the receiver normal form for trimmed text and attribution', () => {
   const fixture = lab(candidate), payload = {...fixture.payload(), name: '  TEST synthetic caf\u00e9  ',
     country: ' UAE ', attribution: {first: {landing_page: 'https://blackswanrealestate.ae/enquire/rent/?utm_source=synthetic',
