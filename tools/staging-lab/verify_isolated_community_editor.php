@@ -54,7 +54,7 @@ function verifyDraftExchange(string $xml, array $guides, string $parentSlug): vo
 
 function scopeBody(string $root, string $relative, string $pin, ?string $briefId): string {
     $directory = $briefId === null
-        ? '(?!(?i:(?:PROJECT|OFF-PLAN)-[0-9]{3})/DRAFT\.)[a-zA-Z0-9-]+/(?:COMMUNITY-[0-9]{3}/)?'
+        ? '(?!(?i:(?:PROJECT|OFF-PLAN|DEVELOPER)-[0-9]{3})/DRAFT\.)[a-zA-Z0-9-]+/(?:COMMUNITY-[0-9]{3}/)?'
         : '(?:[a-zA-Z0-9-]+/)?' . preg_quote($briefId, '~') . '/';
     verify((bool) preg_match('~^' . $directory . 'DRAFT\.private\.html$~D', $relative), 'Invalid guide body path.');
     $path = realpath($root . DIRECTORY_SEPARATOR . $relative);
@@ -90,16 +90,17 @@ if ($mode === 'wxr-export') {
 }
 $manifest = json_decode(exact($manifestFile, $manifestPin), true, 20, JSON_THROW_ON_ERROR);
 $guideScopes = [
-    'bsre-isolated-guide-editor-v1' => ['communities', '/^COMMUNITY-[0-9]{3}$/D'],
-    'bsre-isolated-project-editor-v1' => ['projects', '/^PROJECT-(?!000)[0-9]{3}$/D'],
-    'bsre-isolated-off-plan-editor-v1' => ['investment', '/^OFF-PLAN-(?!000)[0-9]{3}$/D'],
+    'bsre-isolated-guide-editor-v1' => ['communities', '/^COMMUNITY-[0-9]{3}$/D', 'Community'],
+    'bsre-isolated-project-editor-v1' => ['projects', '/^PROJECT-(?!000)[0-9]{3}$/D', 'Project'],
+    'bsre-isolated-off-plan-editor-v1' => ['investment', '/^OFF-PLAN-(?!000)[0-9]{3}$/D', 'Off-plan'],
+    'bsre-isolated-developer-editor-v1' => ['developers', '/^DEVELOPER-(?!000)[0-9]{3}$/D', 'Developer'],
 ];
 verify(is_array($manifest) && count($manifest) === 2 &&
     is_string($manifest['schema'] ?? null) && isset($guideScopes[$manifest['schema']]) &&
     is_array($manifest['subjects'] ?? null) && count($manifest['subjects']) > 0 &&
     count($manifest['subjects']) <= 300, 'Invalid guide manifest.');
 
-[$parentSlug, $briefPattern] = $guideScopes[$manifest['schema']];
+[$parentSlug, $briefPattern, $guideLabel] = $guideScopes[$manifest['schema']];
 $isCommunity = $parentSlug === 'communities';
 $routePattern = '~^/' . $parentSlug . '/[a-z0-9-]+/$~D';
 $stageCtas = ['/enquire/resale/', '/enquire/off-plan/'];
@@ -112,7 +113,7 @@ foreach ($manifest['subjects'] as $id => $row) {
         is_array($row['links'] ?? null) && array_is_list($row['links']) && $row['links'] !== [],
         'Invalid guide subject or route.');
     verify($isCommunity || $row['links'] === ['https://blackswanrealestate.ae/enquire/off-plan/'],
-        ($parentSlug === 'investment' ? 'Off-plan' : 'Project') . ' drafts must have the exact reviewed off-plan enquiry link.');
+        "$guideLabel drafts must have the exact reviewed off-plan enquiry link.");
     verify(!isset($routes[$row['route']]), 'Guide routes must be unique.');
     $routes[$row['route']] = true;
     $ctas = [];
