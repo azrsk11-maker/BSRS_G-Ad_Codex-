@@ -1,3 +1,7 @@
+## Emaar South and Palm buyer guide evidence · 3 December 2026
+
+[Three second-cohort guide records](audit/community-guides-013-015-2026-12-03.md) preserve the registered Emaar South, Palm Jumeirah and Palm Jebel Ali routes. A reusable WordPress block check passed 29 current blocks and reproduced the earlier 37-block result. The three paths returned 404 and the drafts await CMS placement, factual review and release approval.
+
 ## Mudon, Villanova and Arabian Ranches buyer guide evidence · 3 December 2026
 
 Three existing second-cohort buyer guides now have private WordPress bodies and separate primary-source records. All 37 native blocks passed parsing. The planned paths returned 404 and the two existing enquiry destinations returned 200. Native mapping, unit and charge evidence, and factual and publication approvals remain open. [Buyer guide evidence](audit/community-guides-010-012-2026-12-03.md)
