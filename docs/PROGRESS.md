@@ -1,3 +1,7 @@
+## Paid-click staffed hours · 3 December 2026
+
+Frozen business replay checks the attributed click against its pinned weekly Dubai schedule. A click at the opening time is eligible for further review. A click at or after closure or before opening holds the projection. Lead handling and provider processing may complete after the shift. This checks the approved prelaunch schedule and still requires original Ads attribution before genuine credit. [Staffed schedule reconciliation](../tools/offplan-lead-first/README.md#staffed-schedule-reconciliation)
+
 ## Exact serving geography · 3 December 2026
 
 Frozen business replay now verifies the same exact geography and Search bidding controls using fresh serving evidence. It binds the native all-status target and exclusion views and individual campaign settings to the original serving Settings and paid-click timing. The paused staging verifier and rollback containment scope keep their existing roles. No Ads settings, budget, activation or hosted route changed. [Native geography capture](../tools/offplan-lead-first/README.md)

@@ -2,6 +2,7 @@
 
 from collections import Counter
 from copy import deepcopy
+from datetime import timedelta
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -37,6 +38,10 @@ from test_release_review_granted_transport import SYNTHETIC_ADS_TAG_SHA256, make
 from test_release_review_hosted import fixture as hosted_fixture
 from test_release_review_hosted import gtm_publication_fixture, original_route_documents
 from test_release_review_provider_health import native_health_captures
+
+
+NEXT_DAY_PAID_CLICK = "2026-11-28T06:00:00Z"
+NEXT_DAY_PAID_REVIEW = checker.instant("2026-11-28T06:02:00Z")
 
 
 def technical_receipt(release=checker.R7_RELEASE):
@@ -116,8 +121,8 @@ class CurrentOffplanReleaseTests(TestCase):
             manifest.update(schema=checker.WITHDRAWAL_REVIEW_SCHEMA, profile=checker.WITHDRAWAL_PROFILE)
         return self.write("review", manifest), pins
 
-    def report(self, pin):
-        return checker.check_release(self.review, pin, now=self.now)
+    def report(self, pin, *, now=None):
+        return checker.check_release(self.review, pin, now=self.now if now is None else now)
 
     def bind_hosted(self, hosted, scope_pin):
         hosted_pin = self.write("hosted_route_receipt", hosted["hosted_route_receipt"])
@@ -578,7 +583,7 @@ class CurrentOffplanReleaseTests(TestCase):
         docs = self.full_prelaunch_fixture(release)
         gtm_pin = self.bind_native_gtm(docs)
         _, pins = self.make_review(docs, scope="business", release=release)
-        self.add_paid(docs, pins, checker.UAE, 1000, release=release)
+        self.add_paid(docs, pins, checker.UAE, 1000, release=release, clicked_at=NEXT_DAY_PAID_CLICK)
         asset_document = checker.INHERITED_ASSETS_DOCUMENT
         asset_pin = docs["authority"]["ads_review"]["inherited_assets_sha256"]
         self.assertEqual(asset_pin, pins[asset_document])
@@ -587,7 +592,8 @@ class CurrentOffplanReleaseTests(TestCase):
             report = self.report(approved)
             self.assertEqual(report["prelaunch"]["inherited_ad_assets"]["status"], "MATCHED")
             self.assertEqual(report["prelaunch"]["owner_staff_market_and_review"]["status"], "MATCHED")
-            self.assertEqual(report["postlaunch"]["status"], "AWAITING_ORIGINAL_PROVIDER_ATTRIBUTION")
+            self.assertEqual(self.report(approved, now=NEXT_DAY_PAID_REVIEW)["postlaunch"]["status"],
+                             "AWAITING_ORIGINAL_PROVIDER_ATTRIBUTION")
 
             missing = {key: document for key, document in docs.items() if key != asset_document}
             approved, _ = self.make_review(missing, scope="business", release=release)
@@ -601,7 +607,7 @@ class CurrentOffplanReleaseTests(TestCase):
             report = self.report(approved)
             self.assertEqual(report["prelaunch"]["inherited_ad_assets"]["status"], "MATCHED")
             self.assertEqual(report["prelaunch"]["owner_staff_market_and_review"]["status"], "HOLD")
-            self.assertEqual(report["postlaunch"]["status"], "HOLD")
+            self.assertEqual(self.report(approved, now=NEXT_DAY_PAID_REVIEW)["postlaunch"]["status"], "HOLD")
             self.assert_no_authority(report)
 
     def test_business_replays_the_same_inherited_asset_scope_after_serving_and_by_the_click(self):
@@ -609,7 +615,7 @@ class CurrentOffplanReleaseTests(TestCase):
         docs = self.full_prelaunch_fixture(release)
         gtm_pin = self.bind_native_gtm(docs)
         _, pins = self.make_review(docs, scope="business", release=release)
-        self.add_paid(docs, pins, checker.UAE, 1000, release=release)
+        self.add_paid(docs, pins, checker.UAE, 1000, release=release, clicked_at=NEXT_DAY_PAID_CLICK)
         name = checker.SERVING_INHERITED_ASSETS_DOCUMENT
         with patch.object(hosted_review, "GTM_CAPTURE_SHA256", gtm_pin):
             for variant, expected in (("before_ads", "HOLD"), ("after_click", "HOLD"), ("asset_drift", "HOLD"),
@@ -622,8 +628,8 @@ class CurrentOffplanReleaseTests(TestCase):
                     elif variant == "asset_drift":
                         self.add_inherited_assets(candidate, serving_at=utc("19:48:03"), linked=True)
                     else:
-                        observed = {"after_click": "2026-11-27T19:48:05.001Z", "before_click": "2026-11-27T19:48:04.999Z",
-                                    "at_click": "2026-11-27T19:48:05Z"}[variant]
+                        observed = {"after_click": "2026-11-28T06:00:00.001Z",
+                                    "before_click": "2026-11-28T05:59:59.999Z", "at_click": NEXT_DAY_PAID_CLICK}[variant]
                         candidate[name]["automated_asset_controls"]["captured_at_utc"] = observed
                     approved, candidate_pins = self.make_review(candidate, scope="business", release=release)
                     report = self.report(approved)
@@ -635,15 +641,16 @@ class CurrentOffplanReleaseTests(TestCase):
                             not_before=checker.instant(utc("19:48:01")), now=checker.instant(utc("19:48:05")),
                         )
                         self.assertNotEqual(staged["effective_route_scope_sha256"], serving["effective_route_scope_sha256"])
-                    self.assertEqual(report["postlaunch"]["status"], expected)
-                    self.assert_no_authority(report)
+                    archived = self.report(approved, now=NEXT_DAY_PAID_REVIEW)
+                    self.assertEqual(archived["postlaunch"]["status"], expected)
+                    self.assert_no_authority(archived)
 
     def test_business_replays_exact_serving_geography_after_group_readback_and_before_click(self):
         release = checker.PHONE_RELEASE
         docs = self.full_prelaunch_fixture(release)
         gtm_pin = self.bind_native_gtm(docs)
         _, pins = self.make_review(docs, scope="business", release=release)
-        self.add_paid(docs, pins, checker.UAE, 1000, release=release)
+        self.add_paid(docs, pins, checker.UAE, 1000, release=release, clicked_at=NEXT_DAY_PAID_CLICK)
         name = checker.SERVING_CAMPAIGN_DETAILS_DOCUMENT
         with patch.object(hosted_review, "GTM_CAPTURE_SHA256", gtm_pin):
             for variant, expected in (("wrong_exclusion", "HOLD"), ("before_groups", "HOLD"), ("at_click", "HOLD"),
@@ -657,12 +664,33 @@ class CurrentOffplanReleaseTests(TestCase):
                         candidate[name]["campaigns"]["AE"]["captured_at_utc"] = "2026-11-27T19:47:59.999Z"
                     else:
                         exclusions["captured_at_utc"] = {
-                            "at_click": "2026-11-27T19:48:05.000Z", "after_click": "2026-11-27T19:48:05.001Z",
-                            "before_click": "2026-11-27T19:48:04.999Z",
+                            "at_click": "2026-11-28T06:00:00.000Z", "after_click": "2026-11-28T06:00:00.001Z",
+                            "before_click": "2026-11-28T05:59:59.999Z",
                         }[variant]
                     approved, _ = self.make_review(candidate, scope="business", release=release)
                     report = self.report(approved)
                     self.assertEqual(report["prelaunch"]["paused_ads"]["status"], "MATCHED")
+                    archived = self.report(approved, now=NEXT_DAY_PAID_REVIEW)
+                    self.assertEqual(archived["postlaunch"]["status"], expected)
+                    self.assert_no_authority(archived)
+
+    def test_business_paid_click_must_be_inside_the_dubai_staffed_shift(self):
+        release = checker.PHONE_RELEASE
+        docs = self.full_prelaunch_fixture(release)
+        gtm_pin = self.bind_native_gtm(docs)
+        _, pins = self.make_review(docs, scope="business", release=release)
+        with patch.object(hosted_review, "GTM_CAPTURE_SHA256", gtm_pin):
+            for clicked_at, expected in (
+                ("2026-11-27T19:48:05Z", "HOLD"),
+                ("2026-11-28T05:59:59Z", "HOLD"),
+                (NEXT_DAY_PAID_CLICK, "AWAITING_ORIGINAL_PROVIDER_ATTRIBUTION"),
+                ("2026-11-28T14:59:59Z", "AWAITING_ORIGINAL_PROVIDER_ATTRIBUTION"),
+                ("2026-11-28T15:00:00Z", "HOLD"),
+            ):
+                with self.subTest(clicked_at=clicked_at):
+                    self.add_paid(docs, pins, checker.UAE, 1000, release=release, clicked_at=clicked_at)
+                    approved, _ = self.make_review(docs, scope="business", release=release)
+                    report = self.report(approved, now=checker.instant(clicked_at) + timedelta(minutes=2))
                     self.assertEqual(report["postlaunch"]["status"], expected)
                     self.assert_no_authority(report)
 
@@ -944,18 +972,19 @@ class CurrentOffplanReleaseTests(TestCase):
             with self.subTest(published=published, time=time):
                 capture_pin = self.bind_native_gtm(docs, published=published, time=time)
                 pin, pins = self.make_review(docs, scope="business", release=release)
-                self.add_paid(docs, pins, checker.UAE, 1000, release=release)
+                self.add_paid(docs, pins, checker.UAE, 1000, release=release, clicked_at=NEXT_DAY_PAID_CLICK)
                 pin, _ = self.make_review(docs, scope="business", release=release)
                 with patch.object(hosted_review, "GTM_CAPTURE_SHA256", capture_pin):
                     report = self.report(pin)
+                    archived = self.report(pin, now=NEXT_DAY_PAID_REVIEW)
                 self.assertEqual(report["prelaunch"]["measurement_configuration"]["status"], expected)
                 postlaunch = "AWAITING_ORIGINAL_PROVIDER_ATTRIBUTION" if expected == "MATCHED" else expected
-                self.assertEqual(report["postlaunch"]["status"], postlaunch)
-                self.assert_no_authority(report)
+                self.assertEqual(archived["postlaunch"]["status"], postlaunch)
+                self.assert_no_authority(archived)
 
         unrecognized_capture = self.report(pin)
         self.assertEqual(unrecognized_capture["prelaunch"]["measurement_configuration"]["status"], "HOLD")
-        self.assertEqual(unrecognized_capture["postlaunch"]["status"], "HOLD")
+        self.assertEqual(self.report(pin, now=NEXT_DAY_PAID_REVIEW)["postlaunch"]["status"], "HOLD")
 
         paid = docs["provider_paid_evidence"]
         paid["provider"]["live_gtm_version"] = "3"
@@ -963,22 +992,24 @@ class CurrentOffplanReleaseTests(TestCase):
         pin, _ = self.make_review(docs, scope="business", release=release)
         with patch.object(hosted_review, "GTM_CAPTURE_SHA256", capture_pin):
             report = self.report(pin)
+            archived = self.report(pin, now=NEXT_DAY_PAID_REVIEW)
         self.assertEqual(report["prelaunch"]["measurement_configuration"]["status"], "MATCHED")
-        self.assertEqual(report["postlaunch"]["status"], "HOLD")
-        self.assert_no_authority(report)
+        self.assertEqual(archived["postlaunch"]["status"], "HOLD")
+        self.assert_no_authority(archived)
 
     def test_business_grant_har_replays_in_measurement_diagnostics_and_paid_review(self):
         release = checker.PHONE_RELEASE
         docs = self.full_prelaunch_fixture(release)
         gtm_pin = self.bind_native_gtm(docs)
         _, pins = self.make_review(docs, scope="business", release=release)
-        self.add_paid(docs, pins, checker.UAE, 1000, release=release)
+        self.add_paid(docs, pins, checker.UAE, 1000, release=release, clicked_at=NEXT_DAY_PAID_CLICK)
         har_name, _ = checker.grant_documents(checker.UAE)
         with patch.object(hosted_review, "GTM_CAPTURE_SHA256", gtm_pin):
             approved, _ = self.make_review(docs, scope="business", release=release)
             report = self.report(approved)
             self.assertEqual(report["prelaunch"]["measurement_configuration"]["status"], "MATCHED")
-            self.assertEqual(report["postlaunch"]["status"], "AWAITING_ORIGINAL_PROVIDER_ATTRIBUTION")
+            self.assertEqual(self.report(approved, now=NEXT_DAY_PAID_REVIEW)["postlaunch"]["status"],
+                             "AWAITING_ORIGINAL_PROVIDER_ATTRIBUTION")
 
             missing = {name: value for name, value in docs.items() if name != har_name}
             approved, _ = self.make_review(missing, scope="business", release=release)
@@ -992,7 +1023,7 @@ class CurrentOffplanReleaseTests(TestCase):
             approved, _ = self.make_review(docs, scope="business", release=release)
             report = self.report(approved)
             self.assertEqual(report["prelaunch"]["measurement_configuration"]["status"], "HOLD")
-            self.assertEqual(report["postlaunch"]["status"], "HOLD")
+            self.assertEqual(self.report(approved, now=NEXT_DAY_PAID_REVIEW)["postlaunch"]["status"], "HOLD")
             self.assert_no_authority(report)
 
             del docs["candidate_delivery"]
@@ -1018,7 +1049,7 @@ class CurrentOffplanReleaseTests(TestCase):
             self.assertEqual(result["missing"], ["hosted_anonymous_capture"])
         self.assert_no_authority(held)
 
-    def add_paid(self, docs, pins, route, budget, *, release=checker.R7_RELEASE):
+    def add_paid(self, docs, pins, route, budget, *, release=checker.R7_RELEASE, clicked_at="2026-11-27T19:48:05Z"):
         india = route == checker.INDIA
         config = "india_provider_configuration" if india else "provider_configuration"
         outcome, paid = (checker.INDIA_POSTLAUNCH_DOCUMENTS if india else checker.POSTLAUNCH_DOCUMENTS)[2:]
@@ -1056,28 +1087,33 @@ class CurrentOffplanReleaseTests(TestCase):
                    "enabled_daily_budget_aed": budget}
         click_link = {"click_id_kind": "gclid", "click_id_sha256": "4" * 64}
         transaction = {"transaction_id_sha256": "6" * 64}
+        click_time = checker.instant(clicked_at)
+
+        def later(seconds):
+            return (click_time + timedelta(seconds=seconds)).strftime("%Y-%m-%dT%H:%M:%SZ")
+
         paid_data = {
             **bindings, "schema": "bsre.offplan.genuine-paid-receipt.v1", "configuration_sha256": pins[config],
             "paid_click": {
                 **click_link, **{key: ad[key] for key in ("campaign_id", "ad_group_id", "ad_id")},
-                "url": ad["final_url"], "account": account, "clicked_at_utc": "2026-11-27T19:48:05Z",
+                "url": ad["final_url"], "account": account, "clicked_at_utc": clicked_at,
                 "provenance": "AUTHENTICATED_GOOGLE_ADS_PAID_CLICK_READBACK",
-                "observed_at_utc": "2026-11-27T19:49:30Z", "source_evidence_sha256": "3" * 64,
+                "observed_at_utc": later(85), "source_evidence_sha256": "3" * 64,
             },
             "receipt": {
                 **click_link, **transaction, "url": ad["final_url"],
                 "page_id": checker.INDIA_PAGE_ID if india else checker.CANONICAL_PAGE_ID,
                 "record_kind": "GENUINE_ENQUIRY", "measurement_eligible": True,
                 "archive_sha256": release.forward_sha256, "replayed": False,
-                "accepted_at_utc": "2026-11-27T19:48:15Z", "provenance": "VERIFIED_SIGNED_INTAKE_RECEIPT",
-                "observed_at_utc": "2026-11-27T19:49:31Z", "source_evidence_sha256": "5" * 64,
+                "accepted_at_utc": later(10), "provenance": "VERIFIED_SIGNED_INTAKE_RECEIPT",
+                "observed_at_utc": later(86), "source_evidence_sha256": "5" * 64,
             },
             "provider": {
                 **click_link, **transaction, "account": account, "action_id": action_id,
                 "destination_sha256": DESTINATION_SHA256, "live_gtm_version": checker.FIXTURE_GTM_VERSION,
-                "conversion_at_utc": "2026-11-27T19:49:22Z",
+                "conversion_at_utc": later(77),
                 "provenance": "AUTHENTICATED_GOOGLE_ADS_ATTRIBUTION_AND_DEDUPLICATION",
-                "observed_at_utc": "2026-11-27T19:49:32Z", "source_evidence_sha256": "7" * 64,
+                "observed_at_utc": later(87), "source_evidence_sha256": "7" * 64,
                 "producer": "NATIVE_WEBSITE_ACTION", "attributed_count": 1, "duplicate_count": 0,
             },
         }
@@ -1183,12 +1219,12 @@ class CurrentOffplanReleaseTests(TestCase):
         docs = self.full_prelaunch_fixture(release)
         capture_pin = self.bind_native_gtm(docs)
         _, pins = self.make_review(docs, scope="business", release=release)
-        self.add_paid(docs, pins, checker.UAE, 1000, release=release)
+        self.add_paid(docs, pins, checker.UAE, 1000, release=release, clicked_at=NEXT_DAY_PAID_CLICK)
         with patch.object(hosted_review, "GTM_CAPTURE_SHA256", capture_pin):
             pin, _ = self.make_review(docs, scope="business", release=release)
             report = self.report(pin)
             self.assertEqual(report["prelaunch"]["measurement_configuration"]["status"], "MATCHED")
-            self.assertEqual(report["postlaunch"], {
+            self.assertEqual(self.report(pin, now=NEXT_DAY_PAID_REVIEW)["postlaunch"], {
                 "status": "AWAITING_ORIGINAL_PROVIDER_ATTRIBUTION", "supported_route": checker.UAE,
                 "paid_receipt_projection_matched": True, "genuine_paid_receipt_matched": False,
             })
@@ -1211,17 +1247,18 @@ class CurrentOffplanReleaseTests(TestCase):
                     pin, _ = self.make_review(altered, scope="business", release=release)
                     report = self.report(pin)
                     self.assertEqual(report["prelaunch"]["measurement_configuration"]["status"], "MATCHED")
-                    self.assertEqual(report["postlaunch"], {
+                    archived = self.report(pin, now=NEXT_DAY_PAID_REVIEW)
+                    self.assertEqual(archived["postlaunch"], {
                         "status": "HOLD", "reason": "INCONSISTENT_OR_OUT_OF_SCOPE_EVIDENCE",
                     })
-                    self.assert_no_authority(report)
+                    self.assert_no_authority(archived)
 
     def test_business_requires_original_full_serving_scope(self):
         release = checker.WITHDRAWAL_REVIEW_RELEASE
         docs = self.full_prelaunch_fixture(release)
         gtm_pin = self.bind_native_gtm(docs)
         _, pins = self.make_review(docs, scope="business", release=release)
-        self.add_paid(docs, pins, checker.UAE, 1000, release=release)
+        self.add_paid(docs, pins, checker.UAE, 1000, release=release, clicked_at=NEXT_DAY_PAID_CLICK)
         settings_name, groups_name = checker.SERVING_SCOPE_DOCUMENTS
         with patch.object(hosted_review, "GTM_CAPTURE_SHA256", gtm_pin):
             for original in (*checker.SERVING_SCOPE_DOCUMENTS, *checker.KEYWORD_STATE_DOCUMENTS,
@@ -1242,7 +1279,7 @@ class CurrentOffplanReleaseTests(TestCase):
             unapproved = deepcopy(docs)
             unapproved["authority"]["independent_review"]["independence_verified"] = False
             approval, _ = self.make_review(unapproved, scope="business", release=release)
-            held = self.report(approval)
+            held = self.report(approval, now=NEXT_DAY_PAID_REVIEW)
             self.assertEqual(held["postlaunch"]["status"], "HOLD")
             self.assert_no_authority(held)
 
