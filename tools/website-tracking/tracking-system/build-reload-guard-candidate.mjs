@@ -1,8 +1,13 @@
 import {createHash} from 'node:crypto';
 
+const reviewedClientHashes = new Set([
+  '3d469cccef9891702ba1462e29f17ba3135261fff23ea2a40c052aa6afb99154', // Older captured fixture.
+  '2f23fbcf576cda279b6ac7825ca1d34369a26ec27a45eda758654cc094342c72', // Enquiries 0.2.35-r2 canonical form.
+]);
+
 // Keep the captured WordPress fixture intact. This candidate stores a flag only.
 export function buildReloadGuardCandidate(bytes) {
-  if (createHash('sha256').update(bytes).digest('hex') !== '3d469cccef9891702ba1462e29f17ba3135261fff23ea2a40c052aa6afb99154') {
+  if (!reviewedClientHashes.has(createHash('sha256').update(bytes).digest('hex'))) {
     throw new Error('ENQUIRY_CLIENT_SOURCE_CHANGED');
   }
   let code = Buffer.from(bytes).toString('utf8');

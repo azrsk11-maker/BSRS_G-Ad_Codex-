@@ -1,0 +1,77 @@
+name: Receipt recovery review
+on:
+  pull_request:
+    branches: [main, 'codex/**']
+    paths:
+      - '.github/workflows/receipt-recovery-review.yml'
+      - 'tools/staging-lab/fixtures/bsre-enquiries/assets/lead.js'
+      - 'tools/staging-lab/fixtures/bsre-enquiries/includes/parent-isolation.php'
+      - 'tools/staging-lab/fixtures/bsre-enquiries/includes/presentation.php'
+      - 'tools/staging-lab/fixtures/receiver-v2/Code.gs'
+      - 'tools/staging-lab/receiver-lab.mjs'
+      - 'tools/website-tracking/tracking-system/bsre-uae-receipt-recovery.php'
+      - 'tools/website-tracking/tracking-system/bsre-uae-receipt-recovery.test.php'
+      - 'tools/website-tracking/tracking-system/build-reload-guard-candidate.mjs'
+      - 'tools/website-tracking/tracking-system/build-receipt-client-candidate.mjs'
+      - 'tools/website-tracking/tracking-system/build-receipt-status-candidate.mjs'
+      - 'tools/website-tracking/tracking-system/build-uae-receipt-mount-candidate.mjs'
+      - 'tools/website-tracking/tracking-system/build-uae-receipt-mount-candidate.test.mjs'
+      - 'tools/website-tracking/tracking-system/lead-retry-fixture.test.mjs'
+      - 'tools/website-tracking/tracking-system/prepare-uae-receipt-review.py'
+      - 'tools/website-tracking/tracking-system/receipt-recovery.php'
+      - 'tools/website-tracking/tracking-system/receipt-recovery.test.php'
+      - 'tools/website-tracking/tracking-system/receipt-recovery-wordpress.php'
+      - 'tools/website-tracking/tracking-system/receipt-status.php'
+      - 'tools/website-tracking/tracking-system/receipt-status.test.php'
+      - 'tools/website-tracking/tracking-system/receipt-status-candidate.test.mjs'
+permissions:
+  contents: read
+concurrency:
+  group: receipt-recovery-review-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  receipt-recovery-review:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    defaults:
+      run:
+        working-directory: tools/website-tracking/tracking-system
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify public client and receiver fixtures
+        run: node --test lead-retry-fixture.test.mjs receipt-status-candidate.test.mjs
+      - name: Verify PHP proof and status contracts
+        run: |
+          php -l receipt-recovery-wordpress.php
+          php receipt-recovery.test.php
+          php receipt-status.test.php
+      - name: Verify opt-in MU loader
+        run: php bsre-uae-receipt-recovery.test.php
+      - name: Verify mount digest guards with public inputs
+        run: |
+          node --test --test-name-pattern='^rejects arbitrary source bytes without a private archive$' build-uae-receipt-mount-candidate.test.mjs
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          import {createHash} from 'node:crypto';
+          import {readFileSync} from 'node:fs';
+          import {
+            buildUaeReceiptMountCandidate, UAE_RECEIPT_PARENT_SHA256, UAE_RECEIPT_PRESENTATION_SHA256,
+          } from './build-uae-receipt-mount-candidate.mjs';
+
+          const fixture = '../../staging-lab/fixtures/bsre-enquiries/includes/';
+          const parent = readFileSync(fixture + 'parent-isolation.php');
+          const presentation = readFileSync(fixture + 'presentation.php');
+          const digest = bytes => createHash('sha256').update(bytes).digest('hex');
+          assert.notEqual(digest(parent), UAE_RECEIPT_PARENT_SHA256);
+          assert.notEqual(digest(presentation), UAE_RECEIPT_PRESENTATION_SHA256);
+          assert.throws(() => buildUaeReceiptMountCandidate({parent, presentation}), /PREIMAGE_MISMATCH parent-isolation\.php/);
+          NODE
+      - name: Reject an unreviewed assembly input
+        run: |
+          if output=$(python3 -B prepare-uae-receipt-review.py receipt-recovery.php receipt-status.php "$RUNNER_TEMP/receipt-review" 2>&1); then
+            exit 1
+          fi
+          test "$output" = 'Unexpected input bytes for receipt-recovery.php'
+          test ! -e "$RUNNER_TEMP/receipt-review"
