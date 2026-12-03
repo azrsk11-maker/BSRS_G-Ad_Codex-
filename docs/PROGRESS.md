@@ -1,3 +1,7 @@
+## Disposition recorded for all 300 editorial briefs · 3 December 2026
+
+[The final rental economics and editorial audit](audit/final-rental-and-editorial-dispositions-2026-12-03.md) records 246 isolated WordPress imports with rollback, eight earlier isolated storage and rendering checks, 45 evidence or route holds, and one owner-withdrawn change. All 20 rental economics briefs have a disposition. Website publication and campaign activation remain held.
+
 ## Twelve additional rental economics briefs · 3 December 2026
 
 [Five isolated drafts and seven evidence holds](audit/rental-economics-004-015-2026-12-03.md) extend the verified coverage to 242 of 300 editorial briefs, with 43 explicit holds. Historical currency inputs and the scenario arithmetic were checked separately. The area-specific yield briefs await matched building-level lease, sale and approved charge records.
