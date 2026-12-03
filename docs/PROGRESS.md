@@ -1,3 +1,11 @@
+## Replay of the original post-activation Ads scope · 3 December 2026
+
+Business postlaunch reviews now replay the exact serving Settings capture and all-status ad-group views against the frozen roster. A missing original, an enabled legacy campaign or an enabled UAE resale group holds verification, even when the scoped budget evidence matches. All 56 focused synthetic tests passed in 27.219 seconds. The checks used no provider calls, campaign changes or conversions. [Postlaunch evidence inputs](../tools/offplan-lead-first/README.md#current-off-plan-release-review)
+
+The same verifier now checks that every unreviewed ad group in the captured campaigns retains its staged identity and status through serving and rollback. It rejects an added, removed or omitted sibling even when the parent statuses and budgets match. Business postlaunch replays the exact staged views first. Fifty-eight focused tests passed, including compatibility for dated staged receipts used for prelaunch review.
+
+Business postlaunch also replays the original staged and serving Ads views. It checks the reviewed ad roster, desktop and mobile final URLs, and the exact rebuilt transition. A repinned mobile destination change or an extra enabled ad is rejected. The archived replay uses the proven readback time, which preserves prior-day reviews. All 65 focused release cases and 13 compact provider-packet cases passed.
+
 ## Replay of original Ads transport evidence · 3 December 2026
 
 Prelaunch checks, consent-only diagnostics and archived paid reviews now replay each applicable route’s original sanitized browser capture. The checker holds missing, cached or mismatched captures and still requires separate browser observations for consent, overrides and event counters. Synthetic tests exercise the replay and its failure cases. Live browser capture remains pending. [Evidence procedure](../tools/offplan-lead-first/README.md#current-off-plan-release-review)

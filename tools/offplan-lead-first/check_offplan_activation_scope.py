@@ -2,6 +2,7 @@
 
 from argparse import ArgumentParser
 from datetime import datetime, timezone
+from hashlib import sha256
 import json
 from pathlib import Path
 import re
@@ -15,6 +16,8 @@ SCOPE_SCHEMA = "bsre.offplan.activation-scope.v1"
 CHILD_SCHEMA = "bsre.offplan.all-ad-group-readback.v1"
 STAGES = {"staged": UAE_STAGES["staged"], "serving": UAE_STAGES["enabled"], "rollback": UAE_STAGES["rollback"]}
 MATCHED = "MATCHED_OFFPLAN_ACTIVATION_SCOPE"
+PROTECTED_CHILD_STATES = "protected_child_states_sha256"
+STAGED_CHILD_CAPTURE = "staged_child_capture_sha256"
 
 
 def valid_group_id(value):
@@ -67,7 +70,11 @@ def check_market_children(capture, account_id, parent_id, allowed, child_state):
     return by_id.keys()
 
 
-def check_prior(stage, prior, account, scope_sha256, reference_sha256, start):
+def child_digest(value):
+    return sha256(json.dumps(value, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
+
+
+def check_prior(stage, prior, account, scope_sha256, reference_sha256, start, protected_child_states):
     if stage == "staged":
         require(prior is None, "A staged check starts a new verification sequence")
         return
@@ -80,6 +87,11 @@ def check_prior(stage, prior, account, scope_sha256, reference_sha256, start):
             "Reviewed scope or frozen reference differs from the prior stage")
     require(timestamp(prior["earliest_readback_utc"]) <= timestamp(prior["latest_readback_utc"]) < start,
             "Current stage must follow the prior stage readbacks")
+    captured = prior.get(STAGED_CHILD_CAPTURE)
+    require(isinstance(captured, str) and re.fullmatch(r"[0-9a-f]{64}", captured) is not None,
+            "Prior stage must bind the complete staged ad-group captures")
+    require(prior.get(PROTECTED_CHILD_STATES) == protected_child_states,
+            "Unreviewed ad-group identities or statuses differ from the staged roster")
 
 
 def verify(stage, current, children, reference, scope, not_before, *, scope_sha256, reference_sha256,
@@ -125,6 +137,13 @@ def verify(stage, current, children, reference, scope, not_before, *, scope_sha2
         require(not seen.intersection(observed_groups), "An ad-group identity appears under multiple parents")
         seen.update(observed_groups)
 
+    protected_children = {
+        country: {row["ad_group_id"]: row["explicit_status"] for row in capture["ad_groups"]
+                  if row["ad_group_id"] not in selected.get(country, ())}
+        for country, capture in children.items()
+    }
+    protected_child_states = child_digest(protected_children)
+
     start = timestamp(not_before)
     now = now if now is not None else datetime.now(timezone.utc)
     require(timestamp(reference["captured_at_utc"]) < start <= now,
@@ -132,12 +151,14 @@ def verify(stage, current, children, reference, scope, not_before, *, scope_sha2
     observed_times = [timestamp(capture["captured_at_utc"]) for capture in (current, *children.values())]
     require(all(start <= observed_time <= now for observed_time in observed_times),
             "All current readbacks must be captured within the verification window")
-    check_prior(stage, prior, account, scope_sha256, reference_sha256, start)
+    check_prior(stage, prior, account, scope_sha256, reference_sha256, start, protected_child_states)
 
     return {
         "status": MATCHED, "scope_match": True, "launch_authorized": False,
         "stage": stage, "account_id": account, "campaigns_compared": len(observed),
         "scope_sha256": scope_sha256, "reference_sha256": reference_sha256,
+        PROTECTED_CHILD_STATES: protected_child_states,
+        STAGED_CHILD_CAPTURE: child_digest(children) if stage == "staged" else prior[STAGED_CHILD_CAPTURE],
         "settings_capture_sha256": settings_capture_sha256.lower() if settings_capture_sha256 is not None else None,
         "earliest_readback_utc": min(observed_times).strftime(CAPTURE_TIME_FORMAT),
         "latest_readback_utc": max(observed_times).strftime(CAPTURE_TIME_FORMAT),

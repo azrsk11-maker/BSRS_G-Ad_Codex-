@@ -1,5 +1,6 @@
 """Synthetic assembly cases for the current read-only review."""
 
+from collections import Counter
 from copy import deepcopy
 from hashlib import sha256
 import json
@@ -10,9 +11,11 @@ from unittest.mock import patch
 
 import check_current_offplan_release as checker
 import check_hosted_native_routes as native_hosted
+import check_offplan_ad_destinations as ad_destinations
 import check_offplan_url_options as url_options
 import inspect_granted_ads_har as granted_inspector
 import release_review_hosted as hosted_review
+import test_offplan_activation_scope as activation_fixture
 from check_ads_settings_readback import read_plan
 from release_review_ads import verify_ads_evidence
 from release_review_hosted import DESTINATION_SHA256
@@ -769,9 +772,22 @@ class CurrentOffplanReleaseTests(TestCase):
             "ads_destination_review_sha256": pins["ads_destination_review"],
             "ads_destinations_sha256": pins["ads_destinations"],
         } if india else {}
+        fixture = activation_fixture.OffplanActivationScopeTest()
+        fixture.setUp()
+        settings, groups, scope = fixture.fixture("serving", *docs["ads_scope"]["markets"])
+        _, staged_groups, _ = fixture.fixture("staged", *scope["markets"])
+        self.assertEqual(scope, docs["ads_scope"])
+        settings["captured_at_utc"] = utc("19:47:30")
+        for capture in groups.values():
+            capture["captured_at_utc"] = utc("19:48:00")
+        settings_name, groups_name = checker.SERVING_SCOPE_DOCUMENTS
+        original_captures = {settings_name: settings, groups_name: groups,
+                             checker.STAGED_CHILDREN_DOCUMENT: staged_groups}
+        docs.update(original_captures)
+        pins.update({name: self.write(name, data) for name, data in original_captures.items()})
         serving = {**docs["ads_staged"], "stage": "serving", "earliest_readback_utc": utc("19:47:30"),
                    "latest_readback_utc": utc("19:48:00"),
-                   "settings_capture_sha256": "1" * 64,
+                   "settings_capture_sha256": pins[settings_name],
                    "enabled_daily_budget_aed": budget}
         click_link = {"click_id_kind": "gclid", "click_id_sha256": "4" * 64}
         transaction = {"transaction_id_sha256": "6" * 64}
@@ -802,17 +818,27 @@ class CurrentOffplanReleaseTests(TestCase):
         }
         pins["ads_serving"] = self.write("ads_serving", serving)
         pins[paid] = self.write(paid, paid_data)
-        docs.update(
-            ads_serving=serving,
-            ads_serving_destinations={
-                "status": "MATCHED_OFFPLAN_AD_STAGE_TRANSITION", "stage": "serving", "ad_stage_transition_verified": True,
-                "activation_sha256": pins["ads_serving"], "staged_sha256": pins["ads_staged"],
-                "staged_ad_receipt_sha256": pins["ads_destinations"], "review_sha256": pins["ads_destination_review"],
-                "staged_ad_capture_sha256": docs["ads_destinations"]["capture_sha256"],
-                "scope_sha256": pins["ads_scope"], "reference_sha256": docs["ads_staged"]["reference_sha256"],
-                "account_id": account, "launch_authorized": False, "not_before_utc": utc("19:47:00"),
-                "latest_ad_readback_utc": utc("19:49:00"),
-            },
+        staged_ads_name, serving_ads_name = checker.SERVING_AD_CAPTURES
+        staged_ads = staged_evidence(*scope["markets"], include_ad_capture=True)[staged_ads_name]
+        serving_ads = deepcopy(staged_ads)
+        serving_ads.update(stage="serving", activation_sha256=pins["ads_serving"],
+                           staged_ad_receipt_sha256=pins["ads_destinations"])
+        reviewed_ads = {row["ad_id"] for row in docs["ads_destination_review"]["ads"]}
+        for view in serving_ads["views"]:
+            view["captured_at_utc"] = utc("19:49:00")
+            for row in view["ads"]:
+                if row["ad_id"] in reviewed_ads:
+                    row["explicit_status"] = "Enabled"
+        ads_captures = {staged_ads_name: staged_ads, serving_ads_name: serving_ads}
+        docs.update(ads_captures, ads_serving=serving)
+        pins.update({name: self.write(name, data) for name, data in ads_captures.items()})
+        docs["ads_serving_destinations"] = ad_destinations.verify(
+            serving_ads, docs["ads_destination_review"], docs["ads_scope"], docs["ads_staged"], utc("19:47:00"),
+            capture_sha256=pins[serving_ads_name], review_sha256=pins["ads_destination_review"],
+            scope_sha256=pins["ads_scope"], staged_sha256=pins["ads_staged"], stage="serving",
+            activation=serving, activation_sha256=pins["ads_serving"], staged_ad_capture=staged_ads,
+            staged_ad_capture_sha256=pins[staged_ads_name], staged_ad_receipt=docs["ads_destinations"],
+            staged_ad_receipt_sha256=pins["ads_destinations"], now=checker.instant(utc("19:49:00")),
         )
         docs[paid] = paid_data
         docs[outcome] = {
@@ -897,6 +923,80 @@ class CurrentOffplanReleaseTests(TestCase):
                         "status": "HOLD", "reason": "INCONSISTENT_OR_OUT_OF_SCOPE_EVIDENCE",
                     })
                     self.assert_no_authority(report)
+
+    def test_business_requires_original_full_serving_scope(self):
+        release = checker.WITHDRAWAL_REVIEW_RELEASE
+        docs = self.full_prelaunch_fixture(release)
+        gtm_pin = self.bind_native_gtm(docs)
+        _, pins = self.make_review(docs, scope="business", release=release)
+        self.add_paid(docs, pins, checker.UAE, 1000, release=release)
+        settings_name, groups_name = checker.SERVING_SCOPE_DOCUMENTS
+        with patch.object(hosted_review, "GTM_CAPTURE_SHA256", gtm_pin):
+            for original in (*checker.SERVING_SCOPE_DOCUMENTS, checker.STAGED_CHILDREN_DOCUMENT,
+                             *checker.SERVING_AD_CAPTURES):
+                with self.subTest(missing=original):
+                    omitted = {name: data for name, data in docs.items() if name != original}
+                    approved, _ = self.make_review(omitted, scope="business", release=release)
+                    result = self.report(approved)
+                    self.assertEqual(result["postlaunch"], {
+                        "status": "HOLD", "reason": "REVIEWED_INPUT_REQUIRED", "missing": [original],
+                    })
+                    self.assert_no_authority(result)
+
+        legacy_enabled = deepcopy(docs)
+        settings = legacy_enabled[settings_name]
+        legacy_row = settings["campaigns"][5]
+        self.assertEqual(legacy_row["campaign_state"], "Paused")
+        legacy_row["campaign_state"] = "Enabled"
+        settings["observed_campaign_states"] = dict(Counter(row["campaign_state"] for row in settings["campaigns"]))
+        repinned = dict(pins, **{settings_name: self.write(settings_name, settings)})
+        legacy_enabled["ads_serving"]["settings_capture_sha256"] = repinned[settings_name]
+        with self.assertRaisesRegex(ValueError, "Paused or removed state drift"):
+            checker.verify_serving_scope(legacy_enabled, repinned, checker.instant(utc("19:47:00")), self.now)
+
+        resale_enabled = deepcopy(docs)
+        children = resale_enabled[groups_name]
+        resale_id = read_plan()[0]["resale_ad_group_keep_paused"]
+        resale = next(row for row in children["AE"]["ad_groups"] if row["ad_group_id"] == resale_id)
+        resale["explicit_status"] = "Enabled"
+        repinned = dict(pins, **{groups_name: self.write(groups_name, children)})
+        with self.assertRaises(ValueError):
+            checker.verify_serving_scope(resale_enabled, repinned, checker.instant(utc("19:47:00")), self.now)
+
+        substituted_stage = deepcopy(docs)
+        staged_name = checker.STAGED_CHILDREN_DOCUMENT
+        children = substituted_stage[staged_name]
+        children["AE"]["ad_groups"].reverse()
+        repinned = dict(pins, **{staged_name: self.write(staged_name, children)})
+        with self.assertRaises(ValueError):
+            checker.verify_serving_scope(substituted_stage, repinned, checker.instant(utc("19:47:00")), self.now)
+
+    def test_serving_ad_destination_replay_rejects_rewritten_evidence(self):
+        docs = staged_evidence("AE")
+        _, pins = self.make_review(docs)
+        pins["provider_configuration"] = "a" * 64
+        self.add_paid(docs, pins, checker.UAE, 1000)
+        observed_at = checker.instant(utc("19:49:00"))
+        checker.replay_serving_destinations(docs, pins, observed_at)
+        serving_ads_name = checker.SERVING_AD_CAPTURES[1]
+        altered = deepcopy(docs[serving_ads_name])
+        view = altered["views"][0]
+        ad = view["ads"][0]
+        ad["final_mobile_urls"] = [checker.SITE + "/enquire/resale/"]
+        repinned = dict(pins, **{serving_ads_name: self.write(serving_ads_name, altered)})
+        with self.assertRaisesRegex(ValueError, "final URL differs"):
+            checker.replay_serving_destinations(dict(docs, **{serving_ads_name: altered}), repinned, observed_at)
+
+        ad["final_mobile_urls"] = []
+        view["ads"].append(dict(ad, ad_id="990000000999"))
+        view["view_total"] += 1
+        repinned = dict(pins, **{serving_ads_name: self.write(serving_ads_name, altered)})
+        with self.assertRaisesRegex(ValueError, "Unexpected enabled ad"):
+            checker.replay_serving_destinations(dict(docs, **{serving_ads_name: altered}), repinned, observed_at)
+
+        malformed = dict(docs["ads_serving_destinations"], actual_serving_verified=0)
+        with self.assertRaises(ValueError):
+            checker.replay_serving_destinations(dict(docs, ads_serving_destinations=malformed), pins, observed_at)
 
     def test_phone_archived_review_preserves_genuine_paid_boundary(self):
         release = checker.PHONE_RELEASE
