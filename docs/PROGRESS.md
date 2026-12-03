@@ -1,3 +1,7 @@
+## Combined receipt overlay review · 3 December 2026
+
+The UAE, regional, paid-locale and India English overlays reproduce one 28-file held review against stock Enquiries 0.2.35-r2 and saved Marketing receiver Version 2. Each immediate inverse and the net stock restore verified byte for byte. Website-first approval, independent overlay and receiver review, and hosted release remain separate. Production and Ads stayed unchanged.
+
 ## India English receipt recovery · 3 December 2026
 
 The default-off India English candidate binds a fresh receipt to the published native page, the shared intake session and the exact durable capture. It preserves the signed v1 body, consent evidence and the existing capture schema. Receipt verification reads the scoped marker before using the signed status transport. Local WordPress and InnoDB proved the status lookup and marker-write rollback. Hosted release remains separate.
