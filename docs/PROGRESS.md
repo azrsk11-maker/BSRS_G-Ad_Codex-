@@ -1,3 +1,7 @@
+## Receiver recovery for invalid send timestamps · 4 December 2026 Dubai
+
+The exact deployed Version 2 worker left malformed and future-dated attempt rows in `SENDING`. A separately derived candidate moves them to `AMBIGUOUS` for the existing manual review. A recent valid attempt remains in flight, and a healthy subsequent enquiry can still drain. The original receiver fixture stayed byte-identical and all 20 local receiver tests passed. Affected timestamp states were reproduced with synthetic data. The live queue scope showed only `SENT` rows, and the recent provider execution errors remain unattributed. [Candidate and test scope](../tools/staging-lab/README.md)
+
 ## Pinned receiver inbox capacity fixtures · 2 December 2026
 
 The existing Foundation receiver test now exercises 345 synthetic off-plan requests under four outbox conditions. The exact Version 2 worker drained 345 with 69 productive runs and sufficient fixture quota. The slower, shared-lock and insufficient-quota schedules left 165, five and one receipts pending, respectively. All 17 receiver cases passed locally with no Google service or mail transport. Current authenticated trigger cadence, usable quota and staff workload remain open. The six public route reads reconfirmed the UAE 0.2.12 form, four HTTP 404 international English routes, and no measurement disclosure in the public English notice.
