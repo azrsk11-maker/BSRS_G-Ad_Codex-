@@ -80,7 +80,7 @@ function verifyDraftExchange(string $xml, array $guides, array $hierarchy): void
 
 function scopeBody(string $root, string $relative, string $pin, ?string $briefId): string {
     $directory = $briefId === null
-        ? '(?!(?i:(?:PROJECT|OFF-PLAN|DEVELOPER|INTERNATIONAL|FINANCE|READY|COMMERCIAL|LUXURY|COMPARISON-EVENT)-[0-9]{3})/DRAFT\.)[a-zA-Z0-9-]+/(?:COMMUNITY-[0-9]{3}/)?'
+        ? '(?!(?i:(?:PROJECT|OFF-PLAN|DEVELOPER|INTERNATIONAL|FINANCE|READY|COMMERCIAL|LUXURY|ROI|COMPARISON-EVENT)-[0-9]{3})/DRAFT\.)[a-zA-Z0-9-]+/(?:COMMUNITY-[0-9]{3}/)?'
         : '(?:[a-zA-Z0-9-]+/)?' . preg_quote($briefId, '~') . '/';
     verify((bool) preg_match('~^' . $directory . 'DRAFT\.private\.html$~D', $relative), 'Invalid guide body path.');
     $path = realpath($root . DIRECTORY_SEPARATOR . $relative);
@@ -134,7 +134,8 @@ $guideScopes = [
     'bsre-isolated-finance-editor-v1' => ['investment', '/^FINANCE-[0-9]{3}$/D', 'Finance'],
     'bsre-isolated-ready-editor-v1' => ['property', '/^READY-[0-9]{3}$/D', 'Ready'],
     'bsre-isolated-commercial-editor-v1' => ['property', '/^COMMERCIAL-[0-9]{3}$/D', 'Commercial'],
-    'bsre-isolated-luxury-editor-v1' => ['property', '/^LUXURY-(?:00[1-9]|01[0-5])$/D', 'Luxury'],
+    'bsre-isolated-luxury-editor-v1' => ['property', '/^LUXURY-(?:00[1-9]|01[0-9]|020)$/D', 'Luxury'],
+    'bsre-isolated-roi-editor-v1' => ['investment', '/^ROI-00[1-3]$/D', 'Rental economics'],
     'bsre-isolated-comparison-editor-v1' => ['compare', '/^COMPARISON-EVENT-(?:00[1-9]|01[0-2])$/D', 'Comparison'],
     'bsre-isolated-event-editor-v1' => ['events', '/^COMPARISON-EVENT-(?:01[3-9]|020)$/D', 'Event research'],
     'bsre-isolated-legacy-ready-editor-v1' => ['property', '/^READY-[0-9]{3}$/D', 'Legacy ready'],
@@ -153,6 +154,7 @@ $resaleOnly = in_array($manifest['schema'], [
     'bsre-isolated-ready-editor-v1',
     'bsre-isolated-commercial-editor-v1',
     'bsre-isolated-luxury-editor-v1',
+    'bsre-isolated-roi-editor-v1',
 ], true);
 $isLegacyReady = $manifest['schema'] === 'bsre-isolated-legacy-ready-editor-v1';
 $isReadyCtaCorrection = $manifest['schema'] === 'bsre-isolated-ready-cta-correction-v1';
@@ -246,6 +248,14 @@ $registeredResaleRoutes = [
     'LUXURY-013' => '/property/dubai-hills-estate-villa-research/',
     'LUXURY-014' => '/property/jumeirah-golf-estates-villa-research/',
     'LUXURY-015' => '/property/dubai-harbour-premium-residence-research/',
+    'LUXURY-016' => '/property/downtown-dubai-premium-apartment-research/',
+    'LUXURY-017' => '/property/orla-ownership-cost-questions/',
+    'LUXURY-018' => '/property/the-lana-residences-service-and-ownership-questions/',
+    'LUXURY-019' => '/property/w-residences-dubai-harbour-brand-and-ownership-questions/',
+    'LUXURY-020' => '/property/dubai-villa-versus-townhouse-lifestyle-costs/',
+    'ROI-001' => '/investment/dubai-gross-versus-net-rental-yield/',
+    'ROI-002' => '/investment/dubai-rental-yield-research-methodology/',
+    'ROI-003' => '/investment/dubai-service-charge-impact-on-returns/',
 ];
 $enquiryStage = $resaleOnly ? 'resale' : 'off-plan';
 $slugPattern = '[a-z0-9]+(?:-[a-z0-9]+)*';
