@@ -12,7 +12,7 @@ import tempfile
 from contact_outcomes import summarize_contact_events
 from daily_delivery import summarize_delivery
 from release_packet import instant, load_json
-from staff_timing import DUBAI, TARGET_SECONDS
+from staff_timing import DUBAI, TARGET_SECONDS, evidence_instant, rounded_up_seconds
 
 
 REVIEW_SCHEMA = "bsre-daily-lead-operations-review-v1"
@@ -82,7 +82,7 @@ def intake_cases(rows, start, end):
     for row in rows:
         require(exact_fields(row, CASE_FIELDS) and matches(OPAQUE_ID, row["case_key"])
                 and matches(OPAQUE_ID, row["accepted_event_key"]) and type(row["is_test"]) is bool)
-        accepted = instant(row["accepted_at_utc"])
+        accepted = evidence_instant(row["accepted_at_utc"])
         require((start is None or start <= accepted) and accepted < end)
         key = row["case_key"]
         if key in cases:
@@ -209,8 +209,9 @@ def daily_operations_report(review_path, approved_review_sha256, *, intake, cont
                 holds[section] = "CROSS_SOURCE_CONTACT_IDENTITY_CONFLICT"
         elif pending_at is not None and day_queue is not None and backlog_queue is not None:
             queue = [
-                {"case_key": key, "staffed_seconds_elapsed": elapsed, "overdue": elapsed > TARGET_SECONDS}
-                for _, key, elapsed in sorted(day_queue + backlog_queue)
+                {"case_key": key, "staffed_seconds_elapsed": rounded_up_seconds(elapsed_ms),
+                 "overdue": elapsed_ms > TARGET_SECONDS * 1000}
+                for _, key, elapsed_ms in sorted(day_queue + backlog_queue)
             ]
             handover.update(status="SYNTHETIC_FIXTURE_ONLY" if review["scope"] == "fixture" else "REVIEWED_OFFLINE",
                             cases=queue)

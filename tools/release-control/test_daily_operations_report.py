@@ -152,7 +152,12 @@ class DailyOperationsReportTests(unittest.TestCase):
 
     def test_stale_or_unapproved_review_holds_every_section(self):
         pin = self.write_inputs()
-        for result in (self.report(pin, EXPIRES), self.report("f" * 64)):
+        stale, unapproved = self.report(pin, EXPIRES), self.report("f" * 64)
+        review = json.loads(self.review_path.read_bytes())
+        review["reviewed_at_utc"] = "2026-11-30T08:00:00.000Z"
+        body = json.dumps(review).encode("utf-8")
+        self.review_path.write_bytes(body)
+        for result in (stale, unapproved, self.report(sha256(body).hexdigest())):
             self.assertEqual(result["status"], "HOLD")
             self.assertEqual(result["holds"], {"review": "CURRENT_APPROVED_DAILY_REVIEW_REQUIRED"})
             self.assertEqual(list(result["counts"].values()), [None, None, None])
@@ -160,7 +165,8 @@ class DailyOperationsReportTests(unittest.TestCase):
     def test_duplicate_receipt_across_cases_and_off_day_receipt_hold_intake(self):
         original = self.documents["intake"][0]
         for inval in ({**original, "case_key": "synthetic-conflict"},
-                      case("synthetic-next-day", "2026-11-29T20:00:00Z")):
+                      case("synthetic-next-day", "2026-11-29T20:00:00Z"),
+                      case("synthetic-next-day-millis", "2026-11-29T20:00:00.000Z")):
             self.documents["intake"].append(inval)
             result = self.report(self.write_inputs())
             self.documents["intake"].pop()
@@ -307,6 +313,40 @@ class DailyOperationsReportTests(unittest.TestCase):
         self.assertEqual(public["counts"]["contacts"]["first_attempt_timing"]["peak_first_contact_sample_count"], 3)
         self.assertIsNone(public["counts"]["delivery"])
         self.assertNotIn("synthetic-case-", json.dumps(public))
+
+    def test_private_handover_preserves_millisecond_day_close_and_staffed_target(self):
+        overdue = case("synthetic-overdue", "2026-11-29T14:29:59.999Z")
+        at_target = case("synthetic-at-target", "2026-11-29T14:30:00.000Z")
+        before_close = case("synthetic-before-close", "2026-11-29T19:59:59.998Z")
+        test_case = case("synthetic-test-only", "2026-11-29T14:00:00.100Z", is_test=True)
+        self.paths["opening_backlog"] = self.root / "opening-backlog.json"
+        self.documents = {
+            "intake": [overdue, at_target, before_close, test_case],
+            "contacts": [
+                contact("at-close-attempt", at_target, "human_attempt", "phone", DAY_END),
+                contact("before-close-attempt", before_close, "human_attempt", "phone", "2026-11-29T19:59:59.999Z"),
+                contact("test-conversation", test_case, "conversation_verified", "email", "2026-11-29T14:00:00.101Z"),
+            ],
+            "delivery": [
+                dict(match(f"{row['case_key']}-{destination}", row, destination), observed_at_utc="2026-11-29T14:30:00.001Z")
+                for row in (at_target, test_case) for destination in ("private_lead_sheet", "marketing_inbox")
+            ],
+            "opening_backlog": {"cases": [], "contacts": []},
+        }
+        result = self.report(self.write_inputs(), include_handover=True)
+        self.assertEqual(result["holds"], {})
+        self.assertEqual(result["counts"]["intake"], {"accepted_enquiries": 3})
+        self.assertEqual(result["counts"]["contacts"]["verified_contact_case_count"], 0)
+        self.assertEqual(result["counts"]["delivery"]["both_complete_cases"], 1)
+        handover = result[HANDOVER_SECTION]
+        self.assertEqual(handover["status"], "REVIEWED_OFFLINE")
+        self.assertEqual(handover["at_utc"], DAY_END)
+        self.assertEqual(handover["cases"], [
+            {"case_key": "synthetic-overdue", "staffed_seconds_elapsed": 1801, "overdue": True},
+            {"case_key": "synthetic-at-target", "staffed_seconds_elapsed": 1800, "overdue": False},
+        ])
+        for row in handover["cases"]:
+            self.assertIs(type(row["staffed_seconds_elapsed"]), int)
 
     def test_private_handover_is_unknown_without_all_reviewed_contact_inputs(self):
         v1 = self.report(self.write_inputs(), include_handover=True)

@@ -76,6 +76,29 @@ class ContactOutcomeTests(unittest.TestCase):
         self.assertEqual(late["first_attempt_timing"]["peak_first_contact_max_seconds"], 1801)
         self.assertEqual(late["first_attempt_timing"]["late_first_attempt_count"], 1)
 
+    def test_mixed_precision_earliest_attempt_at_the_overnight_target(self):
+        cases = {"case-one": case("case-one", "2026-11-09T14:50:00.000Z")}
+        exact = attempt("exact", "case-one", "2026-11-10T06:20:00Z")
+        later = attempt("later", "case-one", "2026-11-10T06:20:00.001Z")
+        for events, seconds, late in (([later, exact], 1800, False), ([later], 1801, True)):
+            with self.subTest(seconds=seconds):
+                timing = summarize_contact_events(cases, events, AS_OF)["first_attempt_timing"]
+                self.assertEqual(timing["peak_first_contact_sample_count"], 1)
+                self.assertIs(type(timing["peak_first_contact_max_seconds"]), int)
+                self.assertEqual(timing["peak_first_contact_max_seconds"], seconds)
+                self.assertEqual(timing["late_first_attempt_count"], int(late))
+                self.assertIs(timing["within_target_for_supplied_sample"], not late)
+
+    def test_attempt_one_millisecond_before_acceptance_is_rejected(self):
+        accepted = "2026-11-10T06:00:00.001Z"
+        cases = {"case-one": case("case-one", accepted)}
+        early = dict(attempt("early", "case-one", "2026-11-10T06:00:00Z"), recorded_at_utc=accepted)
+        with self.assertRaisesRegex(ValueError, "^CONTACT_EVENT_CLOCK_CONFLICT$"):
+            summarize_contact_events(cases, [early], AS_OF)
+        timing = summarize_contact_events(cases, [attempt("equal", "case-one", accepted)], AS_OF)["first_attempt_timing"]
+        self.assertEqual(timing["peak_first_contact_max_seconds"], 0)
+        self.assertIs(timing["within_target_for_supplied_sample"], True)
+
     def test_exact_retries_fold_and_earliest_attempt_uses_occurrence_time(self):
         cases = {"case-one": case("case-one")}
         first = event(
@@ -157,7 +180,8 @@ class ContactOutcomeTests(unittest.TestCase):
         ]:
             with self.assertRaisesRegex(ValueError, "^CONTACT_EVENT_CLOCK_CONFLICT$"):
                 summarize_contact_events(cases, [changed], AS_OF)
-        for timestamp in ["2026-02-30T06:00:00Z", "2026-11-10T06:10:00+00:00", "private-clock-input"]:
+        for timestamp in ["2026-02-30T06:00:00Z", "2026-11-10T06:10:00+00:00", "2026-11-10T06:10:00.1Z",
+                          "2026-11-10T06:10:00.1234Z", "private-clock-input"]:
             with self.assertRaisesRegex(ValueError, "^CONTACT_UTC_SECONDS_REQUIRED$"):
                 summarize_contact_events(cases, [dict(good, occurred_at_utc=timestamp)], AS_OF)
 

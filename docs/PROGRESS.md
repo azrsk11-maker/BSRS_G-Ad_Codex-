@@ -1,3 +1,7 @@
+## Exact staff and delivery event timing · 3 December 2026
+
+The daily report now uses the millisecond timestamps produced by the receiver and restricted staff journal. Mixed timestamp formats compare in chronological order, and the handover uses the exact Dubai-day close. A first attempt one millisecond after the 30-minute staffed target counts as late. Integer aggregate durations round up after calculation, and the approval envelope retains whole-second cutoffs. Actual owner-reviewed source coverage remains required. [Daily report contract](../tools/release-control/README.md#daily-lead-operations-report)
+
 ## Receipt-preserving recovery for staff entry · 3 December 2026
 
 The local recovery package restores the earlier form on the widened journal. Previously saved requests retain their receipts across either format. A pending typed request with no receipt is held for reconciliation. Existing journal rows and channel evidence stay in the expanded sheet during recovery. Hosted QA and authorized migration remain open. [Recovery procedure](../tools/release-control/staff-portal-contact/README.md#recovery-after-widening-the-journal)
