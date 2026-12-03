@@ -34,14 +34,20 @@ $publishers = [
 $result = [];
 foreach ($scope as $id => $guide) {
     $existingEnquiryLinks = $guide['enquiry_links'] ?? null;
-    $project = str_starts_with($id, 'PROJECT-');
-    $parentPath = $project ? 'projects' : 'communities';
-    if (!preg_match('/^(COMMUNITY|PROJECT)-[0-9]{3}$/D', $id)
-        || !is_string($guide['route'] ?? null) || !preg_match("~^/$parentPath/[a-z0-9-]+/$~D", $guide['route'])
+    if (!preg_match('/^(COMMUNITY|PROJECT|OFF-PLAN)-[0-9]{3}$/D', $id, $identity)) {
+        throw new RuntimeException('Unexpected private guide identity, route or CTA scope.');
+    }
+    $parentPath = match ($identity[1]) {
+        'COMMUNITY' => 'communities',
+        'PROJECT' => 'projects',
+        'OFF-PLAN' => 'investment',
+    };
+    $offPlanOnly = $identity[1] !== 'COMMUNITY';
+    if (!is_string($guide['route'] ?? null) || !preg_match("~^/$parentPath/[a-z0-9-]+/$~D", $guide['route'])
         || !$existingEnquiryLinks || !is_array($existingEnquiryLinks) || !array_is_list($existingEnquiryLinks)
         || array_filter($existingEnquiryLinks, static fn ($url) => !in_array($url, $allowedEnquiryLinks, true))
         || count($existingEnquiryLinks) !== count(array_unique($existingEnquiryLinks))
-        || ($project && $existingEnquiryLinks !== [$offPlan])) {
+        || ($offPlanOnly && $existingEnquiryLinks !== [$offPlan])) {
         throw new RuntimeException('Unexpected private guide identity, route or CTA scope.');
     }
     $route = $guide['route'];
@@ -73,7 +79,7 @@ foreach ($scope as $id => $guide) {
         $blocks++;
     }
     preg_match_all('/href="([^"]+)"/', $draft, $matches);
-    if ($project && ($matches[1] !== [$offPlan] || preg_match_all('/<a\b/i', $draft) !== 1)) {
+    if ($offPlanOnly && ($matches[1] !== [$offPlan] || preg_match_all('/<a\b/i', $draft) !== 1)) {
         throw new RuntimeException("Expected one exact off-plan enquiry link for $id");
     }
     $links = array_unique(array_map(static function ($url) {
@@ -131,6 +137,7 @@ foreach ($scope as $id => $guide) {
             'thehighbury.ellingtonproperties.ae'],
         'PROJECT-045' => [...$publishers, 'ellingtonproperties.ae', 'app.ellingtonproperties.ae', 'bsbgroup.com'],
         'PROJECT-050' => [...$publishers, 'www.aldar.com', 'www.dewan.ae'],
+        'OFF-PLAN-007' => [...$publishers, 'www.select-group.ae', 'www.wasl.ae'],
         default => $publishers,
     };
     $primaryReferences = array_values(array_unique(array_filter($referenceMatches[0], static fn ($url) =>
