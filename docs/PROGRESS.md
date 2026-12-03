@@ -1,3 +1,7 @@
+## Native positive-keyword creation readback · 3 December 2026
+
+The Germany, France and India English purchase shortlist now has a complete original Google Ads Search readback check. It compares an all-status empty baseline with exactly 18 paused positive criteria under the three saved groups. It binds keyword text, match type, group and criterion identity, and checks that the criteria add no URL overrides. Fifty-five focused tests and a replay against the exact held review passed locally. The replay used synthetic saved IDs. The actual group proposal still has null IDs, so it supplies no request. Preview, Apply, provider evidence and activation remain open.
+
 ## International purchase keyword placement checks · 3 December 2026
 
 The paused-child verifier compares the 18 held Exact and Phrase purchase placements for Germany, France and India English with the digest-pinned private route review. The older shape check accepted a substitute literal under a matching group. The source comparison rejects that substitution and reports the verified count, while native group identity, Preview, approval and Apply remain separate. The private replay used synthetic group IDs because those parent campaigns still have no saved ad groups. A fresh read-only Google Ads check still shows the accepted-enquiry action as Misconfigured and no ads running.
