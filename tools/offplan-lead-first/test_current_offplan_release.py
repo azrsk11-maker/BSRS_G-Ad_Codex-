@@ -918,7 +918,7 @@ class CurrentOffplanReleaseTests(TestCase):
         self.add_paid(docs, pins, checker.UAE, 1000, release=release)
         settings_name, groups_name = checker.SERVING_SCOPE_DOCUMENTS
         with patch.object(hosted_review, "GTM_CAPTURE_SHA256", gtm_pin):
-            for original in checker.SERVING_SCOPE_DOCUMENTS:
+            for original in (*checker.SERVING_SCOPE_DOCUMENTS, checker.STAGED_CHILDREN_DOCUMENT):
                 with self.subTest(missing=original):
                     omitted = {name: data for name, data in docs.items() if name != original}
                     approved, _ = self.make_review(omitted, scope="business", release=release)
@@ -947,6 +947,14 @@ class CurrentOffplanReleaseTests(TestCase):
         repinned = dict(pins, **{groups_name: self.write(groups_name, children)})
         with self.assertRaises(ValueError):
             checker.verify_serving_scope(resale_enabled, repinned, checker.instant(utc("19:47:00")), self.now)
+
+        substituted_stage = deepcopy(docs)
+        staged_name = checker.STAGED_CHILDREN_DOCUMENT
+        children = substituted_stage[staged_name]
+        children["AE"]["ad_groups"].reverse()
+        repinned = dict(pins, **{staged_name: self.write(staged_name, children)})
+        with self.assertRaises(ValueError):
+            checker.verify_serving_scope(substituted_stage, repinned, checker.instant(utc("19:47:00")), self.now)
 
     def test_phone_archived_review_preserves_genuine_paid_boundary(self):
         release = checker.PHONE_RELEASE

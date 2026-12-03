@@ -4,7 +4,7 @@ from datetime import datetime, timedelta
 import re
 
 from check_ads_settings_readback import CAPTURE_TIME_FORMAT, SCHEDULES, read_plan, verify as verify_account_settings
-from check_offplan_activation_scope import MATCHED, selected_groups
+from check_offplan_activation_scope import MATCHED, PROTECTED_CHILD_STATES, STAGED_CHILD_CAPTURE, selected_groups
 from check_offplan_ad_destinations import DUBAI, HELD_GATES, LOCALES, SITE, capture_time, check_review, valid_digest
 from check_staffed_schedules import ZONE, exact_week
 from release_review_budget_search import PAUSED_BUDGET_SEARCH, verify_budget_search
@@ -13,6 +13,7 @@ from release_review_budget_search import PAUSED_BUDGET_SEARCH, verify_budget_sea
 ADS_RECEIPT_DOCUMENTS = ("ads_scope", "ads_staged", "ads_destination_review", "ads_destinations", "ads_schedule",
                          "ads_budget_assignments")
 ADS_DOCUMENTS = (*ADS_RECEIPT_DOCUMENTS, "ads_account_settings", "ads_account_reference", "ads_campaign_details")
+STAGED_CHILDREN_DOCUMENT = "ads_staged_ad_groups"
 ADS_ACCOUNT_ROSTER_INVALID = "ADS_ACCOUNT_ROSTER_INVALID"
 ADS_CAMPAIGN_DETAIL_INVALID = "ADS_CAMPAIGN_DETAIL_INVALID"
 CAMPAIGN_DETAIL_SCHEMA = "bsre.offplan.campaign-detail-readback.v1"
@@ -93,7 +94,10 @@ def planned_scope(scope):
 
 
 def check_staged(staged, scope_pin, account, selected, configured):
-    require(staged.keys() == STAGED_FIELDS and staged["status"] == MATCHED and staged["stage"] == "staged"
+    child_pins = {PROTECTED_CHILD_STATES, STAGED_CHILD_CAPTURE}
+    require((staged.keys() == STAGED_FIELDS
+             or staged.keys() == STAGED_FIELDS | child_pins and all(pin(staged[key]) for key in child_pins))
+            and staged["status"] == MATCHED and staged["stage"] == "staged"
             and staged["scope_match"] is True and staged["launch_authorized"] is False
             and staged["account_id"] == account and staged["scope_sha256"] == scope_pin
             and staged["selected_markets"] == sorted(selected)

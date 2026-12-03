@@ -153,6 +153,41 @@ class OffplanActivationScopeTest(TestCase):
         with self.assertRaisesRegex(ValueError, "Complete child readbacks"):
             self.verify("serving", fixture)
 
+    def test_later_stages_preserve_every_unreviewed_sibling(self):
+        def captured(stage):
+            result = self.fixture(stage, "DE")
+            result[1]["DE"]["ad_groups"][-1]["explicit_status"] = "Paused"
+            return result
+
+        staged_fixture = captured("staged")
+        staged = self.verify("staged", staged_fixture)
+        self.assertEqual(staged[check.STAGED_CHILD_CAPTURE], check.child_digest(staged_fixture[1]))
+        serving_fixture = captured("serving")
+        serving_fixture[1]["DE"]["ad_groups"].reverse()
+        serving = self.verify("serving", serving_fixture, prior=staged)
+        rollback = self.verify("rollback", captured("rollback"), prior=serving)
+        self.assertEqual(rollback[check.STAGED_CHILD_CAPTURE], staged[check.STAGED_CHILD_CAPTURE])
+        self.assertEqual(rollback["enabled_daily_budget_aed"], 0)
+        for stage, prior in (("serving", staged), ("rollback", serving)):
+            for change in ("removed", "omitted", "added"):
+                with self.subTest(stage=stage, change=change):
+                    fixture = captured(stage)
+                    capture = fixture[1]["DE"]
+                    rows = capture["ad_groups"]
+                    if change == "removed":
+                        rows[-1]["explicit_status"] = "Removed"
+                    elif change == "omitted":
+                        rows.pop()
+                    else:
+                        rows.append(dict(rows[-1], ad_group_id="990000000021"))
+                    capture["view_total"] = len(rows)
+                    with self.assertRaisesRegex(ValueError, "Unreviewed ad-group identities or statuses"):
+                        self.verify(stage, fixture, prior=prior)
+        undigested = {key: value for key, value in staged.items()
+                      if key not in (check.STAGED_CHILD_CAPTURE, check.PROTECTED_CHILD_STATES)}
+        with self.assertRaisesRegex(ValueError, "must bind the complete staged ad-group"):
+            self.verify("rollback", captured("rollback"), prior=undigested)
+
     def test_rejects_unknown_markets_parents_and_child_scope(self):
         for replacement, message in (
             ({}, "nonempty subset"), ({"PK": {}}, "five applied markets"),

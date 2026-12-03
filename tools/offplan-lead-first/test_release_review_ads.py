@@ -6,7 +6,9 @@ from unittest import TestCase
 import check_offplan_ad_destinations as destinations
 import check_staffed_schedules as schedules
 import test_offplan_activation_scope as activation_fixture
-from release_review_ads import ADS_RECEIPT_DOCUMENTS, BUDGET_SCHEMA, BUDGET_SOURCE, verify_ads_evidence
+from release_review_ads import (
+    ADS_RECEIPT_DOCUMENTS, BUDGET_SCHEMA, BUDGET_SOURCE, STAGED_CHILDREN_DOCUMENT, check_staged, verify_ads_evidence,
+)
 from release_review_budget_search import PAUSED_BUDGET_SEARCH, SCHEMA, SOURCE, prepare_budget_request
 
 
@@ -117,6 +119,7 @@ def evidence(*countries, protected_child_at=None):
                           "target_option": "Presence: People in or regularly in your included locations"},
         }
     return {**documents, "ads_account_settings": settings, "ads_account_reference": fixture.reference,
+            STAGED_CHILDREN_DOCUMENT: children,
             "ads_campaign_details": campaign_details}
 
 
@@ -132,6 +135,18 @@ def repin_account_captures(documents):
 
 
 class ReleaseAdsTests(TestCase):
+    def test_dated_prelaunch_receipt_can_omit_both_child_digests(self):
+        docs = evidence("DE")
+        staged = docs["ads_staged"]
+        selected = {"DE": set(docs["ads_scope"]["markets"]["DE"]["offplan_ad_group_ids"])}
+        args = (staged["scope_sha256"], staged["account_id"], selected, 2500)
+        without_capture = dict(staged)
+        del without_capture[activation_fixture.check.STAGED_CHILD_CAPTURE]
+        with self.assertRaisesRegex(ValueError, "ADS_STAGED_RECEIPT_INVALID"):
+            check_staged(without_capture, *args)
+        del without_capture[activation_fixture.check.PROTECTED_CHILD_STATES]
+        self.assertEqual(check_staged(without_capture, *args), check_staged(staged, *args))
+
     def setUp(self):
         self.documents = evidence("AE", "DE")
         self.pins = {key: pin(value) for key, value in self.documents.items()}

@@ -176,6 +176,8 @@ Business release reviews also pin the original v26 Search pages as `ads_budget_a
 
 For business postlaunch reconciliation, retain the complete action-time Settings capture as `ads_serving_account_settings` and the all-status ad-group captures keyed by market as `ads_serving_ad_groups`. Include every selected market and the shared UAE parent. Use the existing capture formats from the activation scope checker. Replaying them against the frozen account reference must reproduce the entire `ads_serving` receipt. This checks all 24 parent statuses, the selected off-plan groups and the paused UAE resale group.
 
+Supply the original staged all-status views in `ads_staged_ad_groups`, keyed by the same markets. The review replays those views with the staged Settings capture and compares the rebuilt staged receipt before accepting the serving evidence. Serving and rollback require the prior receipt's staged capture digest and an exact match for every unreviewed group's identity and status. If a dated staged receipt lacks the digests, rebuild it from the retained original captures before using it for a transition.
+
 Supply `ads_serving_budget_assignments` and the separate `ads_serving_budget_assignment_search` alongside those captures. Bind both to the same serving Settings capture. The observed resources, amounts and assignments must match the verified paused configuration. Only the selected campaign parent IDs may be enabled in that budget readback.
 
 ### Read the receiver recipient quota

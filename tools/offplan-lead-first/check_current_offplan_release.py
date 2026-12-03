@@ -15,7 +15,8 @@ from check_offplan_activation_scope import MATCHED as ADS_SCOPE_MATCHED, verify 
 from check_offplan_ad_destinations import DUBAI
 from check_offplan_url_options import SCHEMA_V2 as URL_OPTIONS_V2, verify as verify_url_options
 from release_review_ads import (
-    ADS_DOCUMENTS, check_budget_assignments, latest_campaign_detail_time, planned_scope, verify_ads_evidence,
+    ADS_DOCUMENTS, STAGED_CHILDREN_DOCUMENT, check_budget_assignments, latest_campaign_detail_time, planned_scope,
+    verify_ads_evidence,
 )
 from release_review_assets import DOCUMENT as INHERITED_ASSETS_DOCUMENT, verify_inherited_assets
 from release_review_authority import AUTHORITY_DOCUMENTS, check_ads_review, verify_authority_evidence
@@ -81,7 +82,7 @@ DOCUMENTS = (
     set(AUTHORITY_DOCUMENTS) | GRANT_DOCUMENTS |
     set(POSTLAUNCH_DOCUMENTS) | set(INDIA_POSTLAUNCH_DOCUMENTS) | set(SERVING_SCOPE_DOCUMENTS) |
     set(KEYWORD_URL_DOCUMENTS) |
-    {SERVING_BUDGET_DOCUMENT, PAUSED_BUDGET_SEARCH, SERVING_BUDGET_SEARCH,
+    {STAGED_CHILDREN_DOCUMENT, SERVING_BUDGET_DOCUMENT, PAUSED_BUDGET_SEARCH, SERVING_BUDGET_SEARCH,
      NEGATIVE_INVENTORY_DOCUMENT, CONVERSION_GOAL_DOCUMENT, GA4_IMPORT_DOCUMENT, INHERITED_ASSETS_DOCUMENT}
 )
 MAX_DOCUMENT_BYTES = 2_000_000
@@ -232,12 +233,21 @@ def section(documents, needed, evaluate, *, prerequisite=True):
 def verify_serving_scope(documents, pins, serving_window, now):
     settings, groups = SERVING_SCOPE_DOCUMENTS
     require(all(isinstance(documents.get(name), dict) and isinstance(pins.get(name), str)
-                for name in SERVING_SCOPE_DOCUMENTS))
+                for name in (*SERVING_SCOPE_DOCUMENTS, STAGED_CHILDREN_DOCUMENT)))
+    before = documents["ads_staged"]
+    reference = documents["ads_account_reference"]
+    scope = documents["ads_scope"]
+    identity = {"scope_sha256": pins["ads_scope"], "reference_sha256": pins["ads_account_reference"]}
+    staged = verify_activation_scope(
+        "staged", documents["ads_account_settings"], documents[STAGED_CHILDREN_DOCUMENT], reference, scope,
+        before["earliest_readback_utc"], settings_capture_sha256=pins["ads_account_settings"],
+        now=instant(before["latest_readback_utc"]), **identity,
+    )
+    require(staged == before)
     rebuilt = verify_activation_scope(
-        "serving", documents[settings], documents[groups], documents["ads_account_reference"],
-        documents["ads_scope"], serving_window.strftime(CAPTURE_TIME_FORMAT), scope_sha256=pins["ads_scope"],
-        reference_sha256=pins["ads_account_reference"], settings_capture_sha256=pins[settings],
-        prior=documents["ads_staged"], now=now,
+        "serving", documents[settings], documents[groups], reference, scope,
+        serving_window.strftime(CAPTURE_TIME_FORMAT), settings_capture_sha256=pins[settings],
+        prior=staged, now=now, **identity,
     )
     require(rebuilt == documents["ads_serving"])
 
@@ -408,7 +418,8 @@ def verify_archived_postlaunch(documents, pins, ads, *, not_before, now, route, 
 
 def postlaunch_section(documents, pins, names, ads, *, not_before, now, fixture, route, release=R7_RELEASE):
     needed = (*names, SERVING_BUDGET_DOCUMENT, *ADS_DOCUMENTS, *KEYWORD_URL_DOCUMENTS, NEGATIVE_INVENTORY_DOCUMENT,
-              *(() if fixture else (PAUSED_BUDGET_SEARCH, SERVING_BUDGET_SEARCH, *SERVING_SCOPE_DOCUMENTS)),
+              *(() if fixture else (PAUSED_BUDGET_SEARCH, SERVING_BUDGET_SEARCH,
+                                    STAGED_CHILDREN_DOCUMENT, *SERVING_SCOPE_DOCUMENTS)),
               *(() if fixture and INHERITED_ASSETS_DOCUMENT not in pins else (INHERITED_ASSETS_DOCUMENT, "authority")),
               CONVERSION_GOAL_DOCUMENT, GA4_IMPORT_DOCUMENT, *HOSTED_DOCUMENTS,
               *(() if fixture else HOSTED_ROUTE_ORIGINAL_DOCUMENTS), DISCOVERY_DOCUMENT,
