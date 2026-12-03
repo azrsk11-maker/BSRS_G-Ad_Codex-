@@ -1,3 +1,7 @@
+## Off-plan purchase variant research · 3 December 2026
+
+The six further related suggestions already occur in the historical corpus and remain held. Five overlap existing purchase intents. The sixth asks about the purchase process and fits the private buying guide. Four digest-bound English Historical Metrics requests include the six candidates and reviewed comparators for the UAE, Germany, France and India. The replay preserves one metric per returned group, distinguishes zero from missing, and records candidate group ties without admitting keywords. Sixteen focused tests and exact-packet fixtures passed. The provider UI displayed its ad-blocker warning, so no request was sent and no campaign or plan was changed.
+
 ## Native positive-keyword creation readback · 3 December 2026
 
 The Germany, France and India English purchase shortlist now has a complete original Google Ads Search readback check. It compares an all-status empty baseline with exactly 18 paused positive criteria under the three saved groups. It binds keyword text, match type, group and criterion identity, and checks that the criteria add no URL overrides. Fifty-five focused tests and a replay against the exact held review passed locally. The replay used synthetic saved IDs. The actual group proposal still has null IDs, so it supplies no request. Preview, Apply, provider evidence and activation remain open.
