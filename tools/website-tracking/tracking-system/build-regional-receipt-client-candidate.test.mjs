@@ -14,27 +14,45 @@ const exactArchive = {skip: available ? false : 'Private exact Enquiries archive
 const origin = 'https://blackswanrealestate.ae';
 const canonical = '/enquire/off-plan/';
 const csrf = 'fixture-scoped-csrf';
+const countryCsrf = '1781045000.' + 'f'.repeat(64);
+const grantedDecision = 'a'.repeat(32);
+const deniedDecision = 'b'.repeat(32);
+const countryNotice = 'synthetic-country-notice';
 const fields = {name: 'TEST synthetic regional buyer', phone: '+971500000000', email: 'regional@example.invalid',
   country: 'UAE', area: 'Synthetic', budget: 'To discuss', timeline: 'Within 1 month', funding: 'To discuss',
   property_type: 'Apartment', property_details: 'Synthetic only'};
 const profiles = [
-  {locale: 'fr-FR', path: '/off-plan-dubai-fr-fr/', received: 'Votre demande précédente a bien été reçue.', unconfirmed: 'reste à confirmer', button: 'Demande reçue'},
-  {locale: 'zh-Hant-TW', path: '/off-plan-dubai-zh-hant-tw/', received: '我們已收到您先前的詢問。', unconfirmed: '仍無法確認', button: '已收到詢問'},
+  {locale: 'fr-FR', path: '/off-plan-dubai-fr-fr/', received: 'Votre demande précédente a bien été reçue.', unconfirmed: 'reste à confirmer', button: 'Demande reçue',
+    previousSha256: '20b42b8eabd247b6d48b31465e05de6d61667519d5ae6366312c456a4a6ae592'},
+  {locale: 'zh-Hant-TW', path: '/off-plan-dubai-zh-hant-tw/', received: '我們已收到您先前的詢問。', unconfirmed: '仍無法確認', button: '已收到詢問',
+    previousSha256: 'edb43d48c35c20b3f2eaafefa91d4933429c5f08f093ca601d1a63c3d10b0af7'},
+  {locale: 'de-DE', path: '/off-plan-dubai-de-de/', received: 'Ihre frühere Anfrage ist bei uns eingegangen.', unconfirmed: 'noch nicht bestätigen',
+    button: 'Anfrage erhalten', paid: true},
+  ...['en-DE', 'en-FR', 'en-TW'].map(locale => ({locale, path: `/off-plan-dubai-${locale.toLowerCase()}/`,
+    received: 'Your earlier enquiry was received.', unconfirmed: 'still cannot confirm', button: 'Enquiry received', paid: true, generic: true})),
 ];
 
 test('rejects an unsupported locale or unpinned input without the private archive', () => {
-  for (const locale of ['fr-FR', 'zh-Hant-TW', 'en-FR', 'de-DE']) {
+  for (const locale of ['fr-FR', 'zh-Hant-TW', 'en-FR', 'de-DE', 'en-IN', 'hi-IN']) {
     assert.throws(() => buildRegionalReceiptClientCandidate(Buffer.from('foreign'), locale), /SOURCE_CHANGED/);
   }
 });
 
-function extract(locale) {
-  const member = `bsre-enquiries/assets/${locale}/lead.js`;
-  const result = spawnSync('tar', ['-xOf', archive, member], {timeout: 10000, maxBuffer: 50000});
+function extract(asset) {
+  const result = spawnSync('tar', ['-xOf', archive, `bsre-enquiries/assets/${asset}`], {timeout: 10000, maxBuffer: 50000});
   if (result.error) throw result.error;
-  assert.equal(result.status, 0, `Cannot read exact ${locale} from the pinned archive`);
-  assert(result.stdout.length > 25000 && result.stdout.length < 29000);
+  assert.equal(result.status, 0, `Cannot read exact ${asset} from the pinned archive`);
+  assert(result.stdout.length > 0 && result.stdout.length < 30000);
   return result.stdout;
+}
+
+const hash = bytes => createHash('sha256').update(bytes).digest('hex');
+
+function countrySnapshot(granted) {
+  return {known: true, acknowledged: true, measurement_eligible: granted,
+    decision_version: granted ? grantedDecision : deniedDecision, notice_version: countryNotice,
+    preferences: {analytics: false, ad_measurement: granted, personalization: false}, preference_days: 180,
+    preference_expires_at: Math.floor(Date.now()/1000) + 3600, choice_base: 'ac1.1.' + 'c'.repeat(64)};
 }
 
 function fixture(profile, {noProof = false, lose = true, validationFailure = false, statusUnconfirmed = false, proofUnavailable} = {}) {
@@ -42,12 +60,14 @@ function fixture(profile, {noProof = false, lose = true, validationFailure = fal
   const methods = [], intakes = [], receipts = new Map();
   const id = randomUUID();
   const proof = id + '.1781045000.' + 'e'.repeat(64);
-  const original = extract(profile.locale);
+  const original = extract(profile.generic ? 'lead.js' : `${profile.locale}/lead.js`);
   const client = buildRegionalReceiptClientCandidate(original, profile.locale);
 
   function page({store = new Map(), blank = false, flag = true, location = profile.path, configured = location,
-    endpoint = origin + base + 'lead', blockedStorage = false, role = 'off_plan', code = client, eligible = false} = {}) {
+    endpoint = origin + base + 'lead', blockedStorage = false, role = 'off_plan', code = client, eligible = false,
+    countryChoice, name = fields.name} = {}) {
     const handlers = new Map();
+    const listeners = new Map();
     const button = {textContent: 'Submit', dataset: {}};
     const status = {dataset: {}};
     const events = [];
@@ -58,7 +78,7 @@ function fixture(profile, {noProof = false, lose = true, validationFailure = fal
         if (key === 'contact_consent') return {checked: controls.contact};
         if (key === 'marketing_consent') return {checked: false};
         if (key === 'website') return {value: controls.website};
-        return {value: blank ? '' : fields[key] || ''};
+        return {value: blank ? '' : key === 'name' ? name : fields[key] || ''};
       }},
       querySelector: selector => selector === '[data-bsre-status]' ? status : button,
       reportValidity: () => controls.valid,
@@ -77,7 +97,11 @@ function fixture(profile, {noProof = false, lose = true, validationFailure = fal
         setItem(key, value) { if (blockedStorage) throw Error('no storage'); store.set(key, value); },
         removeItem(key) { store.delete(key); },
       },
-      addEventListener() {}, dispatchEvent: event => events.push(event),
+      addEventListener(type, callback) { listeners.set(type, [...(listeners.get(type) ?? []), callback]); },
+      dispatchEvent(event) {
+        events.push(event);
+        for (const callback of listeners.get(event.type) ?? []) callback(event);
+      },
       CustomEvent: class { constructor(type, options) { this.type = type; this.detail = options.detail; } },
       async fetch(url, options) {
         assert(url.startsWith(origin + base));
@@ -85,9 +109,14 @@ function fixture(profile, {noProof = false, lose = true, validationFailure = fal
         methods.push(operation);
         assert.equal(options.method, 'POST');
         assert.equal(options.credentials, 'same-origin');
-        assert.equal(options.headers['X-BSRE-CSRF'], csrf);
         const body = JSON.parse(options.body);
         const response = (status, value) => ({status, ok: status >= 200 && status < 300, json: async () => value});
+        if (operation === 'ad-choice') {
+          assert.equal(options.headers['X-BSRE-CSRF'], countryCsrf);
+          assert.deepEqual(body, {ad_measurement: false, notice_version: countryNotice, choice_base: ''});
+          return response(200, {ok: true, ...countrySnapshot(false)});
+        }
+        assert.equal(options.headers['X-BSRE-CSRF'], csrf);
         if (operation === 'receipt-recovery/proof' || operation === 'receipt-recovery/status') {
           assert.equal(options.headers['X-BSRE-Consent-Decision'], 'none');
           assert.equal(options.cache, 'no-store');
@@ -106,23 +135,57 @@ function fixture(profile, {noProof = false, lose = true, validationFailure = fal
         assert.equal(body.contact_consent, true);
         assert.equal(body.marketing_consent, false);
         assert.deepEqual(body.attribution, {first: null, last: null});
-        intakes.push({body: options.body, retry: options.headers['X-BSRE-Consent-Retry'], id: body.request_id});
+        const decision = options.headers['X-BSRE-Consent-Decision'];
+        intakes.push({body: options.body, retry: options.headers['X-BSRE-Consent-Retry'], decision, id: body.request_id});
         if (validationFailure) {
           validationFailure = false;
           return response(422, {accepted: false, code: 'VALIDATION_FAILED'});
         }
-        if (!receipts.has(body.request_id)) receipts.set(body.request_id,
-          {accepted: true, lead_id: 'BSRE-' + randomUUID(), event_id: 'evt_' + randomUUID()});
+        if (!receipts.has(body.request_id)) {
+          receipts.set(body.request_id, {accepted: true, lead_id: 'BSRE-' + randomUUID(), event_id: 'evt_' + randomUUID(),
+            measurement: countrySnapshot(decision === grantedDecision)});
+        }
         if (lose) { lose = false; return response(503, {accepted: false}); }
-        return response(200, receipts.get(body.request_id));
+        return response(200, options.headers['X-BSRE-Consent-Retry'] === '1'
+          ? {...receipts.get(body.request_id), measurement: countrySnapshot(false)} : receipts.get(body.request_id));
       },
     };
     const document = {readyState: 'complete', referrer: '', querySelector: () => form,
       querySelectorAll: selector => selector === 'form[data-bsre-form]' ? [form] : []};
-    runInNewContext(code, {window, document, URL, AbortController});
+    const globals = {window, document, URL, AbortController};
+    let withdraw;
+    if (countryChoice !== undefined) {
+      let buttons = 0, cookie = '';
+      const german = profile.locale === 'de-DE';
+      delete window.BSREConsentBridge;
+      window.BSREGoogleConfig = {country_path: profile.path, enabled: true, advertising_enabled: true,
+        country_privacy_language: german ? 'de-DE' : 'en', country_notice_version: countryNotice,
+        country_privacy_url: origin + '/property-enquiry-privacy-notice' + (german ? '-de-de/' : '/'),
+        choice_endpoint: origin + base + 'ad-choice'};
+      window.localStorage = {getItem() { return null; }, setItem() {}, removeItem() {}};
+      Object.defineProperty(document, 'cookie', {get: () => cookie,
+        set: update => { cookie = update.includes('Max-Age=0') ? '' : update.split(';')[0]; }});
+      document.createElement = kind => {
+        const index = kind === 'button' ? ++buttons : 0;
+        return {append() {}, appendChild() {}, setAttribute() {}, addEventListener(type, callback) {
+          if (index === 2 && type === 'click') withdraw = () => callback({isTrusted: true});
+        }};
+      };
+      document.querySelector = selector => selector === 'main' ? {appendChild() {}} : form;
+      Object.assign(globals, {location: window.location, fetch: window.fetch, CustomEvent: window.CustomEvent});
+      const bridge = extract('country-advertising-consent.js');
+      assert.equal(hash(bridge), '94ca4c19aa2e2997cbfc429dd2bca7caaefe4e0250a33912cd1a83b1638ac082');
+      runInNewContext(bridge.toString('utf8'), globals);
+    }
+    runInNewContext(code, globals);
+    if (countryChoice !== undefined) {
+      window.dispatchEvent(new window.CustomEvent('bsre:transport-ready', {detail: {countryChoiceCsrfToken: countryCsrf,
+        countryMeasurement: countryChoice === 'anonymous' ? null : countrySnapshot(countryChoice === 'granted')}}));
+    }
     const measurement = [];
     for (const target of ['ads', 'ga4']) window.BSREMeasurement.connect(target, event => measurement.push(event));
-    return {submit: () => handlers.get('submit')?.({preventDefault() {}}), form, controls, status, button, store, measurement, events};
+    return {submit: () => handlers.get('submit')?.({preventDefault() {}}), form, controls, status, button, store, measurement, events,
+      withdraw, choice: () => window.BSREConsentBridge.getSnapshot(), canLoadAds: () => window.BSREMeasurement.canLoad('advertising')};
   }
 
   return {page, key: 'BSRE_REGIONAL_PENDING_ENQUIRY_V1:' + profile.path, methods, intakes, receipts, id, proof, client, original};
@@ -130,12 +193,13 @@ function fixture(profile, {noProof = false, lose = true, validationFailure = fal
 
 for (const profile of profiles) {
   test(`${profile.locale} pins and deterministically derives only its archived client`, exactArchive, () => {
-    const archiveSha = createHash('sha256').update(readFileSync(archive)).digest('hex');
+    const archiveSha = hash(readFileSync(archive));
     assert.equal(archiveSha, '8d79dc4e8c3a2b831d40ce46690ce2e2339bc1803068d046402153ea203abbea');
     const {original, client} = fixture(profile);
     assert.equal(buildRegionalReceiptClientCandidate(original, profile.locale), client);
     assert.throws(() => buildRegionalReceiptClientCandidate(Buffer.concat([original, Buffer.from('\n')]), profile.locale), /SOURCE_CHANGED/);
     assert.throws(() => buildRegionalReceiptClientCandidate(original, profiles.find(item => item !== profile).locale), /SOURCE_CHANGED/);
+    if (profile.previousSha256) assert.equal(hash(client), profile.previousSha256);
   });
 
   test(`${profile.locale} retains the exact same-document lead after a lost acknowledgement`, exactArchive, async () => {
@@ -284,5 +348,108 @@ for (const profile of profiles) {
     assert.equal(initial.status.dataset.state, 'success');
     assert.notEqual(intakes[0].id, intakes[1].id);
     assert.deepEqual(methods, ['receipt-recovery/proof', 'lead', 'receipt-recovery/proof', 'lead']);
+  });
+}
+
+test('three English outputs from one pinned generic asset have distinct exact route bindings', exactArchive, async () => {
+  const english = profiles.filter(profile => profile.generic);
+  const original = extract('lead.js');
+  const outputs = english.map(profile => buildRegionalReceiptClientCandidate(original, profile.locale));
+  assert.equal(new Set(outputs.map(hash)).size, english.length);
+  const store = new Map();
+  for (const [index, profile] of english.entries()) {
+    const {page, methods, key} = fixture(profile);
+    for (const [other, code] of outputs.entries()) {
+      if (index !== other) await page({code, store}).submit();
+    }
+    assert.deepEqual(methods, []);
+    assert.equal(store.has(key), false);
+    await page({store}).submit();
+    assert.deepEqual(methods, ['receipt-recovery/proof', 'lead']);
+    assert.equal(store.has(key), true);
+  }
+  assert.equal(store.size, 3);
+  assert.throws(() => buildRegionalReceiptClientCandidate(extract('en-IN/lead.js'), 'en-IN'), /SOURCE_CHANGED/);
+  assert.throws(() => buildRegionalReceiptClientCandidate(original, 'en-IN'), /SOURCE_CHANGED/);
+});
+
+const inertName = 'Synthetic consent-state buyer';
+const measureEvents = (...pages) => pages.flatMap(page => page.events.filter(event => event.type === 'bsre:measurement'));
+
+for (const profile of profiles.filter(entry => entry.paid)) {
+  test(`${profile.locale} original accepted lead retains the exact Ads-only purpose`, exactArchive, async () => {
+    const {page, methods, intakes} = fixture(profile, {lose: false});
+    const ordinary = page({countryChoice: 'granted', name: inertName});
+    assert.equal(ordinary.canLoadAds(), true);
+    await ordinary.submit();
+    assert.deepEqual(methods, ['receipt-recovery/proof', 'lead']);
+    assert.equal(intakes[0].decision, grantedDecision);
+    assert.equal(ordinary.status.dataset.state, 'success');
+    assert.equal(measureEvents(ordinary).length, 1);
+    assert.deepEqual(ordinary.measurement.map(item => item.event_name), ['accepted_enquiry']);
+  });
+
+  test(`${profile.locale} reload never adds measurement after an anonymous or consented lost lead`, exactArchive, async () => {
+    for (const [firstChoice, nextChoice, firstDecision] of [
+      ['anonymous', 'granted', 'none'], ['granted', 'granted', grantedDecision], ['granted', 'denied', grantedDecision],
+    ]) {
+      const {page, methods, intakes} = fixture(profile);
+      const initial = page({countryChoice: firstChoice, name: inertName});
+      assert.equal(initial.canLoadAds(), firstChoice === 'granted');
+      await initial.submit();
+      assert.equal(intakes[0].decision, firstDecision);
+      assert.equal(initial.status.dataset.state, 'error');
+      const fresh = page({countryChoice: nextChoice, store: initial.store, blank: true, name: inertName});
+      assert.equal(fresh.canLoadAds(), nextChoice === 'granted');
+      await fresh.submit();
+      assert.equal(fresh.status.dataset.state, 'success');
+      assert.deepEqual(methods, ['receipt-recovery/proof', 'lead', 'receipt-recovery/status']);
+      assert.deepEqual([...measureEvents(initial, fresh), ...initial.measurement, ...fresh.measurement], []);
+    }
+  });
+
+  test(`${profile.locale} same-document retry after withdrawal keeps the original body without measurement`, exactArchive, async () => {
+    const {page, key, methods, intakes, receipts} = fixture(profile);
+    const initial = page({countryChoice: 'granted', name: inertName});
+    await initial.submit();
+    assert.equal(initial.status.dataset.state, 'error');
+    assert.equal(initial.store.has(key), true);
+    initial.withdraw();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(initial.choice().decision_version, deniedDecision);
+    assert.equal(initial.canLoadAds(), false);
+
+    await initial.submit();
+    assert.equal(initial.status.dataset.state, 'success');
+    assert.deepEqual(methods, ['receipt-recovery/proof', 'lead', 'ad-choice', 'lead']);
+    assert.equal(intakes[0].body, intakes[1].body);
+    assert.deepEqual(intakes.map(item => item.decision), [grantedDecision, grantedDecision]);
+    assert.deepEqual(intakes.map(item => item.retry), [undefined, '1']);
+    assert.equal(receipts.size, 1);
+    assert.equal(initial.store.has(key), false);
+    assert.deepEqual([...measureEvents(initial), ...initial.measurement], []);
+  });
+
+  test(`${profile.locale} withdrawal while proof is pending uses the newer denied country choice`, exactArchive, async () => {
+    let releaseProof;
+    const response = new Promise(resolve => { releaseProof = resolve; });
+    const {page, methods, intakes, id, key} = fixture(profile, {lose: false, proofUnavailable: () => response});
+    const initial = page({countryChoice: 'granted', name: inertName});
+    const pendingProof = initial.submit();
+    assert.deepEqual(methods, ['receipt-recovery/proof']);
+    initial.withdraw();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(initial.choice().decision_version, deniedDecision);
+    assert.equal(initial.canLoadAds(), false);
+    assert.equal(intakes.length, 0);
+    assert.equal(initial.store.has(key), false);
+    releaseProof(false);
+    await pendingProof;
+    assert.equal(initial.status.dataset.state, 'success');
+    assert.deepEqual(methods, ['receipt-recovery/proof', 'ad-choice', 'lead']);
+    assert.equal(intakes[0].id, id);
+    assert.equal(intakes[0].decision, deniedDecision);
+    assert.equal(initial.store.has(key), false);
+    assert.deepEqual([...measureEvents(initial), ...initial.measurement], []);
   });
 }

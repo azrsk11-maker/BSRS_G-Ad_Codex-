@@ -20,6 +20,8 @@ namespace {
     const SHARED_DIR = 'bsre-uae-receipt-recovery';
     const SHARED_MEMBERS = ['receipt-recovery-wordpress.php', 'receipt-recovery.php', 'receipt-status.php', REGIONAL_SIDECAR];
     const REGIONAL_PATHS = ['/off-plan-dubai-fr-fr/' => 'fr-FR', '/off-plan-dubai-zh-hant-tw/' => 'zh-Hant-TW'];
+    const PAID_PATHS = ['/off-plan-dubai-de-de/' => 'de-DE', '/off-plan-dubai-en-de/' => 'en-DE',
+        '/off-plan-dubai-en-fr/' => 'en-FR', '/off-plan-dubai-en-tw/' => 'en-TW'];
 
     function add_action(string $hook, callable|string $callback, int $priority = 10): void {
         $GLOBALS['hooks'][$hook][] = [$callback, $priority];
@@ -41,9 +43,10 @@ namespace {
     {
         define('ABSPATH', $directory);
         define('BSRE\Enquiries\PLUGIN_VERSION', $case['version'] ?? '0.2.35');
-        define('BSRE\Enquiries\OFFPLAN_COUNTRY_PATHS', REGIONAL_PATHS + ['/off-plan-dubai-de-de/' => 'de-DE']);
+        define('BSRE\Enquiries\OFFPLAN_COUNTRY_PATHS', REGIONAL_PATHS + PAID_PATHS + ['/off-plan-dubai-ar-ae/' => 'ar-AE']);
         if (array_key_exists('regional', $case)) define('BSRE_REGIONAL_RECEIPT_RECOVERY_REVIEW_ENABLED', $case['regional']);
         if (array_key_exists('uae', $case)) define('BSRE_UAE_RECEIPT_RECOVERY_REVIEW_ENABLED', $case['uae']);
+        if (array_key_exists('paid', $case)) define('BSRE_PAID_LOCALE_RECEIPT_RECOVERY_REVIEW_ENABLED', $case['paid']);
         BSRE\Enquiries\fixture_mounts($case['mount'] ?? true);
         $GLOBALS['home'] = $case['home'] ?? 'https://blackswanrealestate.ae/';
         $GLOBALS['hooks'] = [];
@@ -65,6 +68,11 @@ namespace {
                     $expected[] = 'bsre/v1' . BSRE\Enquiries\offplan_country_rest_suffix($path, "receipt-recovery/$operation");
                 }
             }
+            if ($case['expected_paid'] ?? false) {
+                foreach (array_keys(PAID_PATHS) as $path) {
+                    $expected[] = 'bsre/v1' . BSRE\Enquiries\offplan_country_rest_suffix($path, "receipt-recovery/$operation");
+                }
+            }
         }
         $actual = array_keys($GLOBALS['routes']);
         sort($expected);
@@ -82,6 +90,11 @@ namespace {
         ['regional' => true, 'expected_regional' => true],
         ['uae' => true, 'expected_uae' => true],
         ['regional' => true, 'uae' => true, 'expected_regional' => true, 'expected_uae' => true],
+        ['paid' => true],
+        ['regional' => true, 'paid' => 'true', 'expected_regional' => true],
+        ['regional' => true, 'paid' => true, 'expected_regional' => true, 'expected_paid' => true],
+        ['regional' => true, 'uae' => true, 'paid' => true,
+            'expected_regional' => true, 'expected_uae' => true, 'expected_paid' => true],
         ['regional' => true, 'uae' => true, 'mount' => false, 'expected_uae' => true],
         ['regional' => 'true', 'uae' => true, 'expected_uae' => true],
         ['regional' => true, 'uae' => true, 'home' => 'https://different.invalid/'],

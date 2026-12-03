@@ -22,7 +22,14 @@ function register_routes(): void
 
 function register_mounted_routes(): void
 {
-    if (enabled()) register_country_routes(['/off-plan-dubai-fr-fr/', '/off-plan-dubai-zh-hant-tw/']);
+    if (!enabled()) return;
+    $paths = ['/off-plan-dubai-fr-fr/', '/off-plan-dubai-zh-hant-tw/'];
+    if (defined('BSRE_PAID_LOCALE_RECEIPT_RECOVERY_REVIEW_ENABLED')
+        && BSRE_PAID_LOCALE_RECEIPT_RECOVERY_REVIEW_ENABLED === true) {
+        array_push($paths, '/off-plan-dubai-de-de/', '/off-plan-dubai-en-de/',
+            '/off-plan-dubai-en-fr/', '/off-plan-dubai-en-tw/');
+    }
+    register_country_routes($paths);
 }
 
 function register_country_routes(array $paths): void
