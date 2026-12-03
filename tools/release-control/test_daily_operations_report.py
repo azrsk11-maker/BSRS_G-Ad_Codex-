@@ -12,6 +12,7 @@ from unittest.mock import patch
 
 import daily_operations_report as operations
 from daily_operations_report import BACKLOG_REPORT_SCHEMA, BACKLOG_REVIEW_SCHEMA, REVIEW_SCHEMA, daily_operations_report
+from test_reviewed_staff_contacts import decision, fixture_lead, journal_row, reviewed_source
 
 
 NOW = "2026-11-30T09:00:00Z"
@@ -347,6 +348,51 @@ class DailyOperationsReportTests(unittest.TestCase):
         ])
         for row in handover["cases"]:
             self.assertIs(type(row["staffed_seconds_elapsed"]), int)
+
+    def test_reviewed_staff_journal_feeds_day_and_opening_contacts_without_test_counts(self):
+        today = case(fixture_lead(1), "2026-11-29T06:05:00Z")
+        today_test = case(fixture_lead(2), "2026-11-29T06:05:00Z", is_test=True)
+        opening = case(fixture_lead(3), "2026-11-28T19:59:59Z")
+        opening_test = case(fixture_lead(4), "2026-11-28T19:59:59Z", is_test=True)
+        completed = {"entry_type": "CONTACT_COMPLETED", "contact_result": "REACHED", "contact_confirmed": True}
+        day_rows = [journal_row(1, today["case_key"]), journal_row(2, today_test["case_key"], **completed)]
+        opening_rows = [journal_row(3, opening["case_key"]), journal_row(4, opening_test["case_key"], **completed)]
+        day_contacts = reviewed_source(day_rows, [decision(row) for row in day_rows])
+        opening_contacts = reviewed_source(opening_rows, [decision(row) for row in opening_rows])
+        self.paths["opening_backlog"] = self.root / "opening-backlog.json"
+        self.documents = {
+            "intake": [today, today_test], "contacts": day_contacts, "delivery": [],
+            "opening_backlog": {"cases": [opening, opening_test], "contacts": opening_contacts},
+        }
+
+        result = self.report(self.write_inputs(), include_handover=True)
+        self.assertEqual(result["holds"], {})
+        self.assertEqual(result["counts"]["intake"], {"accepted_enquiries": 1})
+        contacts = result["counts"]["contacts"]
+        self.assertEqual(contacts["eligible_case_count"], 1)
+        self.assertEqual(contacts["verified_contact_case_count"], 0)
+        self.assertEqual(contacts["first_attempt_timing"]["peak_first_contact_sample_count"], 1)
+        self.assertEqual(contacts["first_attempt_timing"]["peak_first_contact_max_seconds"], 601)
+        self.assertEqual(result["counts"]["opening_backlog"], {
+            "opening_cases_awaiting_first_attempt": 1,
+            "opening_cases_first_attempted_in_day": 1,
+            "opening_cases_still_awaiting_first_attempt_at_close": 0,
+        })
+        self.assertEqual(result[HANDOVER_SECTION]["status"], "REVIEWED_OFFLINE")
+        self.assertEqual(result[HANDOVER_SECTION]["cases"], [])
+        serialized = json.dumps(result)
+        for row in day_rows + opening_rows:
+            for field in ("lead_id", "journal_id", "request_id", "source_evidence_reference"):
+                self.assertNotIn(row[field], serialized)
+
+        for section, reviewed in (("contacts", day_contacts), ("opening_backlog", opening_contacts)):
+            with self.subTest(section=section):
+                reviewed["decisions"].pop()
+                held = self.report(self.write_inputs(), include_handover=True)
+                reviewed["decisions"].append(decision(reviewed["rows"][-1]))
+                self.assertEqual(held["holds"], {section: "SOURCE_BYTES_OR_EVIDENCE_INVALID"})
+                self.assertIsNone(held["counts"][section])
+                self.assertIsNone(held[HANDOVER_SECTION]["cases"])
 
     def test_private_handover_is_unknown_without_all_reviewed_contact_inputs(self):
         v1 = self.report(self.write_inputs(), include_handover=True)
