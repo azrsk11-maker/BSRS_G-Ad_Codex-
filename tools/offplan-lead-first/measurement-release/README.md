@@ -341,6 +341,8 @@ Before the separately authorized tracking cutover, verify the authenticated owne
 
 Pin a `BSRE_OFFPLAN_GTM_PREPUBLICATION_READBACK` JSON object. It contains `scope`, the authenticated `account_id`, `container_id`, `public_id`, `observed_at_utc` in `YYYY-MM-DDTHH:MM:SSZ` format, `live_version_id`, `draft_workspace_id`, `live_export_sha256`, `draft_export_sha256` and `reviewed_forward_archive_sha256`. Use the original capture that already binds the owned container identity. Supply the start of the authorized cutover window in UTC.
 
+For the owned GTM container, the native `exportTime` values in the retained JSON matched the independent UTC download observations. Both export times must fall inside the cutover window and at or before the authenticated readback. A fresh readback timestamp paired with an older export holds the cutover preflight.
+
 ```sh
 python -B tools/offplan-lead-first/measurement-release/check_gtm_prepublication.py LIVE_EXPORT DRAFT_EXPORT FORWARD_035_ZIP READBACK TRUSTED_READBACK_SHA256 ORIGINAL_CAPTURE NOT_BEFORE_UTC
 ```

@@ -1,3 +1,7 @@
+## Native GTM export timestamps during cutover · 3 December 2026
+
+The prepublication review now checks the timestamps inside the original rollback and draft exports against the cutover window and authenticated readback. Actual December 3 exports matched. The older observed rollback and draft each held when independently substituted into the fresh capture. The result is confined to the owned container's prepublication review. [GTM prepublication instructions](../tools/offplan-lead-first/measurement-release/README.md#gtm-prepublication-readback-for-the-0235-website-candidate)
+
 ## Account-wide international empty-parent preflight · 3 December 2026
 
 The group creation review can use two current account-wide captures for the seven held Add rows. It cross-checks complete all-status Ad groups and Campaigns Settings rosters, requires both protected UAE groups, and rejects any existing group under a selected parent. The result covers native identity and empty-parent scope. The native provider Preview, approval, ads and keyword imports, and post-Apply reconciliation retain their own evidence requirements. [Account-wide preflight](../tools/offplan-lead-first/native-paused/README.md#account-wide-alternative-for-empty-parents)

@@ -14,18 +14,21 @@ from check_gtm_publication import GTM_CAPTURE_SHA256
 
 PREPUBLICATION_SCOPE = "BSRE_OFFPLAN_GTM_PREPUBLICATION_READBACK"
 FORWARD_SHA256 = "8d79dc4e8c3a2b831d40ce46690ce2e2339bc1803068d046402153ea203abbea"
+UTC_FORMAT = "%Y-%m-%dT%H:%M:%SZ"
+# The owned container's native export clock matched UTC at authenticated download.
+EXPORT_TIME_FORMAT = "%Y-%m-%d %H:%M:%S"
 READBACK_FIELDS = {
     "scope", "account_id", "container_id", "public_id", "observed_at_utc", "live_version_id",
     "draft_workspace_id", "live_export_sha256", "draft_export_sha256", "reviewed_forward_archive_sha256",
 }
 
 
-def instant(value):
+def instant(value, time_format=UTC_FORMAT):
     try:
-        parsed = datetime.strptime(value, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+        parsed = datetime.strptime(value, time_format).replace(tzinfo=timezone.utc)
     except (TypeError, ValueError):
         raise VerificationError("invalid GTM prepublication UTC time") from None
-    require(parsed.strftime("%Y-%m-%dT%H:%M:%SZ") == value, "invalid GTM prepublication UTC time")
+    require(parsed.strftime(time_format) == value, "invalid GTM prepublication UTC time")
     return parsed
 
 
@@ -40,7 +43,8 @@ def verify_prepublication(live_path, draft_path, forward_archive, observation_pa
             and observation["draft_workspace_id"] == DRAFT_WORKSPACE_ID,
             "prepublication observation scope, container, version or workspace differs")
     current = now if now is not None else datetime.now(timezone.utc)
-    require(instant(not_before) <= instant(observation["observed_at_utc"]) <= current,
+    start, observed_at = instant(not_before), instant(observation["observed_at_utc"])
+    require(start <= observed_at <= current,
             "prepublication observation is outside the action window")
 
     with forward_archive.open("rb") as stream:
@@ -51,12 +55,20 @@ def verify_prepublication(live_path, draft_path, forward_archive, observation_pa
     draft, draft_digest = read_json(draft_path)
     require(live_digest == observation["live_export_sha256"] and draft_digest == observation["draft_export_sha256"],
             "prepublication export SHA-256 mismatch")
+    live_counts = check_export(live, capture, draft=False)
+    draft_counts = check_export(draft, capture, draft=True)
+    live_at = instant(live["exportTime"], EXPORT_TIME_FORMAT)
+    draft_at = instant(draft["exportTime"], EXPORT_TIME_FORMAT)
+    require(start <= live_at <= observed_at, "native GTM rollback export is outside the action window")
+    require(start <= draft_at <= observed_at, "native GTM draft export is outside the action window")
     return {
         "status": "MATCHED_PREPUBLICATION_INPUTS", "public_id": PUBLIC_ID,
         "observed_at_utc": observation["observed_at_utc"], "observation_sha256": digest,
         "reviewed_forward_archive_sha256": archive_digest,
-        "rollback": {"version_id": LIVE_VERSION_ID, "sha256": live_digest, **check_export(live, capture, draft=False)},
-        "draft": {"workspace_id": DRAFT_WORKSPACE_ID, "sha256": draft_digest, **check_export(draft, capture, draft=True)},
+        "rollback": {"version_id": LIVE_VERSION_ID, "sha256": live_digest,
+                     "exported_at_utc": live_at.strftime(UTC_FORMAT), **live_counts},
+        "draft": {"workspace_id": DRAFT_WORKSPACE_ID, "sha256": draft_digest,
+                  "exported_at_utc": draft_at.strftime(UTC_FORMAT), **draft_counts},
         "provider_state_independently_checked": False,
         "provider_conversion_verified": False,
         "publication_authorized": False,
