@@ -94,6 +94,9 @@ foreach ($scope as $id => $guide) {
         'COMMUNITY-028' => [...$publishers, 'dubaimaritimecity.com', 'www.dpworld.com', 'www.deyaar.ae', 'dubailand.gov.ae'],
         'COMMUNITY-029' => [...$publishers, 'mag.global', 'gis.dda.gov.ae', 'www.imgworlds.com', 'dubailand.gov.ae'],
         'COMMUNITY-030' => [...$publishers, 'www.dubaimiraclegarden.com', 'dubailand.gov.ae'],
+        'COMMUNITY-031' => [...$publishers, 'www.protocol.dubai.ae', 'drcwebblob.blob.core.windows.net'],
+        'COMMUNITY-032' => [...$publishers, 'dubairacingclub.com', 'drcwebblob.blob.core.windows.net', 'dubailand.gov.ae'],
+        'COMMUNITY-033' => [...$publishers, 'sobharealty.com', 'dubailand.gov.ae'],
         default => $publishers,
     };
     $primaryReferences = array_values(array_unique(array_filter($referenceMatches[0], static fn ($url) =>
