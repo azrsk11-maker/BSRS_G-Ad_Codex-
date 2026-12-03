@@ -42,7 +42,11 @@ def _mask_matches(mask, query):
         return False
     fields = [field.strip().lower() for field in select[1].split(",")]
     paths = [re.sub(r"([A-Z])", r"_\1", path.strip()).lower() for path in mask.split(",")]
-    return sorted(fields) == sorted(paths)
+    # ProtoJSON field masks can omit an underscore before a digit.
+    digit_separator = re.compile(r"_(?=[0-9])")
+    fields = [digit_separator.sub("", field) for field in fields]
+    paths = [digit_separator.sub("", path) for path in paths]
+    return len(fields) == len(set(fields)) and sorted(fields) == sorted(paths)
 
 
 def _result_count(value):
