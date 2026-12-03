@@ -243,6 +243,7 @@ class CurrentOffplanReleaseTests(TestCase):
         inputs["hosted_route_forward"] = b"synthetic pinned archive"
         inputs.update(dict.fromkeys(checker.grant_documents(checker.UAE), {}))
         self.add_inherited_assets(inputs)
+        self.add_automation_review(inputs, self.write("ads_scope", inputs["ads_scope"]), clock="19:03:30")
         for scope in ("fixture", "business"):
             pin, pins = self.make_review(inputs, scope=scope)
             with (patch.object(checker, "R7_SHA256", pins["technical_preflight"]),
@@ -255,7 +256,7 @@ class CurrentOffplanReleaseTests(TestCase):
                   patch.object(checker, "verify_provider_health", return_value={"status": "PROVIDER_ACTION_HEALTH_MATCHED"}),
                   patch.object(checker, "verify_authority_evidence", return_value={"reviewed_markets": ["AE"]})):
                 result = self.report(pin)
-            self.assertTrue(all(gate["status"] == "MATCHED" for gate in result["prelaunch"].values()))
+            self.assertEqual({name: gate for name, gate in result["prelaunch"].items() if gate["status"] != "MATCHED"}, {})
             self.assertEqual(result["postlaunch"]["status"], "AWAITING_GENUINE_PAID_EVIDENCE")
             self.assertIs(result["prelaunch_evidence_matched"], scope == "business")
             self.assert_no_authority(result)
@@ -283,6 +284,17 @@ class CurrentOffplanReleaseTests(TestCase):
         transport = documents["hosted_measurement_checks"]["routes"][checker.UAE]["granted_ads_transport"]
         documents[har_name], documents[review_name] = make_grant_fixture(checker.UAE, transport)
         transport["source_evidence_sha256"] = self.write(har_name, documents[har_name])
+
+    def add_automation_review(self, documents, scope_sha256, *, clock="19:46:00"):
+        staged = documents["ads_staged"]
+        documents[checker.AUTOMATION_DOCUMENT] = {
+            "schema": automation_review.SCHEMA, "method": "AUTHENTICATED_CONFIGURATION_READBACK",
+            "account": staged["account_id"], "scope_sha256": scope_sha256,
+            "settings_capture_sha256": staged["settings_capture_sha256"], "source_evidence_sha256": "e" * 64,
+            "observed_at_utc": utc(clock), "valid_until_utc": utc("19:59:00"),
+            "production_synthetic_conversions": 0, "automation": dict(automation_review.AUTOMATION_SAFE_STATE),
+            "reviewed_direct_manager_ids": [],
+        }
 
     def full_prelaunch_fixture(self, release=checker.R7_RELEASE):
         self.now = checker.instant(utc("19:50:00"))
@@ -319,14 +331,7 @@ class CurrentOffplanReleaseTests(TestCase):
                                        settings_capture_sha256=inputs["ads_staged"]["settings_capture_sha256"],
                                        destination_receipt_sha256=pins["ads_destinations"],
                                        inherited_assets_sha256=self.add_inherited_assets(inputs))
-        inputs[checker.AUTOMATION_DOCUMENT] = {
-            "schema": automation_review.SCHEMA, "method": "AUTHENTICATED_CONFIGURATION_READBACK",
-            "account": ads["account_id"], "scope_sha256": ads["scope_sha256"],
-            "settings_capture_sha256": ads["settings_capture_sha256"], "source_evidence_sha256": "e" * 64,
-            "observed_at_utc": utc("19:46:00"), "valid_until_utc": utc("19:59:00"),
-            "production_synthetic_conversions": 0, "automation": dict(automation_review.AUTOMATION_SAFE_STATE),
-            "reviewed_direct_manager_ids": [],
-        }
+        self.add_automation_review(inputs, ads["scope_sha256"])
         inputs.update(hosted, authority=authority, technical_preflight=technical_receipt(release),
                       staffing_capacity=capacity_fixture(authority, self.write("authority", authority)))
         inputs[checker.DISCOVERY_DOCUMENT] = public_discovery(
