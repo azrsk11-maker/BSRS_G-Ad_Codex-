@@ -1,3 +1,7 @@
+## Five ready-property buyer drafts · 3 December 2026
+
+[Five ready-property guides](audit/ready-resale-buyer-guides-2026-12-03.md) passed native WordPress import, anonymous exclusion and scoped rollback. The editor also reproduced all 20 finance draft receipt records. Selected receipts now cover 175 of the 300 editorial briefs, with 21 documented holds. Business evidence and hosted approval remain open.
+
 ## All 20 finance drafts verified in isolation · 3 December 2026
 
 [The final eight briefs](audit/final-finance-buyer-guides-2026-12-03.md) completed isolated coverage of the 20 finance drafts, including all 12 prior records and scoped rollback. Selected receipts now cover 170 of the 300 editorial briefs, with 21 documented holds. The three off-plan subject guides retain their recorded resale link for a completed-property comparison pending [owner decision #261](https://github.com/azrsk11-maker/BSRS_G-Ad_Codex-/issues/261). Qualified factual, legal and hosted review remain open.
