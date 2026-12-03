@@ -25,6 +25,7 @@ GUIDE_FAMILIES = {
     "FINANCE": ("investment", "resale"),
     "READY": ("property", "resale"),
     "COMMERCIAL": ("property", "resale"),
+    "COMPARISON-EVENT": ("compare", "off_plan"),
 }
 
 
@@ -59,6 +60,8 @@ def guide_scope(original, retained, requested, resale_only):
         registered_resale = family in {"FINANCE", "READY", "COMMERCIAL"}
         if registered_resale and any(row["conversion_route"] != "/enquire/resale/" for row in (first, second)):
             raise ValueError(f"Register resale CTA mismatch: {guide}")
+        if family == "COMPARISON-EVENT" and any(row["conversion_route"] != "/enquire/off-plan/" for row in (first, second)):
+            raise ValueError(f"Register comparison CTA mismatch: {guide}")
         links = [f"{ORIGIN}/enquire/resale/"] if role == "resale" else []
         if not registered_resale and guide not in resale_only:
             links.append(f"{ORIGIN}/enquire/off-plan/")
