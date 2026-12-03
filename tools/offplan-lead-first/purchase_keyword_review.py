@@ -13,7 +13,7 @@ HOLD_FLAGS = ("apply_authorized", "launch_authorized", "preview_verified",
               "provider_upload_artifact", "publication_authorized_by_artifact")
 
 
-def verify_reviewed_keywords(rows, groups, review, review_sha256):
+def reviewed_keyword_identities(groups, review, review_sha256):
     require(valid_digest(review_sha256), "An exact purchase review SHA-256 is required")
     require(review["schema"] == SCHEMA and review["account_id"] == ACCOUNT and review["status"] == "HOLD"
             and all(review[flag] is False for flag in HOLD_FLAGS), "Expected the held Real Estate purchase review")
@@ -46,10 +46,16 @@ def verify_reviewed_keywords(rows, groups, review, review_sha256):
                     "Each held purchase term must retain both reviewed match types")
             keyword = single_line(term["keyword"])
             require(keyword == term["keyword"], "Purchase review keyword must preserve the exact source text")
-            expected_rows.update((group_id, keyword, MATCH_TYPES[placement["match"]].casefold())
+            expected_rows.update((group_id, keyword, placement["match"])
                                  for placement in placements)
 
     require(len(expected_rows) == 18, "Expected 18 distinct reviewed purchase placements")
+    return expected_rows
+
+
+def verify_reviewed_keywords(rows, groups, review, review_sha256):
+    expected_rows = {(group_id, keyword, MATCH_TYPES[match].casefold())
+                     for group_id, keyword, match in reviewed_keyword_identities(groups, review, review_sha256)}
     require(all(row["Action"] == "Add" and row["Keyword status"] == "Paused" and row["Customer ID"] == ACCOUNT
                 for row in rows), "Every reviewed keyword must be an explicit paused addition in Real Estate")
     offered_rows = {(row["Ad group ID"], row["Keyword"], row["Match Type"].casefold()) for row in rows}
