@@ -1,3 +1,7 @@
+## Selective Sheet reads for receipt status · 3 December 2026
+
+The separate held receiver candidate scans request IDs and fetches only the unique receipt row's validation fields. Its exact output and prior status-capable inverse reproduced. Focused tests preserve duplicate and corruption rejection, signed transport, ordinary intake and queue outcomes. At 345 synthetic rows a successful lookup read 377 cells across three ranges, compared with 8,996 across two. Provider latency and hosted release remain separate.
+
 ## Combined receipt overlay review · 3 December 2026
 
 The UAE, regional, paid-locale and India English overlays reproduce one 28-file held review against stock Enquiries 0.2.35-r2 and saved Marketing receiver Version 2. Each immediate inverse and the net stock restore verified byte for byte. Website-first approval, independent overlay and receiver review, and hosted release remain separate. Production and Ads stayed unchanged.
