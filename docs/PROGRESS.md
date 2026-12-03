@@ -1,3 +1,11 @@
+## Real Estate account automation readback · 3 December 2026
+
+The read-only recommendation subscription replay validates the exact v26 Search request, all result pages, Real Estate customer identity and action-time freshness. It identifies enabled subscriptions and leaves the full automation review open until the advertiser and relevant authorized manager surfaces are observed. The reported synthetic checks cover hidden later pages, filtered requests, stale evidence and unknown statuses. No authenticated inventory or account change occurred. [Readback instructions](../tools/offplan-lead-first/README.md#account-automation-readback)
+
+The same tool can prepare and replay the advertiser's all-status direct manager-link inventory. It verifies every captured page and binds the manager, link and customer IDs. It separates active and pending links from historical links. Manager ancestry, signed-in ownership, authorized schedule coverage and current advertiser automation still require native evidence. The 7 November advertiser inventory and 24 November empty Rules and Scripts observations remain dated. [Manager link readback instructions](../tools/offplan-lead-first/README.md#account-automation-readback)
+
+The staffed-hours readback now prepares and replays the original v26 account time-zone and schedule Searches for the exact five paused parents. It requires each configured week to match seven 10:00–19:00 Dubai intervals. Missing or extra enabled rows and unverified bid adjustment keep that schedule open. The 27 November grid still provides the dated UAE-hours and four all-day observations. A current authenticated schedule capture and actual staffing acceptance remain required. [Staffed schedule readback](../tools/offplan-lead-first/README.md#staffed-schedule-reconciliation)
+
 ## Replay of the original post-activation Ads scope · 3 December 2026
 
 Business postlaunch reviews now replay the exact serving Settings capture and all-status ad-group views against the frozen roster. A missing original, an enabled legacy campaign or an enabled UAE resale group holds verification, even when the scoped budget evidence matches. All 56 focused synthetic tests passed in 27.219 seconds. The checks used no provider calls, campaign changes or conversions. [Postlaunch evidence inputs](../tools/offplan-lead-first/README.md#current-off-plan-release-review)
