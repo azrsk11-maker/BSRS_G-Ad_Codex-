@@ -1,3 +1,7 @@
+## Receipt-preserving recovery for staff entry · 3 December 2026
+
+The local recovery package restores the earlier form on the widened journal. Previously saved requests retain their receipts across either format. A pending typed request with no receipt is held for reconciliation. Existing journal rows and channel evidence stay in the expanded sheet during recovery. Hosted QA and authorized migration remain open. [Recovery procedure](../tools/release-control/staff-portal-contact/README.md#recovery-after-widening-the-journal)
+
 ## Restricted staff contact evidence · 3 December 2026
 
 A private candidate adds a contact channel and requires an opaque evidence code for new staff contact entries. It leaves the assignment and receipt controls in place and continues to accept unchanged legacy requests without inferring a channel. Its local builder verifies the retained QA files before preparing a 26-column journal contract. Deployment, migration, recovery and actual owner reconciliation remain open. [Candidate and verification procedure](../tools/release-control/staff-portal-contact/README.md)

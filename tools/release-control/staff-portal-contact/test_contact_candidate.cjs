@@ -1,4 +1,4 @@
-/* Local synthetic Apps Script and browser checks. Usage: node test_contact_candidate.cjs CANDIDATE_DIRECTORY */
+/* Local synthetic checks. Usage: node test_contact_candidate.cjs FORWARD_DIRECTORY [RECOVERY_DIRECTORY [ORIGINAL_DIRECTORY]] */
 'use strict';
 
 const assert = require('node:assert/strict');
@@ -8,12 +8,13 @@ const { join } = require('node:path');
 const { test } = require('node:test');
 const vm = require('node:vm');
 
-assert.equal(process.argv.length, 3, 'Pass the local candidate directory');
-const directory = process.argv[2];
-const load = name => readFileSync(join(directory, name), 'utf8');
+const [directory, recoveryDirectory, originalDirectory, extra] = process.argv.slice(2);
+assert.ok(directory && extra === undefined, 'Pass the forward directory, then optional recovery and original directories');
+const load = (name, from = directory) => readFileSync(join(from, name), 'utf8');
 const source = load('Code.gs');
 const html = load('Index.html');
-const journalHeaders = load('journal.headers.tsv').trimEnd().split('\t');
+const headersAt = from => load('journal.headers.tsv', from).trimEnd().split('\t');
+const journalHeaders = headersAt(directory);
 const legacyHeaders = [
   'journal_id', 'request_id', 'request_body_sha256', 'assignment_id', 'assignment_version', 'lead_id',
   'actor_staff_id', 'recorded_at_utc', 'entry_type', 'occurred_at_utc', 'contact_result',
@@ -32,9 +33,9 @@ const uuid = index => `00000000-0000-4000-8000-${String(index).padStart(12, '0')
 const digest = value => createHash('sha256').update(value, 'utf8').digest('hex');
 const plain = value => JSON.parse(JSON.stringify(value));
 
-function server() {
+function server(initialSource = source, initialHeaders = journalHeaders) {
   const cache = new Map();
-  const journal = [[...journalHeaders]];
+  const journal = [[...initialHeaders]];
   const assignments = [];
   const state = { active: staff, locked: false, loseAcknowledgement: false };
   let nextUuid = 100;
@@ -57,7 +58,7 @@ function server() {
           setValues(values) {
             assert.ok(state.locked);
             assert.equal(rows, journal);
-            assert.deepEqual([row, column, height, width], [rows.length + 1, 1, 1, journalHeaders.length]);
+            assert.deepEqual([row, column, height, width], [rows.length + 1, 1, 1, journal[0].length]);
             rows.push(plain(values[0]));
           },
           createTextFinder(value) {
@@ -77,7 +78,7 @@ function server() {
   const properties = {
     BSRE_STAFF_ENABLED: 'true', BSRE_STAFF_BOOK_ID: workbookId, BSRE_STAFF_SETUP_REVIEW: 'SYNTHETIC_REVIEW',
   };
-  const runtime = vm.createContext({
+  const bindings = {
     Date: FixedDate,
     PropertiesService: { getScriptProperties: () => ({ getProperty: key => properties[key] ?? null }) },
     Session: {
@@ -105,12 +106,17 @@ function server() {
       computeDigest: (algorithm, value, encoding) =>
         Array.from(createHash(algorithm).update(value, encoding).digest(), byte => byte > 127 ? byte - 256 : byte),
     },
-  });
-  vm.runInContext(source, runtime, { filename: 'Code.gs', timeout: 2000 });
-  runtime.STAFF_OWNER_ = owner;
-  runtime.STAFF_EMAIL_ = staff;
-  runtime.STAFF_ID_ = staffId;
-  assert.deepEqual(Array.from(runtime.JOURNAL_HEADERS_), journalHeaders);
+  };
+  function activate(code, headers) {
+    const runtime = vm.createContext({ ...bindings });
+    vm.runInContext(code, runtime, { filename: 'Code.gs', timeout: 2000 });
+    runtime.STAFF_OWNER_ = owner;
+    runtime.STAFF_EMAIL_ = staff;
+    runtime.STAFF_ID_ = staffId;
+    assert.deepEqual(Array.from(runtime.JOURNAL_HEADERS_), headers);
+    return runtime;
+  }
+  const runtime = activate(initialSource, initialHeaders);
   const assignment = {
     assignment_id: assignmentId, assignment_version: 1, assignment_status: 'ACTIVE',
     lead_id: `BSRE-${uuid(50)}`, assigned_staff_id: staffId, role: 'off_plan', contact_consent: true,
@@ -124,7 +130,7 @@ function server() {
   assert.equal(list.items.length, 1);
   assert.equal(list.items[0].assignment_id, assignmentId);
   return {
-    runtime, journal, state,
+    runtime, journal, state, activate,
     envelope(body, index = 1) {
       return { request_id: uuid(index), csrf_token: list.csrf_token, body_json: JSON.stringify(body) };
     },
@@ -227,6 +233,61 @@ test('legacy retry uses exact original bytes, leaves channel empty, and rechecks
   reject(h.runtime.submitStaffEntry(request), 'ASSIGNMENT_UNAVAILABLE');
   assert.equal(h.journal.length, 2);
 });
+
+if (recoveryDirectory) {
+  test('recovery keeps original and typed receipts on the migrated journal through forward reopening', () => {
+    assert.deepEqual(headersAt(recoveryDirectory), journalHeaders);
+    if (originalDirectory) {
+      assert.deepEqual(headersAt(originalDirectory), legacyHeaders);
+      assert.deepEqual(readFileSync(join(recoveryDirectory, 'Index.html')), readFileSync(join(originalDirectory, 'Index.html')));
+    }
+    const h = originalDirectory ? server(load('Code.gs', originalDirectory), legacyHeaders) : server();
+    const legacy = h.envelope(body());
+    const legacyReceipt = plain(h.runtime.submitStaffEntry(legacy));
+    assert.equal(legacyReceipt.ok, true, legacyReceipt.code);
+    const legacyRow = plain(h.journal[1]);
+    if (originalDirectory) h.journal[0].push('contact_channel');
+    assert.deepEqual(h.journal[0], journalHeaders);
+    assert.deepEqual(h.journal[1], legacyRow);
+
+    const forward = h.activate(source, journalHeaders);
+    const typed = body({ contact_channel: 'whatsapp', source_evidence_reference: 'SYNTHETIC:RECOVERY' });
+    const pending = h.envelope(typed, 2);
+    h.state.loseAcknowledgement = true;
+    assert.equal(forward.submitStaffEntry(pending).outcome, 'UNKNOWN');
+    const typedRow = journalRow(h.journal[2]);
+    assert.equal(typedRow.request_body_sha256, digest(pending.body_json));
+    assert.equal(typedRow.contact_channel, 'whatsapp');
+    const beforeRecovery = plain(h.journal);
+
+    const recovery = h.activate(load('Code.gs', recoveryDirectory), journalHeaders);
+    const typedReceipt = plain(recovery.submitStaffEntry(pending));
+    assert.equal(typedReceipt.ok, true, typedReceipt.code);
+    assert.equal(typedReceipt.receipt.journal_id, typedRow.journal_id);
+    assert.deepEqual(plain(recovery.submitStaffEntry(legacy)), legacyReceipt);
+    reject(recovery.submitStaffEntry({ ...pending, body_json: `${pending.body_json} ` }), 'REQUEST_CONFLICT');
+    reject(recovery.submitStaffEntry(h.envelope(typed, 3)), 'CONTACT_RECOVERY_REVIEW_REQUIRED');
+    h.setAssignment('assignment_version', 2);
+    reject(recovery.submitStaffEntry(pending), 'ASSIGNMENT_UNAVAILABLE');
+    h.setAssignment('assignment_version', 1);
+    assert.deepEqual(h.journal, beforeRecovery);
+
+    const newLegacy = h.envelope(body({ contact_result: 'INVALID_CONTACT' }), 4);
+    const newLegacyReceipt = plain(recovery.submitStaffEntry(newLegacy));
+    assert.equal(newLegacyReceipt.ok, true, newLegacyReceipt.code);
+    assert.equal(journalRow(h.journal[3]).contact_channel, '');
+    assert.deepEqual(h.journal.slice(0, 3), beforeRecovery);
+    const beforeReopening = plain(h.journal);
+    const reopened = h.activate(source, journalHeaders);
+    assert.deepEqual(plain(reopened.submitStaffEntry(legacy)), legacyReceipt);
+    assert.deepEqual(plain(reopened.submitStaffEntry(pending)), typedReceipt);
+    assert.deepEqual(plain(reopened.submitStaffEntry(newLegacy)), newLegacyReceipt);
+    assert.deepEqual(h.journal, beforeReopening);
+    assert.equal(reopened.submitStaffEntry(h.envelope(typed, 3)).ok, true);
+    assert.deepEqual(h.journal.slice(0, 4), beforeReopening);
+    assert.equal(h.journal.length, 5);
+  });
+}
 
 test('noncontact proposals require a null channel and retain their evidence contract', () => {
   const h = server();

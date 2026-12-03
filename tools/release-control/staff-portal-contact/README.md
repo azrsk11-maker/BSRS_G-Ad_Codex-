@@ -11,6 +11,15 @@ The builder verifies all five original file digests, carries the Apps Script man
 
 The server accepts the legacy field set so an already-open form can recover its matching receipt or save its unchanged proposal once. Such rows have a blank channel and need separate owner evidence before reporting. New contact submissions require an allowlisted channel and an opaque evidence code of up to 128 characters. The original body bytes are still hashed, so a changed channel under the same request ID conflicts.
 
-The 25-column deployed source checks for its exact header. Before any separately authorized QA change, pin the actual current source and journal, and reconcile pending requests. Review the exact 26-column header and preserve every existing row and digest. The old server will hold on the widened header. A rollback needs a server that accepts the widened header while preserving all accepted rows, or the portal must remain unavailable until recovery is reviewed. This candidate does not apply a Sheet migration or authorize deployment.
+## Recovery after widening the journal
+
+```text
+python -B build_candidate.py RETAINED_QA_SOURCE PRIVATE_RECOVERY_DIRECTORY --recovery
+node test_contact_candidate.cjs PRIVATE_NEW_DIRECTORY PRIVATE_RECOVERY_DIRECTORY RETAINED_QA_SOURCE
+```
+
+The recovery candidate restores the exact older form and keeps the 26-column journal. It accepts fresh legacy proposals and returns existing receipts for either request format after the usual access and digest checks. A typed request with no saved receipt receives `CONTACT_RECOVERY_REVIEW_REQUIRED`. Reconcile that pending request before re-entering it. A changed payload under an existing request ID still conflicts.
+
+Before any separately authorized QA change, pin the actual source and journal, reconcile pending requests and verify the header migration preserves every existing row and digest. The original 25-column server holds on the expanded journal. Use the reviewed recovery package without restoring an older worksheet over accepted rows. The builder does not migrate or deploy the Sheet.
 
 Use only owner-reconciled contact evidence in the [daily handover](../README.md#private-queue-at-the-dubai-day-close). A staff proposal still needs reconciliation with intake, TEST classification, evidence custody and an opening queue before the report can establish operational results.

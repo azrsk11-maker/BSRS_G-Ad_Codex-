@@ -39,9 +39,10 @@ class StaffPortalContactCandidateTests(unittest.TestCase):
         for name, raw in inputs.items():
             (self.source / name).write_bytes(raw)
         with patch.object(builder, "ORIGINAL", pins), patch.object(
-            builder, "revised_server", return_value="updated server",
+            builder, "revised_server", side_effect=lambda source, *, recovery: "held server" if recovery else "updated server",
         ), patch.object(builder, "revised_client", return_value="updated client"):
             candidate = builder.build(self.source)
+            recovery = builder.build(self.source, recovery=True)
         manifest = json.loads(candidate.pop("manifest.json"))
         self.assertEqual(manifest, {
             "scope": "LOCAL_REVIEW_ONLY", "original_sha256": pins,
@@ -50,6 +51,15 @@ class StaffPortalContactCandidateTests(unittest.TestCase):
         self.assertEqual(candidate["journal.headers.tsv"], b"journal_id\tcorrects_journal_id\tcontact_channel\r\n")
         for name in ("assignments.headers.tsv", "appsscript.json"):
             self.assertEqual(candidate[name], inputs[name])
+        self.assertEqual(recovery["Code.gs"], b"held server")
+        self.assertEqual(recovery["Index.html"], inputs["Index.html"])
+        for name in ("assignments.headers.tsv", "appsscript.json", "journal.headers.tsv"):
+            self.assertEqual(recovery[name], candidate[name])
+        self.assertEqual(json.loads(recovery["manifest.json"]), {
+            "scope": "LOCAL_REVIEW_ONLY", "original_sha256": pins,
+            "profile": "LEGACY_FORM_ON_EXPANDED_JOURNAL",
+            "candidate_sha256": {name: builder.digest(raw) for name, raw in recovery.items() if name != "manifest.json"},
+        })
 
     def test_output_is_new_and_external_to_source_checkout(self):
         checkout = self.root / "checkout"

@@ -27,7 +27,7 @@ def change(source, before, after):
     return source.replace(before, after, 1)
 
 
-def revised_server(source):
+def revised_server(source, *, recovery=False):
     newline = "\r\n" if "\r\n" in source else "\n"
     source = change(source, "'staff_notes','corrects_journal_id'];",
                     "'staff_notes','corrects_journal_id','contact_channel'];")
@@ -41,7 +41,7 @@ def revised_server(source):
     )
     source = change(source, "return body[k] === null ? '' : body[k];",
                     "return body[k] === null || typeof body[k] === 'undefined' ? '' : body[k];")
-    return change(
+    source = change(
         source, "  if (b.entry_type === 'CONTACT_ATTEMPT' || b.entry_type === 'CONTACT_COMPLETED') {",
         newline.join((
             "  var contactEntry = b.entry_type === 'CONTACT_ATTEMPT' || b.entry_type === 'CONTACT_COMPLETED';",
@@ -55,6 +55,14 @@ def revised_server(source):
             "  if (contactEntry) {",
         )),
     )
+    if recovery:
+        source = change(
+            source, "      validateProposal_(body, assignment, rows, sheet);",
+            "      require_(!Object.prototype.hasOwnProperty.call(body, 'contact_channel'),"
+            " 'CONTACT_RECOVERY_REVIEW_REQUIRED');" + newline
+            + "      validateProposal_(body, assignment, rows, sheet);",
+        )
+    return source
 
 
 def revised_client(source):
@@ -77,7 +85,7 @@ def revised_client(source):
                   "corrects_journal_id:c?nullable('corrects'):null,contact_channel:contact?nullable('contactChannel'):null};")
 
 
-def build(source):
+def build(source, *, recovery=False):
     contents = {}
     for name, expected in ORIGINAL.items():
         with (source / name).open("rb") as stream:
@@ -85,8 +93,9 @@ def build(source):
         if len(raw) > 64 * 1024 or digest(raw) != expected:
             raise ValueError("Original portal source identity does not match")
         contents[name] = raw
-    contents["Code.gs"] = revised_server(contents["Code.gs"].decode("utf-8")).encode("utf-8")
-    contents["Index.html"] = revised_client(contents["Index.html"].decode("utf-8")).encode("utf-8")
+    contents["Code.gs"] = revised_server(contents["Code.gs"].decode("utf-8"), recovery=recovery).encode("utf-8")
+    if not recovery:
+        contents["Index.html"] = revised_client(contents["Index.html"].decode("utf-8")).encode("utf-8")
     header = contents["journal.headers.tsv"]
     columns = header.rstrip(b"\r\n")
     contents["journal.headers.tsv"] = columns + b"\tcontact_channel" + header[len(columns):]
@@ -95,6 +104,8 @@ def build(source):
         "original_sha256": ORIGINAL,
         "candidate_sha256": {name: digest(raw) for name, raw in contents.items()},
     }
+    if recovery:
+        manifest["profile"] = "LEGACY_FORM_ON_EXPANDED_JOURNAL"
     contents["manifest.json"] = (json.dumps(manifest, indent=2, sort_keys=True) + "\n").encode("utf-8")
     return contents
 
@@ -123,9 +134,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source", type=Path)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--recovery", action="store_true", help="Restore the earlier form on the expanded journal")
     args = parser.parse_args()
     try:
-        contents = build(args.source)
+        contents = build(args.source, recovery=args.recovery)
         save_new(contents, args.output)
     except (OSError, RuntimeError, ValueError):
         parser.exit(2, "STAFF_PORTAL_CANDIDATE_NOT_BUILT\n")
