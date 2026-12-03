@@ -1,3 +1,7 @@
+## Structured commercial property type review · 4 December 2026
+
+The held extension adds Office, Retail, Showroom, Warehouse and Industrial to the existing property-type field on the canonical resale and rental forms. The signed body and 26-column Sheet schema stay stable. The category is self-reported. Stored receipts remain unassigned and unreviewed. Both opt-ins default off. Disabling fresh commercial intake keeps exact receipts available for retry and status lookup and lets queued notifications finish. The earlier native resale fixture passed after raising its isolated startup limit. Native deployment, staff routing and independent review remain open.
+
 ## Commercial resale receipt and routing boundary · 4 December 2026
 
 The exact retained validator and wire-v1 signer passed a commercial office enquiry and an ordinary apartment enquiry to the Version 2 receiver with local Sheet and MailApp doubles. Each kept one receipt, its original details and one matching Marketing notification. Repeating the commercial envelope reused its receipt. The office enquiry remains `resale`, `NEW_UNASSIGNED` and `UNREVIEWED`, with `Other / to discuss` in the property field. Dedicated commercial type and role values are currently rejected. The two isolated native WordPress attempts ended before REST dispatch, so the signed-wire result leaves native and hosted acceptance open.
