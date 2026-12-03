@@ -1,3 +1,7 @@
+## All 30 developer portfolio dispositions · 3 December 2026
+
+[The final ten developer briefs](audit/developer-portfolio-guides-021-030-2026-12-03.md) complete the category’s review dispositions. The combined isolated exchange round-tripped 28 drafts. Two remain held for route or stage evidence. Selected receipts across the 300-brief register now verify 120 isolated drafts and 21 holds.
+
 ## Twelve more developer portfolios · 3 December 2026
 
 [Developer guides 009–020](audit/developer-portfolio-guides-009-020-2026-12-03.md) passed 87 blocks and 12 exact enquiry links. The cumulative exchange round-tripped 19 drafts, with one route conflict held. Across the 300-brief register, selected receipts verify 111 isolated drafts and 20 holds.
