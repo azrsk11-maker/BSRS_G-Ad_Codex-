@@ -1,3 +1,7 @@
+## Twelve additional rental economics briefs · 3 December 2026
+
+[Five isolated drafts and seven evidence holds](audit/rental-economics-004-015-2026-12-03.md) extend the verified coverage to 242 of 300 editorial briefs, with 43 explicit holds. Historical currency inputs and the scenario arithmetic were checked separately. The area-specific yield briefs await matched building-level lease, sale and approved charge records.
+
 ## Luxury cohort and first rental yield methodology briefs · 3 December 2026
 
 [Five isolated drafts and three evidence holds](audit/luxury-final-and-rental-yield-methodology-2026-12-03.md) complete all twenty luxury dispositions and start the rental economics review. The editorial ledger now records 237 isolated drafts and 36 holds of 300 briefs. [Issue #293](https://github.com/azrsk11-maker/BSRS_G-Ad_Codex-/issues/293) tracks separate decisions for the ORLA and W Residences enquiry stages.
