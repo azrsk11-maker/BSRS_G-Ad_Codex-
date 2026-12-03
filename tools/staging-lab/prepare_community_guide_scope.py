@@ -51,6 +51,8 @@ def guide_scope(original, retained, requested, resale_only):
         if family not in GUIDE_FAMILIES or not re.fullmatch(r"[0-9]{3}", number):
             raise ValueError(f"Unexpected guide ID: {guide}")
         parent_pattern, role = GUIDE_FAMILIES[family]
+        if family == "COMPARISON-EVENT" and 13 <= int(number) <= 20:
+            parent_pattern = "events"
         key = f"BSRE-PAGE-{guide}"
         first, second = original[key], retained[key]
         route = first["route"]
