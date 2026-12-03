@@ -232,6 +232,8 @@ def verify_authority_evidence(documents, pins, ads, *, not_before, now, release=
         documents["ads_destinations"]["latest_ad_readback_utc"],
         documents["ads_schedule"]["weekly_detail_evidence"]["captured_at_utc"],
     )
+    if "schedule_search_observed_at_utc" in ads:
+        reviewed_receipt_times += (ads["schedule_search_observed_at_utc"],)
     if asset_evidence is not None:
         reviewed_receipt_times += (asset_evidence["latest_readback_utc"],)
     require(all(utc_instant(value) <= observed for value in reviewed_receipt_times), TIME_HOLD)

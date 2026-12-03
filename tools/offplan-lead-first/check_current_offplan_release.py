@@ -15,8 +15,8 @@ from check_offplan_activation_scope import MATCHED as ADS_SCOPE_MATCHED, verify 
 from check_offplan_ad_destinations import DUBAI, verify as verify_ad_destinations
 from check_offplan_url_options import SCHEMA_V2 as URL_OPTIONS_V2, verify as verify_url_options
 from release_review_ads import (
-    ADS_DOCUMENTS, STAGED_CHILDREN_DOCUMENT, check_budget_assignments, latest_campaign_detail_time, planned_scope,
-    verify_ads_evidence,
+    ADS_DOCUMENTS, PAUSED_SCHEDULE_SEARCH, STAGED_CHILDREN_DOCUMENT, check_budget_assignments,
+    latest_campaign_detail_time, planned_scope, verify_ads_evidence,
 )
 from release_review_assets import DOCUMENT as INHERITED_ASSETS_DOCUMENT, verify_inherited_assets
 from release_review_authority import AUTHORITY_DOCUMENTS, check_ads_review, verify_authority_evidence
@@ -90,7 +90,7 @@ DOCUMENTS = (
     set(KEYWORD_URL_DOCUMENTS) |
     {STAGED_CHILDREN_DOCUMENT, SERVING_BUDGET_DOCUMENT, PAUSED_BUDGET_SEARCH, SERVING_BUDGET_SEARCH,
      NEGATIVE_INVENTORY_DOCUMENT, CONVERSION_GOAL_DOCUMENT, GA4_IMPORT_DOCUMENT, INHERITED_ASSETS_DOCUMENT,
-     AUTOMATION_DOCUMENT, SUBSCRIPTION_SEARCH, MANAGER_LINK_SEARCH}
+     AUTOMATION_DOCUMENT, SUBSCRIPTION_SEARCH, MANAGER_LINK_SEARCH, PAUSED_SCHEDULE_SEARCH}
 )
 MAX_DOCUMENT_BYTES = 2_000_000
 DIGEST = re.compile(r"[a-f0-9]{64}")
@@ -383,6 +383,8 @@ def verify_archived_stage(documents, pins, *, not_before, now, require_native_bu
         instant(documents["ads_budget_assignments"]["observed_at_utc"]),
         latest_campaign_detail_time(documents["ads_campaign_details"]),
     )
+    if PAUSED_SCHEDULE_SEARCH in documents:
+        staged_at = max(staged_at, instant(documents[PAUSED_SCHEDULE_SEARCH]["observed_at_utc"]))
     require(not_before <= staged_at <= now)
     return verify_ads_evidence(documents, pins, not_before=not_before, now=staged_at,
                                require_native_budget=require_native_budget)
@@ -426,7 +428,10 @@ def verify_archived_postlaunch(documents, pins, ads, *, not_before, now, route, 
         authority = documents["authority"]
         check_ads_review(authority["ads_review"], documents, pins, asset_evidence=assets)
         assets_at = instant(assets["latest_readback_utc"])
-        require(assets_at < serving_window and assets_at <= instant(authority["observed_at_utc"]) <= serving_window)
+        authority_at = instant(authority["observed_at_utc"])
+        require(assets_at < serving_window and assets_at <= authority_at <= serving_window)
+        if "schedule_search_observed_at_utc" in ads:
+            require(instant(ads["schedule_search_observed_at_utc"]) <= authority_at)
     hosted = verify_hosted_evidence(
         documents, pins, ads, not_before=not_before, now=serving_window, release=release,
         require_original=not fixture,
@@ -519,6 +524,8 @@ def check_release(manifest_path, approved_review_sha256, *, now=None):
     gates["technical_archives"] = section(documents, (TECHNICAL_DOCUMENT,),
         lambda: verify_technical(documents[TECHNICAL_DOCUMENT], pins[TECHNICAL_DOCUMENT], fixture, release=release))
     ads_documents = ADS_DOCUMENTS + (() if fixture else (PAUSED_BUDGET_SEARCH,))
+    if PAUSED_SCHEDULE_SEARCH in pins:
+        ads_documents += (PAUSED_SCHEDULE_SEARCH,)
     gates["paused_ads"] = section(documents, ads_documents,
         lambda: verify_ads_evidence(documents, pins, **time_window, require_native_budget=not fixture))
     ads = gates["paused_ads"].get("evidence")

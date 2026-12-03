@@ -18,6 +18,7 @@ import release_review_automation as automation_review
 import release_review_hosted as hosted_review
 import test_offplan_activation_scope as activation_fixture
 from check_ads_settings_readback import read_plan
+from check_staffed_schedules import DAYS
 from release_review_ads import verify_ads_evidence
 from release_review_hosted import DESTINATION_SHA256
 from release_review_conversion_goals import APPROVED_ACTION_NAME
@@ -25,6 +26,7 @@ from release_review_ga4_imports import OWNED_PROPERTY_ID, SELF
 from release_review_negatives import SCHEMA as NEGATIVE_SCHEMA, SOURCE as NEGATIVE_SOURCE
 from release_review_provider_health import DETAIL_DOCUMENT, native_pair_digest
 from test_official_ads_automation_inventory import capture as subscription_capture, manager_capture, manager_link, subscription
+from test_official_ads_schedule_inventory import evidence as schedule_capture, row as schedule_row
 from test_release_review_ads import evidence as staged_evidence, native_budget_fixture, utc
 from test_release_review_assets import inherited_assets_fixture
 from test_release_review_authority import capacity_fixture, fixture as authority_fixture
@@ -351,6 +353,58 @@ class CurrentOffplanReleaseTests(TestCase):
         self.assertEqual(report["prelaunch"]["paused_ads"]["missing"], [checker.PAUSED_BUDGET_SEARCH])
         self.assertIs(report["prelaunch_evidence_matched"], False)
         self.assert_no_authority(report)
+
+    def test_business_replays_optional_original_schedule_for_only_the_selected_parent(self):
+        inputs = staged_evidence("AE")
+        inputs[checker.PAUSED_BUDGET_SEARCH] = native_budget_fixture(inputs["ads_budget_assignments"])
+        approved, _ = self.make_review(inputs, scope="business")
+        native = self.report(approved)["prelaunch"]["paused_ads"]
+        self.assertEqual(native["status"], "MATCHED")
+        self.assertNotIn("schedule_search_sha256", native["evidence"])
+
+        name = checker.PAUSED_SCHEDULE_SEARCH
+        rows = [schedule_row("AE", day, index) for index, day in enumerate(DAYS, start=1)]
+        capture = schedule_capture(*rows)
+        capture["observed_at_utc"] = utc("19:03:45")
+        inputs[name] = capture
+        approved, pins = self.make_review(inputs, scope="business")
+        paused = self.report(approved)["prelaunch"]["paused_ads"]
+        self.assertEqual(paused["status"], "MATCHED")
+        ads = paused["evidence"]
+        self.assertEqual(ads["schedule_search_sha256"], pins[name])
+        self.assertEqual(ads["latest_readback_utc"], capture["observed_at_utc"])
+        self.assertEqual(ads["selected_markets"], ["AE"])
+        archived = checker.verify_archived_stage(inputs, pins, not_before=checker.instant(utc("19:00:00")),
+            now=checker.instant("2026-11-28T01:00:00Z"), require_native_budget=True)
+        self.assertEqual(archived, ads)
+
+        path = self.root / (name + ".json")
+        path.write_bytes(path.read_bytes() + b" ")
+        report = self.report(approved)
+        self.assertEqual(report["input_failures"], {name: "MISSING_CHANGED_OR_UNREADABLE"})
+        self.assertEqual(report["prelaunch"]["paused_ads"]["missing"], [name])
+
+        del inputs["ads_schedule"]
+        approved, _ = self.make_review(inputs, scope="business")
+        self.assertEqual(self.report(approved)["prelaunch"]["paused_ads"]["missing"], ["ads_schedule"])
+
+    def test_supplied_original_schedule_cannot_override_native_selected_week_or_time_window(self):
+        name = checker.PAUSED_SCHEDULE_SEARCH
+        inputs = staged_evidence("AE")
+        rows = [schedule_row("AE", day, index) for index, day in enumerate(DAYS, start=1)]
+        for label, observed, original in (
+            ("missing selected row", "19:03:45", rows[:-1]),
+            ("before action window", "18:59:59", rows),
+            ("after observation", "19:04:01", rows),
+        ):
+            with self.subTest(label=label):
+                inputs[name] = schedule_capture(*original)
+                inputs[name]["observed_at_utc"] = utc(observed)
+                approved, pins = self.make_review(inputs)
+                self.assertEqual(self.report(approved)["prelaunch"]["paused_ads"]["status"], "HOLD")
+                with self.assertRaises(ValueError):
+                    checker.verify_archived_stage(inputs, pins, not_before=checker.instant(utc("19:00:00")),
+                                                  now=self.now)
 
     def test_business_release_requires_current_ads_automation_evidence(self):
         inputs = self.full_prelaunch_fixture()
