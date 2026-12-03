@@ -1,3 +1,7 @@
+## Isolated native editor rehearsal · 3 December 2026
+
+[The stock WordPress rehearsal](audit/community-isolated-editor-2026-12-03.md) verified 13 exact draft bodies and routes, 29 links, no anonymous exposure and scoped rollback. Both pre-existing fixture controls survived and the run used no external transport. The private guides await hosted mapping, factual review and publication approval.
+
 ## Six Dubai buyer guide drafts · 3 December 2026
 
 [The six buyer guide evidence records](audit/community-guides-016-021-2026-12-03.md) preserve registered routes and distinguish building-specific facts from wider district descriptions. The native parser verified 57 blocks and 11 enquiry links and reproduced the previous 29-block evidence. All six registered paths returned HTTP 404. The bodies remain private pending native mapping, factual review and publication approval.
