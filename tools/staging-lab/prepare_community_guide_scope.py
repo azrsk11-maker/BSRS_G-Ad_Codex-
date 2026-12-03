@@ -22,6 +22,7 @@ GUIDE_FAMILIES = {
     "OFF-PLAN": ("investment", "off_plan"),
     "DEVELOPER": ("developers", "off_plan"),
     "INTERNATIONAL": ("international/[a-z0-9-]+", "off_plan"),
+    "FINANCE": ("investment", "resale"),
 }
 
 
@@ -53,8 +54,10 @@ def guide_scope(original, retained, requested, resale_only):
         if (route != second["route"] or not re.fullmatch(rf"/{parent_pattern}/[a-z0-9-]+/", route)
                 or any(row["form_context"]["role"] != role for row in (first, second))):
             raise ValueError(f"Register route or primary enquiry mismatch: {guide}")
-        links = [f"{ORIGIN}/enquire/resale/"] if family == "COMMUNITY" else []
-        if guide not in resale_only:
+        if family == "FINANCE" and any(row["conversion_route"] != "/enquire/resale/" for row in (first, second)):
+            raise ValueError(f"Finance register CTA mismatch: {guide}")
+        links = [f"{ORIGIN}/enquire/resale/"] if role == "resale" else []
+        if family != "FINANCE" and guide not in resale_only:
             links.append(f"{ORIGIN}/enquire/off-plan/")
         scope[guide] = {"route": route, "enquiry_links": links}
     if len({entry["route"] for entry in scope.values()}) != len(scope):
