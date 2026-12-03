@@ -221,6 +221,12 @@ $registeredResaleRoutes = [
     'COMMERCIAL-012' => '/property/dubai-commercial-net-income-methodology/',
     'COMMERCIAL-013' => '/property/dubai-vacant-versus-leased-commercial-assets/',
     'COMMERCIAL-014' => '/property/dubai-leased-commercial-asset-due-diligence/',
+    'COMMERCIAL-015' => '/property/dubai-commercial-free-zone-versus-mainland-questions/',
+    'COMMERCIAL-016' => '/property/dubai-commercial-property-financing-questions/',
+    'COMMERCIAL-017' => '/property/dubai-retail-property-investor-checklist/',
+    'COMMERCIAL-018' => '/property/dubai-commercial-purchase-cost-guide/',
+    'COMMERCIAL-019' => '/property/dubai-commercial-viewing-checklist/',
+    'COMMERCIAL-020' => '/property/dubai-commercial-resale-and-exit-research/',
 ];
 $enquiryStage = $resaleOnly ? 'resale' : 'off-plan';
 $slugPattern = '[a-z0-9]+(?:-[a-z0-9]+)*';
