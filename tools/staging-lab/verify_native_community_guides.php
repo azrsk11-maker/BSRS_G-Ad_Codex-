@@ -108,7 +108,8 @@ foreach ($scope as $id => $guide) {
         'COMMUNITY-038' => [...$publishers, 'www.dsc.ae'],
         'COMMUNITY-039' => [...$publishers, 'up.ae'],
         'COMMUNITY-040' => [...$publishers, 'www.dso.ae', 'dlp.dubai.gov.ae'],
-        'PROJECT-004', 'PROJECT-005', 'PROJECT-006', 'PROJECT-007' => [...$publishers, 'danubeproperties.com'],
+        'PROJECT-004', 'PROJECT-005', 'PROJECT-006', 'PROJECT-007',
+        'PROJECT-046', 'PROJECT-047' => [...$publishers, 'danubeproperties.com'],
         'PROJECT-008' => [...$publishers, 'www.protocol.dubai.ae', 'www.watg.com'],
         'PROJECT-009' => [...$publishers, 'drcwebblob.blob.core.windows.net', 'trakheesi.dubailand.gov.ae'],
         'PROJECT-011' => [...$publishers, 'omniyat.com', 'orla.omniyat.com', 'orlaupdates.omniyat.com',
@@ -126,6 +127,10 @@ foreach ($scope as $id => $guide) {
         'PROJECT-040' => [...$publishers, 'www.binghatti.com', 'newsroom.bugatti.com'],
         'PROJECT-041' => [...$publishers, 'www.binghatti.com', 'feeds.nasdaqdubai.com',
             'media.mercedes-benz.com'],
+        'PROJECT-044' => [...$publishers, 'ellingtonproperties.ae', 'app.ellingtonproperties.ae',
+            'thehighbury.ellingtonproperties.ae'],
+        'PROJECT-045' => [...$publishers, 'ellingtonproperties.ae', 'app.ellingtonproperties.ae', 'bsbgroup.com'],
+        'PROJECT-050' => [...$publishers, 'www.aldar.com', 'www.dewan.ae'],
         default => $publishers,
     };
     $primaryReferences = array_values(array_unique(array_filter($referenceMatches[0], static fn ($url) =>
