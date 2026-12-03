@@ -28,6 +28,14 @@ For the held Germany, France and India English purchase shortlist, add `--purcha
 
 Supply `--rsa-review REVIEW.json SHA256` to the `ads` command with the current `--children` captures and `--not-before`. The private manifest uses schema `bsre.offplan.paused-rsa-copy-review.v1` and the fields `schema`, `account_id`, `status` (`HOLD`), `apply_authorized` (`false`) and `ads`. Include one entry per selected group with `country`, `locale`, `campaign_id`, `ad_group_name`, `final_url`, `source_sha256`, `headlines` and `descriptions`. Take the copy and position requirements from the same exact source variant. Keep the original source digest in `source_sha256` and pin the complete review file separately. The saved group ID comes from the separately verified scope and native readback.
 
+For a review that requires pins, the offline v26 builder takes the same pinned exact ad review, group scope and paused readbacks. It preserves asset order and `pinnedField`, requires a fillable set of headline and description positions, and prepares only `PAUSED` create operations with `validateOnly=true` and `partialFailure=false`. It contains no network or credential handling. [Google v26 request](https://developers.google.com/google-ads/api/reference/rpc/v26/MutateAdGroupAdsRequest) · [RSA pinning](https://developers.google.com/google-ads/api/docs/responsive-search-ads/overview)
+
+```text
+python3 -B build_paused_rsa_validation.py --scope SCOPE.json SCOPE_SHA256 --rsa-review REVIEW.json REVIEW_SHA256 --children DE DE_READBACK.json DE_SHA256 --not-before "YYYY-MM-DD HH:MM:SS UTC"
+```
+
+Repeat `--children` for every selected market. A hold has no request body. A valid local result remains held with provider preview, hosted destinations and Apply authorization unset. Use only reviewed copy and native identifiers. Obtain separate authorization for any provider validation and verify the provider readback before preparing a live save.
+
 Write the headlines and descriptions as ordered lists of objects with `text` and `pinned_field`. Use `null` for an unpinned asset. The manifest can record the Google Ads positions `HEADLINE_1` through `HEADLINE_3` and `DESCRIPTION_1` or `DESCRIPTION_2`. The existing web CSV projection has no position columns. The checker holds any pinned review through that CSV format. Keep the exact pinned variant available for a separately reviewed pin-capable path. [Google Ads RSA assets and pinning](https://developers.google.com/google-ads/api/docs/responsive-search-ads/overview)
 
 A match reports `rsa_copy_matches_review`, the review digest and the number of ads compared. The check compares the supplied review with the ordered CSV text and observed paused group scope. Independent copy approval and original source provenance remain separate. With or without this option, the checker leaves import readiness on hold.

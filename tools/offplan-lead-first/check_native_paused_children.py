@@ -103,7 +103,7 @@ def reviewed_rsa_assets(assets, *, minimum, maximum, limit, positions):
     return texts, has_pins
 
 
-def verify_reviewed_ads(rows, groups, review, review_sha256, account):
+def reviewed_ads_by_group(groups, review, account):
     exact_fields(review, {"schema", "account_id", "status", "apply_authorized", "ads"},
                  "Expected an exact held RSA copy review")
     require(review["schema"] == RSA_REVIEW_SCHEMA and review["account_id"] == account
@@ -113,19 +113,18 @@ def verify_reviewed_ads(rows, groups, review, review_sha256, account):
     require(isinstance(ads, list) and len(ads) == len(groups),
             "Review must cover the complete staged RSA group scope")
     group_by_locale = {group["locale"]: group for group in groups.values()}
-    csv_by_group = {row["Ad group ID"]: row for row in rows}
-    seen = set()
+    reviewed = {}
     for ad in ads:
         exact_fields(ad, {"country", "locale", "campaign_id", "ad_group_name", "final_url",
                           "source_sha256", "headlines", "descriptions"}, "Incomplete reviewed RSA identity or copy")
         locale = ad["locale"]
-        require(isinstance(locale, str) and locale in group_by_locale and locale not in seen,
-                "Duplicate or unexpected reviewed RSA locale")
-        seen.add(locale)
+        require(isinstance(locale, str) and locale in group_by_locale, "Duplicate or unexpected reviewed RSA locale")
         group = group_by_locale[locale]
-        row = csv_by_group[group["ad_group_id"]]
+        group_id = group["ad_group_id"]
+        require(group_id not in reviewed, "Duplicate or unexpected reviewed RSA locale")
         require(all(ad[key] == group[key] for key in ("country", "campaign_id", "ad_group_name"))
-                and ad["final_url"] == row["Final URL"] and valid_digest(ad["source_sha256"]),
+                and ad["final_url"] == f"{SITE}/off-plan-dubai-{locale.lower()}/"
+                and valid_digest(ad["source_sha256"]),
                 "Reviewed RSA must bind the exact group, destination and source digest")
         headlines, headline_pins = reviewed_rsa_assets(
             ad["headlines"], minimum=3, maximum=len(HEADLINES), limit=30,
@@ -135,12 +134,21 @@ def verify_reviewed_ads(rows, groups, review, review_sha256, account):
             ad["descriptions"], minimum=2, maximum=len(DESCRIPTIONS), limit=90,
             positions=("DESCRIPTION_1", "DESCRIPTION_2"),
         )
-        require(not (headline_pins or description_pins),
+        reviewed[group_id] = (ad, headlines, descriptions, headline_pins or description_pins)
+    return reviewed
+
+
+def verify_reviewed_ads(rows, groups, review, review_sha256, account):
+    reviewed = reviewed_ads_by_group(groups, review, account)
+    for row in rows:
+        ad, headlines, descriptions, pinned = reviewed[row["Ad group ID"]]
+        require(ad["final_url"] == row["Final URL"], "Reviewed RSA destination differs from the CSV")
+        require(not pinned,
                 "This paused RSA CSV cannot preserve the reviewed asset pinning")
         for fields, texts in ((HEADLINES, headlines), (DESCRIPTIONS, descriptions)):
             require([row[field] for field in fields] == texts + [""] * (len(fields) - len(texts)),
                     "Paused RSA asset text or order differs from the exact copy review")
-    return {"rsa_copy_matches_review": True, "rsa_review_sha256": review_sha256.lower(), "reviewed_rsa_count": len(ads)}
+    return {"rsa_copy_matches_review": True, "rsa_review_sha256": review_sha256.lower(), "reviewed_rsa_count": len(reviewed)}
 
 
 def check_native_readbacks(kind, groups, children, pins, not_before, now, account, parents, protected_groups):
@@ -189,6 +197,15 @@ def check_native_readbacks(kind, groups, children, pins, not_before, now, accoun
     }
 
 
+def paused_scope(scope, kind):
+    plan, applied = read_plan()
+    account = plan["account_id"]
+    parents = {row["country"]: row["id"] for row in applied["campaigns"] if row["country"] != "AE"}
+    uae = next(row for row in plan["markets"] if row["country_code"] == "AE")
+    protected = {uae["offplan_ad_group_id"], plan["resale_ad_group_keep_paused"]}
+    return account, parents, uae["campaign_id"], protected, scope_rows(scope, kind, account, parents, protected)
+
+
 def verify(raw, scope, kind, *, scope_sha256, children=None, children_sha256=None,
            account_readback=None, account_readback_sha256=None, not_before=None, now=None,
            keyword_review=None, keyword_review_sha256=None, rsa_review=None, rsa_review_sha256=None):
@@ -199,12 +216,7 @@ def verify(raw, scope, kind, *, scope_sha256, children=None, children_sha256=Non
             and (rsa_review is None or kind == "ads" and valid_digest(rsa_review_sha256)),
             "An exact RSA review and its SHA-256 apply only to ads")
     require(0 < len(raw) <= MAX_BYTES, "Missing or oversized native CSV")
-    plan, applied = read_plan()
-    account = plan["account_id"]
-    parents = {row["country"]: row["id"] for row in applied["campaigns"] if row["country"] != "AE"}
-    uae = next(row for row in plan["markets"] if row["country_code"] == "AE")
-    protected_groups = {uae["offplan_ad_group_id"], plan["resale_ad_group_keep_paused"]}
-    allowed = scope_rows(scope, kind, account, parents, protected_groups)
+    account, parents, protected_parent, protected_groups, allowed = paused_scope(scope, kind)
     reader = csv.reader(StringIO(raw.decode("utf-8-sig"), newline=""), strict=True)
     header = HEADERS[kind]
     require(next(reader, None) == list(header), "Unexpected columns or a campaign-only import")
@@ -265,7 +277,7 @@ def verify(raw, scope, kind, *, scope_sha256, children=None, children_sha256=Non
         now = now if now is not None else datetime.now(timezone.utc)
         result.update(verify_empty_account_parents(
             account_readback["groups"], account_readback["roster"], account_id=account,
-            parent_ids={row["campaign_id"] for row in allowed.values()}, protected_parent_id=uae["campaign_id"],
+            parent_ids={row["campaign_id"] for row in allowed.values()}, protected_parent_id=protected_parent,
             protected_group_ids=protected_groups, not_before=not_before, now=now,
         ))
         result.update({"status": NATIVE_MATCHED, "native_scope_verified": True,
