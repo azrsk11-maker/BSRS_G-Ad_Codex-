@@ -1,3 +1,7 @@
+## Website cutover and restore cache evidence · 3 December 2026
+
+Authenticated WordPress Site Health reported no persistent object cache and no detected WordPress page cache. Ordinary public requests to the existing off-plan form and English notice returned Hostinger CDN `DYNAMIC`. The isolated exact 0.2.12 → 0.2.35 → 0.2.12 FastCGI test verified 30, 62 and 30 installed members over 16 requests. Under deliberately disabled timestamp validation, both workers served a stale PHP version after each file replacement. Each local invalidation fixed only its own worker. Action-window serving worker and asset convergence remain open. [Website release and rollback guide](../tools/offplan-lead-first/wordpress-withdrawal-review-kit.md#verify-the-first-upgrade-and-file-restore-across-caches)
+
 ## Private review kit for German withdrawal · 30 November 2026
 
 The v3 kit pins the 0.2.35 forward, 0.2.36 recovery, dated preimage, optional discovery companion and the four notice review items. Direct derivation from 0.2.35 reproduces the retained 0.2.36 bytes exactly. Earlier kit profiles remain available under their own digests. Current hosted and provider evidence checks retain their existing version scope. [Review guide](../tools/offplan-lead-first/wordpress-withdrawal-review-kit.md)
