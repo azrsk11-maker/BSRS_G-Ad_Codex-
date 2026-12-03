@@ -21,6 +21,10 @@ on:
       - 'tools/website-tracking/tracking-system/build-regional-receipt-mount-candidate.test.mjs'
       - 'tools/website-tracking/tracking-system/build-paid-locale-receipt-mount-candidate.mjs'
       - 'tools/website-tracking/tracking-system/build-paid-locale-receipt-mount-candidate.test.mjs'
+      - 'tools/website-tracking/tracking-system/build-india-receipt-*.mjs'
+      - 'tools/website-tracking/tracking-system/bsre-india-receipt-recovery.php'
+      - 'tools/website-tracking/tracking-system/india-receipt-recovery*.php'
+      - 'tools/website-tracking/tracking-system/prepare-india-receipt-review.py'
       - 'tools/website-tracking/tracking-system/build-uae-receipt-mount-candidate.mjs'
       - 'tools/website-tracking/tracking-system/build-uae-receipt-mount-candidate.test.mjs'
       - 'tools/website-tracking/tracking-system/lead-retry-fixture.test.mjs'
@@ -71,6 +75,11 @@ jobs:
           node --test --test-name-pattern='^rejects an unsupported locale or unpinned input without the private archive$' build-regional-receipt-client-candidate.test.mjs
           node --test --test-name-pattern='^rejects unpinned regional mount inputs without private files$' build-regional-receipt-mount-candidate.test.mjs
           node --test --test-name-pattern='^rejects unpinned paid-locale mount inputs without private files$' build-paid-locale-receipt-mount-candidate.test.mjs
+      - name: Verify India receipt authority and input guards
+        run: |
+          php -l bsre-india-receipt-recovery.php
+          php india-receipt-recovery.test.php
+          node --test --test-name-pattern='without (needing the private archive|private files)$' build-india-receipt-{client,intake,mount}-candidate.test.mjs
       - name: Verify mount digest guards with public inputs
         run: |
           node --test --test-name-pattern='^rejects arbitrary source bytes without a private archive$' build-uae-receipt-mount-candidate.test.mjs
@@ -102,3 +111,8 @@ jobs:
           fi
           test "$output" = 'Unexpected input bytes for receipt-recovery.php'
           test ! -e "$RUNNER_TEMP/paid-receipt-review"
+          if output=$(python3 -B prepare-india-receipt-review.py receipt-recovery.php receipt-status.php "$RUNNER_TEMP/india-receipt-review" 2>&1); then
+            exit 1
+          fi
+          test "$output" = 'Unexpected input bytes for receipt-recovery.php'
+          test ! -e "$RUNNER_TEMP/india-receipt-review"

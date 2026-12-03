@@ -1,3 +1,9 @@
+## India English receipt recovery · 3 December 2026
+
+The default-off India English candidate binds a fresh receipt to the published native page, the shared intake session and the exact durable capture. It preserves the signed v1 body, consent evidence and the existing capture schema. Receipt verification reads the scoped marker before using the signed status transport. Local WordPress and InnoDB proved the status lookup and marker-write rollback. Hosted release remains separate.
+
+A definitive first intake rejection can clear the pending marker so a visitor can reload after a stale session or try again after rate limiting. An error on a retry after an uncertain acknowledgement leaves the original attempt in place.
+
 ## Receipt recovery for the German and regional English pages · 3 December 2026
 
 The held extension adds exact child clients and scoped status recovery for German, English Germany, English France and English Taiwan behind a separate opt-in. The original two regional clients and UAE scope remain unchanged. The default reader and Ads-only consent settings are preserved. India English still uses the same signed landing and campaign fields and capture context as UAE. It needs native alias evidence before recovery can distinguish them. [Review and rollback files](../tools/staging-lab/README.md#regional-receipt-status)
