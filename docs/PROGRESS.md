@@ -1,3 +1,7 @@
+## Inherited asset destinations and dynamic routes · 3 December 2026
+
+The enabled UAE Buyers Associations view returned no matching rows. Authenticated account settings showed Dynamic sitelinks, Automated locations, Automated apps and Automated promotions all Off. The release review validates inherited destinations against the reviewed native routes of the affected groups. A fresh serving capture proves the same effective route scope before the claimed click. The complete native Search captures and independent review remain open. No Ads configuration changed. [Inherited asset procedure](../tools/offplan-lead-first/README.md#read-inherited-location-and-feed-asset-sets)
+
 ## Exact keyword activation and restoration checks · 3 December 2026
 
 The release review now binds the exact keyword IDs approved to enable to the complete reviewed keyword inventory. It checks the paused baseline, actual serving state and rollback restoration against native readbacks. Held keywords and protected sibling criteria retain their pre-action status. The UAE advertiser currently shows four campaign negatives, zero account or direct off-plan group negatives, and no applicable shared negative list. The local comparison found no lexical conflicts for the 14 proposed positives. No provider configuration changed. [Keyword state capture](../tools/offplan-lead-first/README.md#keyword-state-across-staging-serving-and-rollback)

@@ -292,6 +292,7 @@ class CurrentOffplanReleaseTests(TestCase):
             self.assertEqual(self.report(pin)["prelaunch"]["technical_archives"]["status"], "HOLD")
 
     def test_prelaunch_measurement_match_never_requires_postlaunch_paid_input(self):
+        self.now = checker.instant(utc("19:04:15"))
         inputs = {**staged_evidence("AE"), "technical_preflight": technical_receipt()}
         inputs[checker.PAUSED_BUDGET_SEARCH] = native_budget_fixture(inputs["ads_budget_assignments"])
         for name in (*checker.HOSTED_DOCUMENTS, *checker.MEASUREMENT_DOCUMENTS, *checker.AUTHORITY_DOCUMENTS):
@@ -335,13 +336,19 @@ class CurrentOffplanReleaseTests(TestCase):
 
         self.enterContext(patch.object(native_hosted, "read_release_assets", side_effect=supplied_archive))
 
-    def add_inherited_assets(self, documents, *, linked=False):
+    def add_inherited_assets(self, documents, *, linked=False, serving_at=None):
         scope, review = documents["ads_scope"], documents["ads_destination_review"]
-        name = checker.INHERITED_ASSETS_DOCUMENT
-        documents[name] = inherited_assets_fixture(
+        name = checker.INHERITED_ASSETS_DOCUMENT if serving_at is None else checker.SERVING_INHERITED_ASSETS_DOCUMENT
+        capture = inherited_assets_fixture(
             scope, self.write("ads_scope", scope), review, self.write("ads_destination_review", review), linked=linked,
         )
-        return self.write(name, documents[name])
+        if serving_at is not None:
+            for section in ("direct_associations", "direct_details", "asset_set_links", "asset_set_details"):
+                if capture[section] is not None:
+                    capture[section]["observed_at_utc"] = serving_at
+            capture["automated_asset_controls"]["captured_at_utc"] = serving_at
+        documents[name] = capture
+        return self.write(name, capture)
 
     def add_grant_capture(self, documents):
         har_name, review_name = checker.grant_documents(checker.UAE)
@@ -596,6 +603,40 @@ class CurrentOffplanReleaseTests(TestCase):
             self.assertEqual(report["prelaunch"]["owner_staff_market_and_review"]["status"], "HOLD")
             self.assertEqual(report["postlaunch"]["status"], "HOLD")
             self.assert_no_authority(report)
+
+    def test_business_replays_the_same_inherited_asset_scope_after_serving_and_by_the_click(self):
+        release = checker.PHONE_RELEASE
+        docs = self.full_prelaunch_fixture(release)
+        gtm_pin = self.bind_native_gtm(docs)
+        _, pins = self.make_review(docs, scope="business", release=release)
+        self.add_paid(docs, pins, checker.UAE, 1000, release=release)
+        name = checker.SERVING_INHERITED_ASSETS_DOCUMENT
+        with patch.object(hosted_review, "GTM_CAPTURE_SHA256", gtm_pin):
+            for variant, expected in (("before_ads", "HOLD"), ("after_click", "HOLD"), ("asset_drift", "HOLD"),
+                                      ("before_click", "AWAITING_ORIGINAL_PROVIDER_ATTRIBUTION"),
+                                      ("at_click", "AWAITING_ORIGINAL_PROVIDER_ATTRIBUTION")):
+                with self.subTest(variant=variant):
+                    candidate = deepcopy(docs)
+                    if variant == "before_ads":
+                        self.add_inherited_assets(candidate, serving_at=utc("19:48:00"))
+                    elif variant == "asset_drift":
+                        self.add_inherited_assets(candidate, serving_at=utc("19:48:03"), linked=True)
+                    else:
+                        observed = {"after_click": "2026-11-27T19:48:05.001Z", "before_click": "2026-11-27T19:48:04.999Z",
+                                    "at_click": "2026-11-27T19:48:05Z"}[variant]
+                        candidate[name]["automated_asset_controls"]["captured_at_utc"] = observed
+                    approved, candidate_pins = self.make_review(candidate, scope="business", release=release)
+                    report = self.report(approved)
+                    self.assertEqual(report["prelaunch"]["inherited_ad_assets"]["status"], "MATCHED")
+                    if variant == "asset_drift":
+                        staged = report["prelaunch"]["inherited_ad_assets"]["evidence"]
+                        serving = checker.verify_inherited_assets(
+                            candidate, candidate_pins, document_name=name,
+                            not_before=checker.instant(utc("19:48:01")), now=checker.instant(utc("19:48:05")),
+                        )
+                        self.assertNotEqual(staged["effective_route_scope_sha256"], serving["effective_route_scope_sha256"])
+                    self.assertEqual(report["postlaunch"]["status"], expected)
+                    self.assert_no_authority(report)
 
     def test_full_release_holds_without_pinned_capacity_or_below_the_target(self):
         inputs = self.full_prelaunch_fixture()
@@ -1020,8 +1061,9 @@ class CurrentOffplanReleaseTests(TestCase):
         serving_ads.update(stage="serving", activation_sha256=pins["ads_serving"],
                            staged_ad_receipt_sha256=pins["ads_destinations"])
         reviewed_ads = {row["ad_id"] for row in docs["ads_destination_review"]["ads"]}
+        serving_ads_at = utc("19:48:01")
         for view in serving_ads["views"]:
-            view["captured_at_utc"] = utc("19:49:00")
+            view["captured_at_utc"] = serving_ads_at
             for row in view["ads"]:
                 if row["ad_id"] in reviewed_ads:
                     row["explicit_status"] = "Enabled"
@@ -1034,7 +1076,7 @@ class CurrentOffplanReleaseTests(TestCase):
             scope_sha256=pins["ads_scope"], staged_sha256=pins["ads_staged"], stage="serving",
             activation=serving, activation_sha256=pins["ads_serving"], staged_ad_capture=staged_ads,
             staged_ad_capture_sha256=pins[staged_ads_name], staged_ad_receipt=docs["ads_destinations"],
-            staged_ad_receipt_sha256=pins["ads_destinations"], now=checker.instant(utc("19:49:00")),
+            staged_ad_receipt_sha256=pins["ads_destinations"], now=checker.instant(serving_ads_at),
         )
         docs[paid] = paid_data
         docs[outcome] = {
@@ -1052,6 +1094,8 @@ class CurrentOffplanReleaseTests(TestCase):
         docs[checker.SERVING_BUDGET_SEARCH] = capture
         pins[checker.SERVING_BUDGET_SEARCH] = self.write(checker.SERVING_BUDGET_SEARCH, capture)
         pins[checker.SERVING_BUDGET_DOCUMENT] = self.write(checker.SERVING_BUDGET_DOCUMENT, serving_budgets)
+        if checker.INHERITED_ASSETS_DOCUMENT in docs:
+            pins[checker.SERVING_INHERITED_ASSETS_DOCUMENT] = self.add_inherited_assets(docs, serving_at=utc("19:48:03"))
 
     def test_paid_receipt_and_serving_scope_are_joined_separately(self):
         docs = staged_evidence("AE")
@@ -1145,7 +1189,7 @@ class CurrentOffplanReleaseTests(TestCase):
         with patch.object(hosted_review, "GTM_CAPTURE_SHA256", gtm_pin):
             for original in (*checker.SERVING_SCOPE_DOCUMENTS, *checker.KEYWORD_STATE_DOCUMENTS,
                              checker.SERVING_KEYWORD_DOCUMENT, checker.AUTOMATION_DOCUMENT,
-                             *checker.SERVING_AD_CAPTURES):
+                             *checker.SERVING_AD_CAPTURES, checker.SERVING_INHERITED_ASSETS_DOCUMENT):
                 with self.subTest(missing=original):
                     omitted = {name: data for name, data in docs.items() if name != original}
                     approved, _ = self.make_review(omitted, scope="business", release=release)
@@ -1153,6 +1197,8 @@ class CurrentOffplanReleaseTests(TestCase):
                     self.assertEqual(result["postlaunch"], {
                         "status": "HOLD", "reason": "REVIEWED_INPUT_REQUIRED", "missing": [original],
                     })
+                    if original == checker.SERVING_INHERITED_ASSETS_DOCUMENT:
+                        self.assertEqual(result["prelaunch"]["inherited_ad_assets"]["status"], "MATCHED")
                     self.assert_no_authority(result)
             unapproved = deepcopy(docs)
             unapproved["authority"]["independent_review"]["independence_verified"] = False

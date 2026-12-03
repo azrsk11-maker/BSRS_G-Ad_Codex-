@@ -365,6 +365,17 @@ class AuthorityEvidenceTests(unittest.TestCase):
         self.documents["ads_staged_keywords"]["captured_at_utc"] = "2026-11-30T06:30:00.001Z"
         self.held(TIME_HOLD)
 
+    def test_ads_review_orders_native_asset_evidence_to_the_millisecond(self):
+        self.authority["ads_review"]["inherited_assets_sha256"] = "5" * 64
+        assets = {"inherited_assets_sha256": "5" * 64, "latest_readback_utc": "2026-11-30T06:29:59.999Z"}
+        result = verify_authority_evidence(self.documents, self.pins, self.ads, not_before=NOT_BEFORE, now=NOW,
+                                           asset_evidence=assets)
+        self.assertEqual(result["status"], MATCHED)
+        assets["latest_readback_utc"] = "2026-11-30T06:30:00.001Z"
+        with self.assertRaisesRegex(ValueError, TIME_HOLD):
+            verify_authority_evidence(self.documents, self.pins, self.ads, not_before=NOT_BEFORE, now=NOW,
+                                      asset_evidence=assets)
+
 
 if __name__ == "__main__":
     unittest.main()
