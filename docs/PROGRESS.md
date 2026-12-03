@@ -1,3 +1,7 @@
+## Monthly collected contribution geography · 3 December 2026
+
+The strict monthly commercial calculation uses reviewed settlement evidence and the existing weighted allocation journal to group collected contribution by segment, property emirate and acquisition audience origin. Explicit unknown geography stays visible and refund-only rows keep their original sign. The cross-tab reconciles to each segment. Actual Finance evidence, classification and independent reconciliation remain open. [Monthly geography contract](../tools/website-tracking/commercial-system/README.md#monthly-collected-contribution-by-emirate-and-audience-origin)
+
 ## Monthly observed acquisition payback · 3 December 2026
 
 The offline owner report can now reconcile independently reviewed acquisition outlay and settled contribution for the same complete Dubai-month cohort. It reconciles credits and signed adjustments using daily balances, keeps the first observed break-even and shows when a later refund reopens the balance. Finance still needs to approve the cohort allocation, source inputs and cash basis before actual reporting. [Payback evidence contract](../tools/website-tracking/commercial-system/README.md#monthly-observed-acquisition-payback)

@@ -34,6 +34,14 @@ export function reportWindow(input){
     (stamp(value)+4*3600000)%86400000===0),'DUBAI_DAY_BOUNDARIES_REQUIRED_FOR_DAILY_SPEND');
   return {from,to};
 }
+export function reportDubaiMonth(input){
+  const bounds=reportWindow(input),offset=4*3600000;
+  const opening=new Date(bounds.from+offset),following=new Date(opening);
+  following.setUTCMonth(opening.getUTCMonth()+1);
+  const month=opening.getUTCDate()===1&&following.getTime()-offset===bounds.to?
+    opening.toISOString().slice(0,7):null;
+  return {...bounds,month};
+}
 const campaign=value=>{require(value===null||(typeof value==='string'&&/^BSRE-C\d{4}$/.test(value)),'CAMPAIGN_OR_EXPLICIT_UNKNOWN_REQUIRED');return value??UNKNOWN;};
 function attribution(value,sourceClass=value===null?'unknown':'ads'){
   campaign(value);require(['ads','other','unknown'].includes(sourceClass),'SOURCE_CLASS_REQUIRED');

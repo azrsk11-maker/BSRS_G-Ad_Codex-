@@ -1,7 +1,7 @@
 /** Verify a reviewed Finance settlement extract before calculating weekly cash results. */
 import {createHash} from 'node:crypto';
 import {parseStrictJSON} from '../evidence-json.mjs';
-import {reportInstantMicros, reportWindow} from './report.mjs';
+import {reportDubaiMonth, reportInstantMicros, reportWindow} from './report.mjs';
 import {segmentFinanceInputHash} from './segments.mjs';
 
 const REVIEW_FIELDS = [
@@ -87,23 +87,25 @@ export function matchCollectionSettlementPostings(collections, evidenceBytes, ev
     selectedPostings.delete(line.posting_ref);
     seenEvidence.add(line.evidence_ref);
   }
-  require(selectedPostings.size === 0, 'SETTLEMENT_WEEK_POSTINGS_INCOMPLETE');
+  require(selectedPostings.size === 0, 'SETTLEMENT_POSTINGS_INCOMPLETE');
   return {counts, firstReceipts};
 }
 
-function verify(input, {reviewBytes, approvedReviewSha256, evidenceBytes}, nowUtc) {
+function verify(input, {reviewBytes, approvedReviewSha256, evidenceBytes}, nowUtc, monthly) {
   const reviewed = snapshot(reviewBytes, MAX_REVIEW_BYTES);
   const reviewSha256 = sha256(reviewed);
   require(reviewSha256 === approvedReviewSha256, 'SETTLEMENT_APPROVAL_HASH_MISMATCH');
   const review = readJson(reviewed);
-  require(exact(review, REVIEW_FIELDS) && review.schema === 'bsre-weekly-finance-settlement-review-v1' &&
+  const schema = monthly ? 'bsre-monthly-finance-settlement-review-v1' : 'bsre-weekly-finance-settlement-review-v1';
+  require(exact(review, REVIEW_FIELDS) && review.schema === schema &&
     opaque(review.approval_ref) && opaque(review.source_ref) && digest(review.evidence_sha256),
   'SETTLEMENT_REVIEW_INVALID');
-  const bounds = reportWindow(input);
+  const bounds = monthly ? reportDubaiMonth(input) : reportWindow(input);
   const from = utc(review.coverage_from_utc);
   const to = utc(review.coverage_to_utc);
-  require(bounds.to - bounds.from === WEEK_MS && from === BigInt(bounds.from) * 1000n &&
-    to === BigInt(bounds.to) * 1000n, 'SETTLEMENT_WEEK_MISMATCH');
+  const validPeriod = monthly ? bounds.month !== null : bounds.to - bounds.from === WEEK_MS;
+  require(validPeriod && from === BigInt(bounds.from) * 1000n && to === BigInt(bounds.to) * 1000n,
+    monthly ? 'SETTLEMENT_MONTH_MISMATCH' : 'SETTLEMENT_WEEK_MISMATCH');
   const asOf = utc(review.evidence_as_of_utc);
   const reviewedAt = utc(review.reviewed_at_utc);
   const now = utc(nowUtc);
@@ -122,12 +124,23 @@ function verify(input, {reviewBytes, approvedReviewSha256, evidenceBytes}, nowUt
   };
 }
 
-/** The trusted operator independently establishes Finance approval and actual evidence custody. */
-export function assessWeeklyCollectionSettlement(canonicalInput, options, nowUtc) {
+function assessCollectionSettlement(canonicalInput, options, nowUtc, monthly) {
   if (options == null) return {status: 'HOLD', hold: 'SETTLEMENT_REVIEW_REQUIRED'};
   try {
-    return verify(canonicalInput, options, nowUtc);
+    return verify(canonicalInput, options, nowUtc, monthly);
   } catch (error) {
-    return {status: 'HOLD', hold: error instanceof SettlementEvidenceError ? error.message : 'SETTLEMENT_EXTRACT_INVALID'};
+    const reason = error instanceof SettlementEvidenceError ? error.message : 'SETTLEMENT_EXTRACT_INVALID';
+    const period = monthly ? 'MONTH' : 'WEEK';
+    return {status: 'HOLD', hold: reason === 'SETTLEMENT_POSTINGS_INCOMPLETE' ?
+      `SETTLEMENT_${period}_POSTINGS_INCOMPLETE` : reason};
   }
+}
+
+/** The trusted operator independently establishes Finance approval and actual evidence custody. */
+export function assessWeeklyCollectionSettlement(canonicalInput, options, nowUtc) {
+  return assessCollectionSettlement(canonicalInput, options, nowUtc, false);
+}
+
+export function assessMonthlyCollectionSettlement(canonicalInput, options, nowUtc) {
+  return assessCollectionSettlement(canonicalInput, options, nowUtc, true);
 }

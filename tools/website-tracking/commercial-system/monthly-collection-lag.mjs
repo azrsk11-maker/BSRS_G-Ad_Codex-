@@ -2,7 +2,7 @@
 import {createHash} from 'node:crypto';
 import {parseStrictJSON} from '../evidence-json.mjs';
 import {reconcileCollectionPostings} from './collection-postings.mjs';
-import {reportInstantMicros, reportWindow} from './report.mjs';
+import {reportDubaiMonth, reportInstantMicros} from './report.mjs';
 import {segmentFinanceInputHash} from './segments.mjs';
 import {matchCollectionSettlementPostings} from './weekly-settlement.mjs';
 
@@ -13,7 +13,6 @@ const REVIEW_FIELDS = [
 ];
 const MAX_REVIEW_BYTES = 16 * 1024;
 const MAX_TRANSACTIONS = 10_000;
-const DUBAI_OFFSET_MS = 4 * 3_600_000;
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
 const digest = value => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
 const opaque = value => typeof value === 'string' && /^[a-zA-Z][a-zA-Z0-9:_-]{0,100}$/.test(value);
@@ -31,13 +30,9 @@ function utc(value) {
 }
 
 function calendarMonth(input) {
-  const {from, to} = reportWindow(input);
-  const opening = new Date(from + DUBAI_OFFSET_MS);
-  const following = new Date(opening);
-  following.setUTCMonth(opening.getUTCMonth() + 1);
-  require(opening.getUTCDate() === 1 && following.getTime() - DUBAI_OFFSET_MS === to,
-    'COLLECTION_LAG_CALENDAR_MONTH_REQUIRED');
-  return {month: opening.toISOString().slice(0, 7), from: BigInt(from) * 1000n, to: BigInt(to) * 1000n};
+  const {from, to, month} = reportDubaiMonth(input);
+  require(month !== null, 'COLLECTION_LAG_CALENDAR_MONTH_REQUIRED');
+  return {month, from: BigInt(from) * 1000n, to: BigInt(to) * 1000n};
 }
 
 function reviewedHistory(bytes, approvalSha256, crosswalkHash, financeInputHash, bounds, nowUtc) {

@@ -1,5 +1,6 @@
 /** Offline, explicitly classified segment aggregates. Never authenticates a reviewer. */
 import {createHash} from 'node:crypto';
+import {buildCollectedContributionGeography,GEOGRAPHY_FIELDS} from './contribution-geography.mjs';
 
 export const COMMERCIAL_SEGMENTS=Object.freeze([
   'residential_purchase','offplan','residential_rental',
@@ -67,9 +68,10 @@ export class SegmentUnits{
       const key=canonical(entity);
       if(!this.rows.has(key)){
         require(this.rows.size<100000,'SEGMENT_ENTITY_LIMIT');
-        this.rows.set(key,{entity,source,metrics:empty()});
+        this.rows.set(key,{entity,source,metrics:empty(),hasCollectionPosting:false});
       }
       const unit=this.rows.get(key);require(unit.source===source,'SEGMENT_SOURCE_CONFLICT');
+      if(Object.hasOwn(changes,'allocated_contribution_before_acquisition_minor'))unit.hasCollectionPosting=true;
       for(const [field,value] of Object.entries(changes)){
         require(FIELDS.includes(field)&&Number.isSafeInteger(value),'SEGMENT_METRIC_INVALID');
         unit.metrics[field]=add(unit.metrics[field],value);
@@ -102,7 +104,8 @@ export function buildSegmentReport(input,policy,document,now,base,journal){
     // Check the whole approved document before interpreting its classifications.
     const classificationHash=segmentClassificationHash(document);
     require(classificationHash===approval.classification_sha256,'SEGMENT_CLASSIFICATION_APPROVAL_HASH_MISMATCH');
-    require(document.schema==='bsre-commercial-segment-classification-v1'&&document.verified_export===true&&
+    const withGeography=document.schema==='bsre-commercial-segment-classification-v2';
+    require((document.schema==='bsre-commercial-segment-classification-v1'||withGeography)&&document.verified_export===true&&
       identifier(document.source_ref),'SEGMENT_VERIFIED_CLASSIFICATION_EXPORT_REQUIRED');
     const inputHash=segmentFinanceInputHash(input);
     require(document.finance_source_ref===input.source_ref&&document.finance_policy_approval_ref===policy.approval_ref&&
@@ -113,7 +116,8 @@ export function buildSegmentReport(input,policy,document,now,base,journal){
     require(Array.isArray(document.rows)&&document.rows.length<=100000,'SEGMENT_CLASSIFICATION_ROWS_REQUIRED');
     const classifications=new Map();
     for(const row of document.rows){
-      require(exact(row,['entity','segment','evidence_ref'])&&identifier(row.evidence_ref),
+      const geoFields=withGeography&&row?GEOGRAPHY_FIELDS.filter(field=>Object.hasOwn(row,field)):[];
+      require(exact(row,['entity','segment','evidence_ref',...geoFields])&&identifier(row.evidence_ref),
         'SEGMENT_CLASSIFICATION_ROW_INVALID');
       require(row.segment!==null,'SEGMENT_UNKNOWN_CLASSIFICATION');
       require(COMMERCIAL_SEGMENTS.includes(row.segment),'SEGMENT_CLASSIFICATION_VALUE_INVALID');
@@ -155,6 +159,8 @@ export function buildSegmentReport(input,policy,document,now,base,journal){
     require([...sourceTotals.keys()].every(source=>base.campaigns.some(row=>row.campaign_key===source)),
       'SEGMENT_BASE_CONSERVATION_FAILED');
     return {status:'CALCULATED_OFFLINE_NOT_RECONCILED_WITH_PROVIDER',holds:[],segments,
+      ...(withGeography?{collected_contribution_geography:
+        buildCollectedContributionGeography(classifications,journal,segments)}:{}),
       classification_evidence:{method:'CALLER_ASSERTED_HASH_BOUND_CLASSIFICATION_NOT_AUTHENTICATED',
         classification_approval_ref:approval.approval_ref,finance_policy_approval_ref:policy.approval_ref,
         finance_input_sha256:inputHash,classification_sha256:classificationHash,

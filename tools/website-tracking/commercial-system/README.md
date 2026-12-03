@@ -171,6 +171,16 @@ For each canonical collection posting in that week, the evidence extract contain
 
 Finance still owns source authenticity, posting classification and business policy. The local result contains aggregate counts and evidence digests. Keep the underlying Finance extract and actual figures private.
 
+## Monthly collected contribution by emirate and audience origin
+
+Use `monthlyCommercialContribution(input, policy, options)` for the Master Plan section 19 collected contribution view. Its period is one complete Dubai calendar month. Supply the approved posting crosswalk, settlement review, segment classification and evaluation time. It supports the same optional pinned qualification history as the weekly calculation.
+
+The settlement packet has the same fields and posting evidence as the weekly Finance review, with schema `bsre-monthly-finance-settlement-review-v1` and the exact month boundaries. It must cover every canonical collection posting in the month, including refund-only adjustments. Unsupported or missing settlement proof holds financial totals.
+
+Use `bsre-commercial-segment-classification-v2` with the existing segment review metadata and approval procedure. On each transaction allocation that receives a collection posting, include `property_emirate` and `audience_origin` alongside the existing entity, segment and evidence reference. Use the seven explicit UAE emirate keys `abu_dhabi`, `ajman`, `dubai`, `fujairah`, `ras_al_khaimah`, `sharjah` and `umm_al_quwain`, or `outside_uae` or `unknown`. Origin uses a reviewed canonical two-letter region key, such as `GB`, or `UNKNOWN`. The operator supplies independent acquisition evidence. A language, phone prefix or property's destination cannot establish audience origin. Allocations for one transaction share its reviewed property emirate and can have distinct audience origins.
+
+The cross-tab uses the existing weighted net revenue and contribution before acquisition. All rows reconcile back to their segment totals, including negative adjustments. Missing or conflicting geography holds this section while independently valid segment and Finance results remain visible. The v1 segment report keeps its existing shape. Keep the classified source records and private aggregate figures within the approved Finance evidence process.
+
 ## Monthly observed acquisition payback
 
 Use `monthlyCohortPayback({reviewBytes, approvedReviewSha256, acquisitionBytes, contributionBytes, now_utc})` for the payback section of the monthly owner report. Finance must approve the cohort allocation and cash basis. The calculation needs the actual acquisition outlay and separately settled contribution before acquisition costs for that same cohort.
