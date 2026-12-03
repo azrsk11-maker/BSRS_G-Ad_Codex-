@@ -1,3 +1,7 @@
+## Monthly time to first settled commission · 3 December 2026
+
+The offline owner report now calculates collection lag for the exact Dubai-month close cohort from complete reviewed settlement history. The first verified positive receipt wins across installments, pre-close receipts are separate, and the denominator includes closed transactions still awaiting a receipt. The existing weekly settlement matcher supplies the evidence checks. Actual Finance approval and reconciliation, maturity and acquisition payback remain open. [Monthly evidence contract](../tools/website-tracking/commercial-system/README.md#monthly-time-to-first-settled-commission)
+
 ## Weekly commission settlement review · 3 December 2026
 
 The weekly cash reporting entry point now requires exact reviewed Finance evidence for each canonical collection posting. It distinguishes a settled receipt from a posted refund or cost adjustment and holds payable-only, unmatched or stale evidence before calculating collected commission. The counted posting lines stay separate from distinct transactions that received cash. Actual Finance source approval and a complete operating week remain open. [Evidence contract](../tools/website-tracking/commercial-system/README.md#weekly-commission-settlement-review)
