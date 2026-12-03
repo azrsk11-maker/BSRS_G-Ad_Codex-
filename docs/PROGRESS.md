@@ -1,3 +1,7 @@
+## All 20 commercial briefs verified in isolation · 3 December 2026
+
+[Six final commercial guides](audit/commercial-final-015-020-2026-12-03.md) complete the commercial draft cohort. All 14 earlier receipt records reproduced exactly. Selected isolated receipts now cover 209 of the 300 editorial briefs, with 21 documented holds. Factual sign-off and hosted commercial enquiry acceptance remain open.
+
 ## Six commercial buyer checks · 3 December 2026
 
 [Six commercial purchase guides](audit/commercial-buyer-checks-009-014-2026-12-03.md) extend isolated coverage to 14 commercial drafts. All eight previous receipt records reproduced exactly. Selected receipts now verify 203 of the 300 editorial briefs, with 21 documented holds. Hosted commercial handling and factual review remain open.
