@@ -1,3 +1,7 @@
+## Isolated rehearsal of the 360-slot native portfolio · 3 December 2026
+
+The full portfolio scale check uses the canonical held planning identities and the existing guarded writer in stock WordPress. It verifies all native draft IDs, routes, metadata and revisions, an unchanged ordinary published control, and a stable replay. The separate scoped CI lane uses the existing isolation guard before bootstrapping a socket-only synthetic database. Hosted scale, content review and production acceptance remain open. [Native scale procedure](../tools/native-wordpress/README.md#reproduce-and-ci-acceptance)
+
 ## Original inherited Ads asset evidence · 3 December 2026
 
 The business release checker now replays complete direct association, asset detail, and inherited set Search pages for the selected Ads scope. It rejects missing or mismatched evidence and requires the authority review to bind the exact capture after the final observation. The frozen prelaunch evidence is also rechecked when reviewing a paid receipt. The local integration and parser suites passed. The UAE request descriptors still require authenticated results and independent review of effective assets and automation. No production or Ads changes. [Acquisition and replay](../tools/offplan-lead-first/README.md#read-inherited-location-and-feed-asset-sets)

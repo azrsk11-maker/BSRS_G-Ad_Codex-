@@ -75,6 +75,8 @@ php tests/native-draft-preview-test.php
 
 The preview adapter is not a plugin installation package. Do not install it to obtain a green check. Review and execute the isolated harness first; then a separate approved staging integration may call the function. Production publication, Ads configuration and live tracking require their own authorization even after merge or passing tests.
 
+The **Isolated native 360-slot portfolio** pull request check rehearses the Master Plan's native scale contract using the same guarded synthetic writer and the canonical planning identities. It uses the complete allowlist for the first and last writes and a single explicitly allowed record for each intervening write. It verifies each draft's database identity, native URI, campaign and page metadata, revision and receipt. It also checks an exact replay and the unchanged ordinary published control. The original planning manifest remains read-only. The exercise measures disposable draft operations. Hosted limits, real content review and live route acceptance still require separate evidence.
+
 ## Next acceptance and scoped recovery
 
 Before a writer or renderer is implemented, resolve source/old-plan inconsistencies, verify the selected Hostinger site/CMS and canonical origin, map relevant existing pages, confirm the `/lp` parent/path and scaling limits, and approve one native template. Verify shared consent/routing, page-only noindex, crawler access, site-search/menu/sitemap/feed exclusions, attribution and real content evidence before accepting any page. Unlisted pages remain public after a separately approved publication; the current drafts/manifest do not satisfy that gate.
