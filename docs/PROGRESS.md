@@ -1,3 +1,11 @@
+## Germany and France English Planner observations · 3 December 2026
+
+The authenticated Google Search Planner resumed access and returned all four prepared English seeds in each country for November 2025 through October 2026. Both local exports reconcile to their native table counts, with 10 Germany rows and 17 France rows. The exports contain numeric averages for two supplied seeds in each country. The other four averages and all supplied seed bid estimates are blank. The 19 related rows contain 13 distinct literal ideas and remain research only. The exact roster join increases direct international coverage from 40 to 56 of 336 held placements. The dedicated API request packet, keyword admissions and serving state are unchanged. [Keyword Planner guidance](https://support.google.com/google-ads/answer/7337243?hl=en)
+
+## UAE dual-purpose receipt replay on the exact release candidate · 3 December 2026
+
+The isolated signed-receipt replay passed 11 check groups on Enquiries 0.2.35 with the reviewed Google Tag Manager workspace. One synthetic accepted enquiry produced one inert native Ads conversion command and one inert Analytics lead command. A repeat produced no additional intake or measurement, and withdrawal removed both frames. The locally served package and seven assets matched their pins. Hosted acceptance, independent review and real provider collection remain open.
+
 ## Verify Google Ads Search field masks with digits · 3 December 2026
 
 The Search reader accepts the documented ProtoJSON form of `google_analytics_4_settings` when replaying original GA4 import pages. It still requires the complete selected field list, rejects normalized collisions and verifies page tokens and counts. The pinned requests remain unchanged. The complete owner and import response from the production account still requires authenticated evidence. [ProtoJSON field masks](https://protobuf.dev/programming-guides/json/#non-round-trippable-fieldmasks)
