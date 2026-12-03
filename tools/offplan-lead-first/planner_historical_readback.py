@@ -2,6 +2,7 @@
 
 from argparse import ArgumentParser
 from collections import Counter
+from copy import deepcopy
 from datetime import datetime
 import json
 from pathlib import Path
@@ -15,6 +16,10 @@ ACCOUNT = "573-038-4686"
 ENDPOINT = "https://googleads.googleapis.com/v26/customers/5730384686:generateKeywordHistoricalMetrics"
 OPERATION = "KeywordPlanIdeaService.GenerateKeywordHistoricalMetrics"
 PLAN_SCHEMA = "bsre.private.offplan-missing-historical-requests.v1"
+CANDIDATE_PLAN_SCHEMA = "bsre.private.offplan-purchase-variant-historical-requests.v1"
+CANDIDATE_SCOPE = "PURCHASE_VARIANT_RESEARCH"
+CANDIDATE_LOCALES = frozenset({"en-AE", "en-DE", "en-FR", "en-IN"})
+CANDIDATE_ROLES = frozenset({"purchase_candidate", "informational_candidate", "reviewed_anchor"})
 CAPTURE_SCHEMA = "bsre.private.offplan-historical-metrics-capture.v1"
 SOURCE = "AUTHENTICATED_GOOGLE_ADS_V26_HISTORICAL_METRICS"
 MAX_CAPTURE_BYTES = 2 * 1024 * 1024
@@ -67,21 +72,64 @@ def literal(value):
     return normalized
 
 
-def validate_plan(plan):
-    fields(plan, {"schema", "account_id", "operation", "execution", "reference_sha256", "unobserved_placements",
-                  "requests", "provider_calls", "keyword_admissions", "ads_uploads"}, set(), "prepared plan")
+def validate_plan_identity(plan, schema):
     require((plan["schema"], plan["account_id"], plan["operation"], plan["execution"])
-            == (PLAN_SCHEMA, ACCOUNT, OPERATION, "PREPARED_ONLY"), "Unexpected prepared plan identity")
+            == (schema, ACCOUNT, OPERATION, "PREPARED_ONLY"), "Unexpected prepared plan identity")
     for field in ("provider_calls", "keyword_admissions", "ads_uploads"):
         require(type(plan[field]) is int and plan[field] == 0, "Expected an unused read-only request plan")
     references = plan["reference_sha256"]
     require(isinstance(references, dict) and references and all(digest(value) for value in references.values()),
             "Missing prepared-plan reference pins")
+
+
+def validate_plan(plan):
+    fields(plan, {"schema", "account_id", "operation", "execution", "reference_sha256", "unobserved_placements",
+                  "requests", "provider_calls", "keyword_admissions", "ads_uploads"}, set(), "prepared plan")
+    validate_plan_identity(plan, PLAN_SCHEMA)
     requests = plan["requests"]
     require(isinstance(requests, dict) and requests and requests.keys() <= LOCALES.keys(), "Unknown prepared locale")
     count = sum(validate_request(locale, request) for locale, request in requests.items())
     require(type(plan["unobserved_placements"]) is int and plan["unobserved_placements"] == count,
             "Prepared placement total mismatch")
+
+
+def historical_request_body(locale, seeds):
+    _, geo, language = LOCALES[locale]
+    return {"geoTargetConstants": [f"geoTargetConstants/{geo}"], "language": f"languageConstants/{language}",
+            "includeAdultKeywords": False, "keywordPlanNetwork": "GOOGLE_SEARCH",
+            "historicalMetricsOptions": deepcopy(OPTIONS), "keywords": list(seeds)}
+
+
+def validate_candidate_plan(plan):
+    fields(plan, {"schema", "account_id", "operation", "execution", "reference_sha256", "candidate_terms",
+                  "requests", "provider_calls", "keyword_admissions", "ads_uploads"}, set(), "prepared candidate plan")
+    validate_plan_identity(plan, CANDIDATE_PLAN_SCHEMA)
+    total = plan["candidate_terms"]
+    require(type(total) is int and 0 < total < 10000, "Invalid candidate term count")
+    requests = plan["requests"]
+    require(isinstance(requests, dict) and requests.keys() == CANDIDATE_LOCALES, "Unexpected candidate locales")
+    shared = None
+    for locale, request in requests.items():
+        fields(request, {"scope", "country_or_region", "body", "terms"}, set(), "prepared candidate request")
+        require(request["country_or_region"] == LOCALES[locale][0] and request["scope"] == CANDIDATE_SCOPE,
+                "Prepared candidate request scope mismatch")
+        terms = request["terms"]
+        require(isinstance(terms, list) and total < len(terms) <= 10000, "Expected candidates and reviewed anchors")
+        texts, candidates = [], {}
+        for row in terms:
+            fields(row, {"seed", "role"}, set(), "candidate term")
+            seed, role = row["seed"], row["role"]
+            normalized = literal(seed)
+            require(isinstance(role, str) and role in CANDIDATE_ROLES, "Invalid candidate term role")
+            if role != "reviewed_anchor":
+                candidates[normalized] = (seed, role)
+            texts.append(seed)
+        require(len(set(map(literal, texts))) == len(texts) and len(candidates) == total,
+                "Candidate or anchor roster has a duplicate or inconsistent count")
+        require(shared is None or shared == candidates, "Candidate literals or roles differ across markets")
+        shared = candidates
+        require(json_value(request["body"]) == json_value(historical_request_body(locale, texts)),
+                "Prepared candidate request targeting or keywords differ")
 
 
 def validate_request(locale, request):
@@ -192,7 +240,8 @@ def reconcile_response(response, placements):
 def verify_readback(plan, plan_sha256, capture):
     """Validate a supplied capture, without authenticating its provenance or calling the provider."""
     require(digest(plan_sha256), "Invalid prepared plan SHA-256")
-    validate_plan(plan)
+    is_candidate = isinstance(plan, dict) and plan.get("schema") == CANDIDATE_PLAN_SCHEMA
+    (validate_candidate_plan if is_candidate else validate_plan)(plan)
     fields(capture, {"schema", "source", "plan_sha256", "locale", "observed_at_utc", "request", "http_status",
                      "response", "changes_made"}, set(), "capture")
     require((capture["schema"], capture["source"], capture["plan_sha256"]) == (CAPTURE_SCHEMA, SOURCE, plan_sha256)
@@ -210,10 +259,10 @@ def verify_readback(plan, plan_sha256, capture):
     fields(request, {"method", "url", "body"}, set(), "captured request")
     require(request["method"] == "POST" and request["url"] == ENDPOINT
             and json_value(request["body"]) == json_value(planned["body"]), "Captured request differs from prepared request")
-    groups, requested = reconcile_response(capture["response"], planned["placements"])
+    groups, requested = reconcile_response(capture["response"], planned["terms" if is_candidate else "placements"])
     counts = Counter(row["state"] for row in requested)
     settings = {key: value for key, value in planned["body"].items() if key != "keywords"}
-    return {
+    report = {
         "status": "OFFLINE_HISTORICAL_METRIC_CAPTURE_REPLAYED",
         "account_id": ACCOUNT,
         "locale": locale,
@@ -230,6 +279,21 @@ def verify_readback(plan, plan_sha256, capture):
         "ads_uploads": 0,
         "launch_authorized": False,
     }
+    if is_candidate:
+        anchors = {row["group_id"] for row in requested if row["role"] == "reviewed_anchor" and row["group_id"] is not None}
+        memberships = dict.fromkeys(("joined_to_reviewed_anchor", "without_reviewed_anchor", "omitted_by_provider"), 0)
+        for row in requested:
+            if row["role"] == "reviewed_anchor":
+                continue
+            if row["group_id"] is None:
+                bucket = "omitted_by_provider"
+            elif row["group_id"] in anchors:
+                bucket = "joined_to_reviewed_anchor"
+            else:
+                bucket = "without_reviewed_anchor"
+            memberships[bucket] += 1
+        report.update(candidate_membership_counts=memberships, volume_aggregation_authorized=False)
+    return report
 
 
 def main():
