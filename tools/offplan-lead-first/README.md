@@ -47,6 +47,16 @@ wp --path="$approved_wordpress" eval-file --use-include "$reviewed_capture_scrip
 
 The `bsre.offplan.native-runtime-bindings.v1` record contains the allowed advertising and privacy route maps with their definition state, the country transport flag, and the two stored page maps. It reports only three effective measurement flags when the public configuration function is loaded. A missing function is recorded as unavailable. Verify CLI and HTTP equivalence in the separately reviewed cutover window, reconcile the captured `country_advertising_bindings.routes` against the exact hosted IDs, and pin the original private evidence in `source_evidence_sha256`.
 
+#### Effective receiver binding
+
+Use the reviewed capture script with the same approved single-site WordPress bootstrap to collect the receiver digest. Start a fresh CLI process with the reviewed Enquiries plugin loaded. The capture checks the stored and effective Real Estate origins, loaded receiver functions and exact source files. It accepts the authenticated 0.2.12 preimage or the reviewed 0.2.35-r2 forward package.
+
+```sh
+wp --path="$approved_wordpress" eval-file --use-include "$reviewed_capture_script" receiver-binding > "$private_receiver_capture"
+```
+
+The five-field `bsre.offplan.wordpress-effective-receiver-capture.v1` receipt contains a timestamp and SHA-256 of the effective Apps Script deployment URL. It omits the URL and credentials and makes no receiver request. Give the private receipt and its pin to [the receiver binding checker](../website-tracking/tracking-system/check-website-receiver-binding.py) along with the exact authenticated Apps Script deployment and immutable Version 2 content. Review the matching HTTP bootstrap, runtime delivery and authorization separately.
+
 Take the country-binding readback after the public privacy verification and before the independent browser readback. Include every extra website-only alias in `hosted_measurement_checks.routes`. Use an ordinary anonymous browser view and record zero `optional_choice_controls`, `optional_runtime_frames` and `optional_provider_requests`, a null `granted_ads_transport`, and `withdrawal_retired_runtime` false. Keep the existing default denial, private payload exclusion and zero submission and conversion checks. Capture granted Ads transport and provider configuration only on the selected paid routes. A paid selection that includes an intake-only locale still holds at provider configuration.
 
 ### Screen the whole-tab denial capture
