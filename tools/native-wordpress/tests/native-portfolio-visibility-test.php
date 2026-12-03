@@ -154,6 +154,16 @@ use BSRE\NativePlanning\Portfolio;
     $sitemapAfter = array_column($sitemaps->get_url_list(1, 'page'), 'loc');
     portfolio_check(!array_intersect($paidLinks, $sitemapAfter) && !array_diff($controlLinks, $sitemapAfter),
         'core page sitemap excludes bound URLs and retains both ordinary URLs');
+    $aioseoExclusions = apply_filters('aioseo_sitemap_exclude_posts', [$lookalikeId], 'general');
+    portfolio_check(!array_diff(array_merge([$lookalikeId], $paidIds), $aioseoExclusions)
+        && !in_array($ordinaryId, $aioseoExclusions, true)
+        && apply_filters('aioseo_sitemap_exclude_posts', [$lookalikeId], 'other') === [$lookalikeId],
+        'SEO sitemap hook merges only the existing general exclusions and exact paid IDs');
+
+    $feed = $query(['feed' => 'rss2', 'post_type' => 'page', 'post__in' => [$firstId, $ordinaryId],
+        'posts_per_rss' => 10, 'fields' => 'ids']);
+    portfolio_check($feed->is_feed() && !$feed->is_singular() && $feed->posts === [$ordinaryId],
+        'native collection feed removes the bound ID and retains an ordinary page');
 
     $pages = $restIds('/wp/v2/pages', ['per_page' => 100, 'search' => 'Synthetic']);
     $results = $restIds('/wp/v2/search', ['per_page' => 100, 'search' => 'Synthetic', 'subtype' => ['page']]);
@@ -181,6 +191,26 @@ use BSRE\NativePlanning\Portfolio;
         && (int) ($nativeParents[$childItem] ?? 0) === $parentItem,
         'classic curated menu promotes the ordinary link and preserves the saved hierarchy');
 
+    $blockOpen = static fn(string $name, array $attributes, bool $single = false): string =>
+        '<!-- wp:' . $name . ' ' . wp_json_encode($attributes) . ($single ? ' /-->' : ' -->');
+    $externalLink = 'https://example.invalid/' . $firstPath;
+    $customLocal = '/' . $firstPath;
+    $menu = $blockOpen('navigation', ['overlayMenu' => 'never'])
+        . $blockOpen('navigation-submenu', ['label' => 'Synthetic paid parent', 'type' => 'page',
+            'kind' => 'post-type', 'id' => $firstId, 'url' => get_permalink($firstId)])
+        . $blockOpen('navigation-link', ['label' => 'Synthetic ordinary child', 'type' => 'page',
+            'kind' => 'post-type', 'id' => $childId, 'url' => get_permalink($childId)], true)
+        . '<!-- /wp:navigation-submenu -->'
+        . $blockOpen('navigation-link', ['label' => 'Synthetic same-site paid link', 'url' => $customLocal], true)
+        . $blockOpen('navigation-link', ['label' => 'Synthetic external control', 'url' => $externalLink], true)
+        . '<!-- /wp:navigation -->';
+    $curatedBlocks = $navigationLinks(do_blocks($menu));
+    portfolio_check(in_array(get_permalink($childId), $curatedBlocks, true)
+        && in_array($externalLink, $curatedBlocks, true)
+        && !in_array(get_permalink($firstId), $curatedBlocks, true)
+        && !in_array($customLocal, $curatedBlocks, true),
+        'curated block menus hide exact paid links and retain ordinary nested and external links');
+
     wp_set_current_user($editorId);
     portfolio_check($restIds('/wp/v2/pages', ['include' => [$firstId]]) === [$firstId],
         'authenticated editor page collection remains available');
@@ -188,5 +218,6 @@ use BSRE\NativePlanning\Portfolio;
     remove_filter('home_url', $siteHome);
 
     echo wp_json_encode(['portfolio_visibility_ids' => count($paidIds), 'direct_routes_with_noindex' => count($paidIds),
-        'native_search_sitemap_rest_and_page_lists' => 'verified', 'synthetic_published_children' => count($paidIds)]) . "\n";
+        'native_search_sitemap_rest_and_page_lists' => 'verified', 'native_feed_and_curated_block_menu' => 'verified',
+        'synthetic_published_children' => count($paidIds)]) . "\n";
 })();
