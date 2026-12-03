@@ -1,0 +1,21 @@
+{
+  "schema": "bsre-published-installments-v1",
+  "project": "The Highbury",
+  "source": {
+    "url": "https://thehighbury.ellingtonproperties.ae/",
+    "checkedOn": "2026-12-03",
+    "issuedOn": null
+  },
+  "payments": [
+    {"principalBps": 2000, "trigger": {"kind": "booking"}},
+    {"principalBps": 1000, "trigger": {"kind": "days_after_reservation", "value": 60}},
+    {"principalBps": 1000, "trigger": {"kind": "days_after_reservation", "value": 120}},
+    {"principalBps": 500, "trigger": {"kind": "construction_percent_reached", "value": 20}},
+    {"principalBps": 500, "trigger": {"kind": "construction_percent_reached", "value": 30}},
+    {"principalBps": 500, "trigger": {"kind": "construction_percent_reached", "value": 40}},
+    {"principalBps": 500, "trigger": {"kind": "construction_percent_reached", "value": 50}},
+    {"principalBps": 500, "trigger": {"kind": "construction_percent_reached", "value": 60}},
+    {"principalBps": 500, "trigger": {"kind": "construction_percent_reached", "value": 70}},
+    {"principalBps": 3000, "trigger": {"kind": "project_completion"}}
+  ]
+}

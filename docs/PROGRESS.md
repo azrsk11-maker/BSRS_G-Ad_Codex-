@@ -1,3 +1,7 @@
+## All 30 off-plan editorial dispositions · 3 December 2026
+
+[The final six briefs](audit/offplan-specialized-guides-and-schedule-2026-12-03.md) complete the disposition register. The combined isolated exchange round-tripped 28 drafts. Two drafts await exact post-handover terms or plan publication rights. The local Highbury schedule reviewer reconciles the published principal shares and holds dates and amounts for verified unit documents.
+
 ## Eight purchase-check guides and combined off-plan review · 3 December 2026
 
 [The latest eight off-plan guides](audit/offplan-purchase-checks-guides-2026-12-03.md) passed 64 native blocks and eight exact enquiry links. The isolated exchange now covers 24 drafts and preserves the 16 previous imported records. Public placement and the six remaining planning briefs are open.
