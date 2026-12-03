@@ -15,7 +15,7 @@ absolute_path, digest, read_pinned, verify, verify_tree = (
 )
 ARCHIVE_SHA = common["ARCHIVE_SHA"]
 RECEIVER_SHA = "6669cb28e5267a49e061427b736cdbdbad87bee6cbb946e99483d9439f61fa38"
-ROSTER_SHA = "38f45ecbae2a9b9099b525295de1cd985011c6d676e868c0b4819a1054b009ec"
+ROSTER_SHA = "17161ec289ab05e30f2b5d065880574f4bac000c4f687c2720d666db225013bf"
 LAYERS = (
     ("uae", "b492cbfa7c12209222901462cd31d819832229bb6e014e67ea9f8c9b969f52fb", None,
      "BSRE_UAE_RECEIPT_RECOVERY_REVIEW_ENABLED"),
@@ -23,7 +23,7 @@ LAYERS = (
      "BSRE_REGIONAL_RECEIPT_RECOVERY_REVIEW_ENABLED"),
     ("paid", "492d8b6bc88daa42d0b47c88a824311fc3cedebf6cb96a4b154b1c7cb136b0f2", "regional_review_manifest",
      "BSRE_PAID_LOCALE_RECEIPT_RECOVERY_REVIEW_ENABLED"),
-    ("india", "7e2a0ca40ea544ce1b50e3274a7d5d1854ac933af918dcd4cf7be287005ac158", "paid_locale_review_manifest",
+    ("india", "0347ff09d254bda831db319ddbac6b50c5dbb4ecf068c4f6625bfc2365791f72", "paid_locale_review_manifest",
      "BSRE_INDIA_RECEIPT_RECOVERY_REVIEW_ENABLED"),
 )
 RECEIVER = "receiver/Code.gs"

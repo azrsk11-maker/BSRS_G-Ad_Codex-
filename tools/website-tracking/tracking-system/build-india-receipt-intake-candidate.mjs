@@ -70,7 +70,12 @@ export function buildIndiaReceiptIntakeCandidate({plugin, consent, store}) {
     "'uncertain' => $retry ? 1 : 0] + $clicks;\n" + validateScope);
 
   const conflict = String.raw`final class ConsentRevisionConflict extends \DomainException {}`;
-  storeOutput = replaceOnce(storeOutput, conflict, conflict + '\n' + String.raw`final class IndiaReceiptScopeWriteFailed extends \RuntimeException {}`);
+  storeOutput = replaceOnce(storeOutput, conflict, conflict + '\n' + String.raw`final class IndiaReceiptScopeWriteFailed extends \RuntimeException {}
+final class IndiaReceiptCommitUnconfirmed extends \RuntimeException {}`);
+  storeOutput = replaceOnce(storeOutput, 'private function transaction(callable $work) {',
+    'private function transaction(callable $work, int $connection_id = 0) {');
+  storeOutput = replaceOnce(storeOutput, "try { $result = $work(); $this->query('COMMIT'); return $result; }",
+    "try { $result = $work(); $this->query('COMMIT'); }");
   const rollback = String.raw`        catch (\Throwable $e) { $this->db->query('ROLLBACK'); throw $e; }`;
   storeOutput = replaceOnce(storeOutput, rollback, String.raw`        catch (\Throwable $e) {
             $rolled_back = $this->db->query('ROLLBACK');
@@ -78,20 +83,39 @@ export function buildIndiaReceiptIntakeCandidate({plugin, consent, store}) {
                 throw new \RuntimeException('Consent capture rollback unconfirmed.', 0, $e);
             }
             throw $e;
-        }`);
+        }
+        if ($connection_id > 0 && $this->connectionId() !== $connection_id) {
+            throw new IndiaReceiptCommitUnconfirmed('India receipt capture commit unconfirmed.');
+        }
+        return $result;`);
   const originalWriter = '    private function writeCapture(array $capture, bool $lock_choice): array {';
-  storeOutput = replaceOnce(storeOutput, originalWriter, originalWriter + String.raw`
+  storeOutput = replaceOnce(storeOutput, originalWriter, String.raw`    private function connectionId(): int {
+        return filter_var($this->db->get_var('SELECT CONNECTION_ID()'), FILTER_VALIDATE_INT,
+            ['options' => ['min_range' => 1]]) ?: 0;
+    }
+` + originalWriter + String.raw`
         $connection_id = 0;
         if (!$lock_choice && ($capture['_india_receipt_scope'] ?? false) === true
             && function_exists('BSRE\IndiaReceiptRecovery\record_scope')) {
             try {
-                $connection_id = filter_var($this->db->get_var('SELECT CONNECTION_ID()'), FILTER_VALIDATE_INT,
-                    ['options' => ['min_range' => 1]]) ?: 0;
+                $connection_id = $this->connectionId();
             } catch (\Throwable $error) {
                 // A missing connection identity cannot authorize optional recovery.
             }
         }
         try { return $this->writeCaptureTransaction($capture, $lock_choice, $connection_id); }
+        catch (IndiaReceiptCommitUnconfirmed $error) {
+            // WordPress can replay COMMIT on a new connection after the original transaction is lost.
+            $row = $this->row($this->db->prepare("SELECT * FROM {$this->captures} WHERE request_id=%s", $capture['request_id']));
+            if ($row !== null) {
+                if (!hash_equals($row['fingerprint'], $capture['fingerprint'])) throw new \DomainException('REQUEST_ID_CONFLICT');
+                return $row;
+            }
+            $new_connection = $this->connectionId();
+            if ($new_connection === 0 || $new_connection === $connection_id) throw $error;
+            // Confirmed absent. Retry the same capture once, keeping the unique-ID and fresh-marker checks.
+            return $this->writeCaptureTransaction($capture, $lock_choice, $new_connection);
+        }
         catch (IndiaReceiptScopeWriteFailed $error) {
             // A failed optional write may have aborted the InnoDB transaction. Retry only after confirmed rollback.
             return $this->writeCaptureTransaction($capture, $lock_choice, 0);
@@ -104,6 +128,7 @@ export function buildIndiaReceiptIntakeCandidate({plugin, consent, store}) {
   storeOutput = replaceOnce(storeOutput, matchCapture + '\n            return $row;', matchCapture + '\n' + markFreshCapture);
   const transactionStart = '        return $this->transaction(function () use ($capture, $lock_choice) {';
   storeOutput = replaceOnce(storeOutput, transactionStart, '        return $this->transaction(function () use ($capture, $lock_choice, $connection_id) {');
+  storeOutput = replaceOnce(storeOutput, markFreshCapture + '\n        });', markFreshCapture + '\n        }, $connection_id);');
 
   return {plugin: pluginOutput, consent: consentOutput, store: storeOutput};
 }
