@@ -35,7 +35,7 @@ $publishers = [
 $result = [];
 foreach ($scope as $id => $guide) {
     $existingEnquiryLinks = $guide['enquiry_links'] ?? null;
-    if (!preg_match('/^(COMMUNITY|PROJECT|OFF-PLAN|DEVELOPER|INTERNATIONAL|FINANCE)-[0-9]{3}$/D', $id, $identity)) {
+    if (!preg_match('/^(COMMUNITY|PROJECT|OFF-PLAN|DEVELOPER|INTERNATIONAL|FINANCE|READY)-[0-9]{3}$/D', $id, $identity)) {
         throw new RuntimeException('Unexpected private guide identity, route or CTA scope.');
     }
     $parentPattern = match ($identity[1]) {
@@ -44,10 +44,11 @@ foreach ($scope as $id => $guide) {
         'OFF-PLAN', 'FINANCE' => 'investment',
         'DEVELOPER' => 'developers',
         'INTERNATIONAL' => 'international/[a-z0-9-]+',
+        'READY' => 'property',
     };
     $exactEnquiry = match ($identity[1]) {
         'COMMUNITY' => null,
-        'FINANCE' => $resale,
+        'FINANCE', 'READY' => $resale,
         default => $offPlan,
     };
     if (!is_string($guide['route'] ?? null) || !preg_match("~^/$parentPattern/[a-z0-9-]+/$~D", $guide['route'])
@@ -223,6 +224,7 @@ foreach ($scope as $id => $guide) {
         'FINANCE-016' => [...$publishers, 'dlp.dubai.gov.ae'],
         'FINANCE-017' => [...$publishers, 'rulebook.centralbank.ae'],
         'FINANCE-020' => [...$publishers, 'dlp.dubai.gov.ae', 'uaelegislation.gov.ae'],
+        'READY-016', 'READY-017' => [...$publishers, 'dlp.dubai.gov.ae'],
         default => $publishers,
     };
     $primaryReferences = array_values(array_unique(array_filter($referenceMatches[0], static fn ($url) =>
