@@ -95,3 +95,92 @@ class RecommendationInventoryTests(TestCase):
         evidence["changes_made"] = True
         with self.assertRaisesRegex(ValueError, "read-only Real Estate"):
             self.verify(evidence)
+
+
+MANAGER_MASK = (
+    "customerManagerLink.resourceName,customerManagerLink.managerCustomer,"
+    "customerManagerLink.managerLinkId,customerManagerLink.status,customer.id"
+)
+
+
+def manager_link(manager, identity, status):
+    return {
+        "customerManagerLink": {
+            "resourceName": f"customers/{inventory.CUSTOMER}/customerManagerLinks/{manager}~{identity}",
+            "managerCustomer": f"customers/{manager}", "managerLinkId": identity, "status": status,
+        },
+        "customer": {"id": inventory.CUSTOMER},
+    }
+
+
+def manager_capture(*rows):
+    evidence = capture(*rows)
+    evidence.update(schema=inventory.MANAGER_SCHEMA, source=inventory.MANAGER_SOURCE)
+    page = evidence["pages"][0]
+    page["request"] = inventory.prepare_manager_links_request()
+    page["response"]["fieldMask"] = MANAGER_MASK
+    return evidence
+
+
+class DirectManagerLinksTests(TestCase):
+    def verify(self, evidence):
+        result = inventory.verify_manager_links(evidence, "a" * 64, START, now=NOW)
+        self.assertIs(result["activation_authorized"], False)
+        self.assertIs(result["manager_ancestry_verified"], False)
+        self.assertIs(result["complete_account_automation_verified"], False)
+        return result
+
+    def test_active_and_pending_links_are_distinct_from_history(self):
+        result = self.verify(manager_capture(
+            manager_link("1234567890", "1", "ACTIVE"), manager_link("1234567891", "2", "PENDING"),
+            manager_link("1234567890", "3", "INACTIVE"), manager_link("1234567892", "4", "CANCELED"),
+            manager_link("1234567893", "5", "REFUSED"),
+        ))
+        self.assertEqual(result["links_observed"], 5)
+        self.assertEqual(result["active_direct_manager_ids"], ["1234567890"])
+        self.assertEqual(result["pending_direct_manager_ids"], ["1234567891"])
+
+    def test_empty_page_is_observation_only(self):
+        evidence = manager_capture()
+        evidence["pages"][0]["response"] = {"fieldMask": MANAGER_MASK}
+        result = self.verify(evidence)
+        self.assertEqual(result["status"], "DIRECT_MANAGER_LINKS_OBSERVED")
+        self.assertEqual(result["links_observed"], 0)
+        self.assertEqual(result["active_direct_manager_ids"], [])
+
+    def test_second_page_cannot_be_omitted(self):
+        evidence = manager_capture(manager_link("1234567890", "1", "INACTIVE"))
+        first = evidence["pages"][0]
+        first["response"].update(totalResultsCount="2", nextPageToken="second")
+        with self.assertRaisesRegex(ValueError, "pagination is incomplete"):
+            self.verify(evidence)
+        second = deepcopy(first)
+        second["request"]["body"]["pageToken"] = "second"
+        second["response"] = {"fieldMask": MANAGER_MASK, "totalResultsCount": "2",
+                              "results": [manager_link("1234567891", "2", "ACTIVE")]}
+        evidence["pages"].append(second)
+        self.assertEqual(self.verify(evidence)["active_direct_manager_ids"], ["1234567891"])
+
+    def test_mismatched_duplicate_and_unknown_links_are_rejected(self):
+        row = manager_link("1234567890", "1", "ACTIVE")
+        with self.assertRaisesRegex(ValueError, "duplicate manager link"):
+            self.verify(manager_capture(row, deepcopy(row)))
+        row["customerManagerLink"]["managerCustomer"] = "customers/1234567891"
+        with self.assertRaisesRegex(ValueError, "Mismatched or duplicate"):
+            self.verify(manager_capture(row))
+        row["customerManagerLink"]["status"] = "UNKNOWN"
+        with self.assertRaisesRegex(ValueError, "Unexpected manager link identity or status"):
+            self.verify(manager_capture(row))
+        row["customer"]["id"] = "1234567892"
+        with self.assertRaisesRegex(ValueError, "another customer"):
+            self.verify(manager_capture(row))
+
+    def test_requires_current_unfiltered_real_estate_capture(self):
+        evidence = manager_capture()
+        evidence["observed_at_utc"] = "2026-12-03 02:59:59 UTC"
+        with self.assertRaisesRegex(ValueError, "current Dubai-day review window"):
+            self.verify(evidence)
+        evidence["observed_at_utc"] = "2026-12-03 03:04:00 UTC"
+        evidence["pages"][0]["request"]["body"]["query"] += " AND customer_manager_link.status = 'ACTIVE'"
+        with self.assertRaisesRegex(ValueError, "differs from the expected request"):
+            self.verify(evidence)
