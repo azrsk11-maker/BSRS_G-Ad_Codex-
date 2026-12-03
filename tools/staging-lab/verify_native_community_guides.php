@@ -246,6 +246,12 @@ foreach ($scope as $id => $guide) {
         'COMPARISON-EVENT-002' => [...$publishers, 'www.damacgroup.com'],
         'COMPARISON-EVENT-003' => [...$publishers, 'www.binghatti.com', 'feeds.nasdaqdubai.com'],
         'COMPARISON-EVENT-006' => [...$publishers, 'www.select-group.ae'],
+        'COMPARISON-EVENT-007' => [...$publishers, 'baygrove.nakheel.com', 'orla.omniyat.com', 'orlaupdates.omniyat.com'],
+        'COMPARISON-EVENT-008' => [...$publishers, 'nshama.ae', 'www.deyaar.ae'],
+        'COMPARISON-EVENT-009' => [...$publishers, 'www.bhomes.com'],
+        'COMPARISON-EVENT-010' => [...$publishers, 'www.allsoppandallsopp.com'],
+        'COMPARISON-EVENT-011' => [...$publishers, 'help.propertyfinder.ae'],
+        'COMPARISON-EVENT-012' => [...$publishers, 'support.bayut.com', 'www.bayut.com'],
         default => $publishers,
     };
     $primaryReferences = array_values(array_unique(array_filter($referenceMatches[0], static fn ($url) =>
