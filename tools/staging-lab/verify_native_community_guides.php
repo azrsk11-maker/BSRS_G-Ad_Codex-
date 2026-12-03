@@ -190,6 +190,10 @@ foreach ($scope as $id => $guide) {
         'INTERNATIONAL-011' => [...$publishers, 'dlp.dubai.gov.ae', 'www.gov.uk'],
         'INTERNATIONAL-012' => [...$publishers, 'www.gov.uk', 'www.mashreq.com'],
         'INTERNATIONAL-013' => [...$publishers, 'www.bankofengland.co.uk', 'www.fca.org.uk', 'www.gov.uk'],
+        'INTERNATIONAL-016' => [...$publishers, 'cs.mfa.gov.cn', 'www.mofa.gov.ae'],
+        'INTERNATIONAL-017' => [...$publishers, 'www.safe.gov.cn'],
+        'INTERNATIONAL-018' => [...$publishers, 'www.moneysense.gov.sg'],
+        'INTERNATIONAL-019' => [...$publishers, 'centralbank.ae', 'www.moneysense.gov.sg'],
         'INTERNATIONAL-020' => [...$publishers, 'smart.eaa.org.hk'],
         'INTERNATIONAL-021' => [...$publishers, 'www.hkma.gov.hk'],
         'INTERNATIONAL-022' => [...$publishers, 'www.ecb.europa.eu'],
@@ -197,6 +201,7 @@ foreach ($scope as $id => $guide) {
             'www.mofa.gov.ae'],
         'INTERNATIONAL-024' => [...$publishers, 'centralbank.ae', 'bruessel.diplo.de',
             'www.gesetze-im-internet.de', 'www.impots.gouv.fr'],
+        'INTERNATIONAL-026' => [...$publishers, 'www.irs.gov'],
         default => $publishers,
     };
     $primaryReferences = array_values(array_unique(array_filter($referenceMatches[0], static fn ($url) =>
