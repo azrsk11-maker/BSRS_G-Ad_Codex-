@@ -10,11 +10,13 @@ on:
       - 'tools/staging-lab/fixtures/bsre-enquiries/includes/protocol.php'
       - 'tools/staging-lab/fixtures/receiver-v2/Code.gs'
       - 'tools/staging-lab/receiver-lab.mjs'
+      - 'tools/staging-lab/derive-receiver-stale-attempt.mjs'
       - 'tools/website-tracking/tracking-system/bsre-uae-receipt-recovery.php'
       - 'tools/website-tracking/tracking-system/bsre-uae-receipt-recovery.test.php'
       - 'tools/website-tracking/tracking-system/build-reload-guard-candidate.mjs'
       - 'tools/website-tracking/tracking-system/build-receipt-client-candidate.mjs'
       - 'tools/website-tracking/tracking-system/build-receipt-status-candidate.mjs'
+      - 'tools/website-tracking/tracking-system/build-receipt-status-narrow-read-candidate.mjs'
       - 'tools/website-tracking/tracking-system/build-regional-receipt-client-candidate.mjs'
       - 'tools/website-tracking/tracking-system/build-regional-receipt-client-candidate.test.mjs'
       - 'tools/website-tracking/tracking-system/build-regional-receipt-mount-candidate.mjs'
@@ -36,6 +38,7 @@ on:
       - 'tools/website-tracking/tracking-system/receipt-status.php'
       - 'tools/website-tracking/tracking-system/receipt-status.test.php'
       - 'tools/website-tracking/tracking-system/receipt-status-candidate.test.mjs'
+      - 'tools/website-tracking/tracking-system/receipt-status-narrow-read-candidate.test.mjs'
       - 'tools/website-tracking/tracking-system/regional-receipt-recovery-wordpress.php'
       - 'tools/website-tracking/tracking-system/regional-receipt-recovery.test.php'
       - 'tools/website-tracking/tracking-system/bsre-regional-receipt-recovery.php'
@@ -59,7 +62,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Verify public client and receiver fixtures
-        run: node --test lead-retry-fixture.test.mjs receipt-status-candidate.test.mjs
+        run: node --test lead-retry-fixture.test.mjs receipt-status-candidate.test.mjs receipt-status-narrow-read-candidate.test.mjs
       - name: Verify PHP proof and status contracts
         run: |
           php -l receipt-recovery-wordpress.php

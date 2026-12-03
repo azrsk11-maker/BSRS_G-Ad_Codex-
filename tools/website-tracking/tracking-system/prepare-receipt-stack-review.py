@@ -5,6 +5,7 @@ from io import BytesIO
 import json
 from pathlib import Path, PurePosixPath
 from runpy import run_path
+import subprocess
 from zipfile import ZipFile
 
 
@@ -16,6 +17,8 @@ absolute_path, digest, read_pinned, verify, verify_tree = (
 ARCHIVE_SHA = common["ARCHIVE_SHA"]
 RECEIVER_SHA = "6669cb28e5267a49e061427b736cdbdbad87bee6cbb946e99483d9439f61fa38"
 ROSTER_SHA = "17161ec289ab05e30f2b5d065880574f4bac000c4f687c2720d666db225013bf"
+QUARANTINE_MANIFEST_SHA = "1d75666618f1bed30007de7015f80c6a60fabc48d7c8410fbb9fc64b3c870f82"
+QUARANTINE_ROSTER_SHA = "6cedac602dbcd121cf47de7beb611accc053a871574e5769dab9b709530e6878"
 LAYERS = (
     ("uae", "b492cbfa7c12209222901462cd31d819832229bb6e014e67ea9f8c9b969f52fb", None,
      "BSRE_UAE_RECEIPT_RECOVERY_REVIEW_ENABLED"),
@@ -28,6 +31,13 @@ LAYERS = (
 )
 RECEIVER = "receiver/Code.gs"
 LOOKUP_FLAG = "BSRE_RECEIPT_STATUS_ENABLED"
+RECEIVER_FORWARD = "review/" + RECEIVER
+RECEIVER_INVERSE = "rollback/" + RECEIVER
+NARROW_STATUS = """
+import {readFileSync} from 'node:fs';
+import {buildReceiptStatusNarrowReadCandidate} from './build-receipt-status-narrow-read-candidate.mjs';
+process.stdout.write(buildReceiptStatusNarrowReadCandidate(readFileSync(0)));
+"""
 
 
 def valid_member(name):
@@ -98,7 +108,20 @@ def compose(base, layers):
     return current, records
 
 
-def build(stock_archive, layer_dirs):
+def receiver_refinement(uae_layer, review_dir):
+    quarantine = read_layer(absolute_path(review_dir), QUARANTINE_MANIFEST_SHA, None, None)
+    if quarantine.keys() != uae_layer.keys() or any(
+        quarantine[name] != contents for name, contents in uae_layer.items() if name != RECEIVER_FORWARD
+    ):
+        raise ValueError("Outbox review changes members outside the forward receiver")
+    narrowed = subprocess.run(
+        ["node", "--input-type=module", "-e", NARROW_STATUS], cwd=HERE, input=quarantine[RECEIVER_FORWARD],
+        capture_output=True, timeout=15, check=True,
+    ).stdout
+    return {RECEIVER_FORWARD: narrowed, RECEIVER_INVERSE: uae_layer[RECEIVER_FORWARD]}
+
+
+def build(stock_archive, layer_dirs, outbox_review=None):
     if len(layer_dirs) != len(LAYERS):
         raise ValueError("Exactly four reviewed layers are required")
     stock = read_pinned(absolute_path(stock_archive), ARCHIVE_SHA)
@@ -113,14 +136,20 @@ def build(stock_archive, layer_dirs):
     for (name, pin, predecessor, _), directory in zip(LAYERS, layer_dirs, strict=True):
         layers.append((name, read_layer(absolute_path(directory), pin, predecessor, previous_pin)))
         previous_pin = pin
-    original_receiver = layers[0][1]["rollback/" + RECEIVER]
+    original_receiver = layers[0][1][RECEIVER_INVERSE]
     if digest(original_receiver) != RECEIVER_SHA:
         raise ValueError("Receiver rollback differs from saved Version 2")
     base[RECEIVER] = original_receiver
+    extra_inputs = {}
+    expected_roster = ROSTER_SHA
+    if outbox_review is not None:
+        layers.append(("receiver_outbox_and_narrow_status", receiver_refinement(layers[0][1], outbox_review)))
+        extra_inputs["receiver_outbox_review_manifest"] = QUARANTINE_MANIFEST_SHA
+        expected_roster = QUARANTINE_ROSTER_SHA
     combined, records = compose(base, layers)
     roster = {name: digest(contents) for name, contents in combined.items()}
     roster_sha = digest(json.dumps(roster, sort_keys=True, separators=(",", ":")).encode("utf-8"))
-    if roster_sha != ROSTER_SHA:
+    if roster_sha != expected_roster:
         raise ValueError("Combined review layout differs from the independent exact audit")
     added = sorted(combined.keys() - base.keys())
     replaced = sorted(name for name in base if base[name] != combined[name])
@@ -137,6 +166,7 @@ def build(stock_archive, layer_dirs):
             "wordpress_archive": ARCHIVE_SHA,
             "receiver_version_2": RECEIVER_SHA,
             **{name + "_review_manifest": pin for name, pin, _, _ in LAYERS},
+            **extra_inputs,
         },
         "combined_roster_sha256": roster_sha,
         "combined_roster": roster,
@@ -168,9 +198,10 @@ def main():
         parser.add_argument(name + "_review", type=Path)
     parser.add_argument("output", type=absolute_path)
     parser.add_argument("--verify", action="store_true")
+    parser.add_argument("--outbox-review", type=Path)
     args = parser.parse_args()
     try:
-        files = build(args.wordpress_archive, [getattr(args, name + "_review") for name, _, _, _ in LAYERS])
+        files = build(args.wordpress_archive, [getattr(args, name + "_review") for name, _, _, _ in LAYERS], args.outbox_review)
         if args.verify:
             verify(args.output, files)
         else:
@@ -180,7 +211,7 @@ def main():
                 path.parent.mkdir(parents=True, exist_ok=True)
                 with path.open("xb") as stream:
                     stream.write(contents)
-    except (OSError, ValueError) as error:
+    except (OSError, ValueError, subprocess.SubprocessError) as error:
         parser.exit(1, f"{error}\n")
     print(json.dumps({"review_files": len(files) - 1, "manifest_sha256": digest(files["MANIFEST.json"]),
                       "deployment_authorized": False}))

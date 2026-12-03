@@ -1,3 +1,7 @@
+## Combined outbox and receipt-status review · 4 December 2026
+
+The held package combines the current India receipt recovery overlay with selective Sheet reads and quarantine for invalid outbox timestamps. The new package changes one forward receiver file and preserves all six original inverse files. A paired four-scenario replay at 345 synthetic rows reduced read volume per successful status lookup from 8,996 cells to 377. It retained the same mock sends and pending counts. The exact signed wire recovered one receipt without replaying intake. Hosted workload and independent review remain open.
+
 ## India English receipt commit recovery · 4 December 2026
 
 The opt-in India capture now checks its database connection after commit. On a connection change it reads back the original request ID and body fingerprint. A durable capture is reused, a confirmed absent capture can be staged once more, and an unavailable readback leaves ordinary intake in its existing unmeasured path. The fixture reproduced a successful-looking commit with no durable capture and passed all 23 cases after the change. The revised 28-file overlay rebuilds and verifies with one changed forward member and the same inverse. [WordPress query reconnect behavior](https://developer.wordpress.org/reference/classes/wpdb/query/)

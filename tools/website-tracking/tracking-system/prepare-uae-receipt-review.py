@@ -27,6 +27,7 @@ SIDECAR = {
 MOUNT = "review/wordpress-plugin/"
 SIDECAR_ROOT = "review/wordpress-sidecar/"
 STATUS = "review/receiver/Code.gs"
+STATUS_WITH_QUARANTINE_SHA = "31a7f8fee44e713367ffc71f0128bed1a3eccce83febdb485ec75e17728a6882"
 DERIVED = {
     MOUNT + PARENT: "263752bf8a79e8c317a9af3a8cb5b1dd4c70480225e8c3619143ef6ce4b4a3a2",
     MOUNT + PRESENTATION: "8c1e03f99c1719ecf2e5c214d41ccef976daba978a9cd959dc40e83739e5bb3a",
@@ -45,7 +46,7 @@ const mount = buildUaeReceiptMountCandidate({parent: bytes('parent'), presentati
 const outputs = {
   ...mount,
   client: buildReceiptClientCandidate(bytes('client')),
-  status: buildReceiptStatusCandidate(bytes('receiver')),
+  status: buildReceiptStatusCandidate(bytes('receiver'), {quarantineInvalidAttempts: inputs.quarantine_invalid_attempts}),
 };
 process.stdout.write(JSON.stringify(Object.fromEntries(
   Object.entries(outputs).map(([key, value]) => [key, Buffer.from(value).toString('base64')])
@@ -65,7 +66,7 @@ def read_pinned(path, expected):
     return content
 
 
-def build(stock_zip, receiver_path):
+def build(stock_zip, receiver_path, quarantine_invalid_attempts=False):
     stock = read_pinned(stock_zip, ARCHIVE_SHA)
     receiver = read_pinned(receiver_path, RECEIVER_SHA)
     with ZipFile(BytesIO(stock)) as archive:
@@ -74,10 +75,12 @@ def build(stock_zip, receiver_path):
         client = archive.read("bsre-enquiries/" + CLIENT)
 
     inputs = {"parent": parent, "presentation": presentation, "client": client, "receiver": receiver}
+    encoded_inputs = {key: b64encode(content).decode("ascii") for key, content in inputs.items()}
+    encoded_inputs["quarantine_invalid_attempts"] = quarantine_invalid_attempts
     result = subprocess.run(
         ["node", "--input-type=module", "-e", NODE],
         cwd=HERE, check=True, timeout=15, capture_output=True,
-        input=json.dumps({key: b64encode(content).decode("ascii") for key, content in inputs.items()}).encode("ascii"),
+        input=json.dumps(encoded_inputs).encode("ascii"),
     )
     derived = json.loads(result.stdout)
     outputs = {
@@ -86,7 +89,8 @@ def build(stock_zip, receiver_path):
         MOUNT + RECOVERY_CLIENT: b64decode(derived["client"], validate=True),
         STATUS: b64decode(derived["status"], validate=True),
     }
-    if {name: digest(content) for name, content in outputs.items()} != DERIVED:
+    expected = DERIVED | {STATUS: STATUS_WITH_QUARANTINE_SHA} if quarantine_invalid_attempts else DERIVED
+    if {name: digest(content) for name, content in outputs.items()} != expected:
         raise ValueError("Review output differs from the tested recovery candidates")
     outputs[SIDECAR_ROOT + LOADER] = read_pinned(HERE / LOADER, LOADER_SHA)
     for name, pin in SIDECAR.items():
@@ -115,6 +119,9 @@ def build(stock_zip, receiver_path):
             "restore_source_from": "rollback/receiver/Code.gs",
         },
     }
+    if quarantine_invalid_attempts:
+        manifest["schema"] = "bsre.offplan.uae-receipt-recovery-review.v3"
+        manifest["quarantine_invalid_attempts"] = True
     outputs["MANIFEST.json"] = (json.dumps(manifest, indent=2, sort_keys=True) + "\n").encode("utf-8")
     return outputs
 
@@ -124,10 +131,12 @@ def main():
     parser.add_argument("wordpress_archive", type=Path)
     parser.add_argument("receiver_version_2", type=Path)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--quarantine-invalid-attempts", action="store_true",
+                        help="derive the separate status receiver with the outbox attempt guard")
     parser.add_argument("--verify", action="store_true")
     args = parser.parse_args()
     try:
-        files = build(args.wordpress_archive, args.receiver_version_2)
+        files = build(args.wordpress_archive, args.receiver_version_2, args.quarantine_invalid_attempts)
         if args.verify:
             observed = {path.relative_to(args.output).as_posix()
                         for path in args.output.rglob("*") if path.is_file()}
