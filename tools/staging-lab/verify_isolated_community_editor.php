@@ -210,6 +210,10 @@ $registeredResaleRoutes = [
     'COMMERCIAL-001' => '/property/business-bay-office-purchase-research/',
     'COMMERCIAL-002' => '/property/difc-office-ownership-research/',
     'COMMERCIAL-003' => '/property/jumeirah-lakes-towers-office-research/',
+    'COMMERCIAL-004' => '/property/business-bay-retail-unit-research/',
+    'COMMERCIAL-005' => '/property/dubai-south-warehouse-research/',
+    'COMMERCIAL-006' => '/property/al-quoz-industrial-property-research/',
+    'COMMERCIAL-007' => '/property/dubai-showroom-property-research/',
     'COMMERCIAL-008' => '/property/dubai-whole-floor-office-purchase-research/',
 ];
 $enquiryStage = $resaleOnly ? 'resale' : 'off-plan';
