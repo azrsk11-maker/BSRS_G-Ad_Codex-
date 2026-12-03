@@ -9,7 +9,7 @@ from ads_search_pages import complete_rows, search_request
 from check_ads_settings_readback import pinned_capture, require
 from check_official_ads_readback import ACCOUNT, ACTION, ACTION_FIELDS, CUSTOMER, check_action, checked_plan
 from check_offplan_ad_destinations import DUBAI, capture_time, valid_digest
-from release_review_ads import planned_scope
+from release_review_ads import planned_scope, read_time
 
 
 DOCUMENT = "ads_conversion_goals"
@@ -99,7 +99,7 @@ def verify_conversion_goals(documents, pins, ads, *, not_before, now):
             and valid_digest(pins[DOCUMENT]) and capture["changes_made"] is False
             and ads["selected_markets"] == sorted(scope["markets"]), "Conversion goal evidence does not match the reviewed Ads scope")
     observed_at = capture_time(capture["observed_at_utc"])
-    require(not_before <= capture_time(ads["latest_readback_utc"]) <= observed_at <= now
+    require(not_before <= read_time(ads["latest_readback_utc"], allow_milliseconds=True) <= observed_at <= now
             and not_before.astimezone(DUBAI).date() == now.astimezone(DUBAI).date(),
             "Conversion goals need a current selected-campaign readback")
     requests = prepare(scope)

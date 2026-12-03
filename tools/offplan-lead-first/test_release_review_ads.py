@@ -12,7 +12,8 @@ import check_offplan_ad_destinations as destinations
 import check_staffed_schedules as schedules
 import test_offplan_activation_scope as activation_fixture
 from release_review_ads import (
-    ADS_RECEIPT_DOCUMENTS, BUDGET_SCHEMA, BUDGET_SOURCE, check_staged, verify_ads_evidence,
+    ADS_RECEIPT_DOCUMENTS, BUDGET_SCHEMA, BUDGET_SOURCE, EXCLUSIONS_VIEW_SOURCE, LOCATIONS_VIEW_SOURCE,
+    check_staged, verify_ads_evidence,
 )
 from release_review_budget_search import PAUSED_BUDGET_SEARCH, SCHEMA, SOURCE, prepare_budget_request
 
@@ -45,6 +46,12 @@ def native_budget_fixture(summary, *, enabled_ids=()):
     }
     summary["source_evidence_sha256"] = pin(capture)
     return capture
+
+
+def location_view_fixture(account, source, rows):
+    return {"source": source, "account_id": account, "campaign_filter": "All", "campaign_status": "All",
+            "ad_group_status": "All", "other_filters": [], "captured_at_utc": utc("19:03:30"),
+            "view_total": len(rows), "rows": rows}
 
 
 def evidence(*countries, protected_child_at=None, include_ad_capture=False):
@@ -111,8 +118,16 @@ def evidence(*countries, protected_child_at=None, include_ad_capture=False):
     detail_by_parent = {
         row["campaign_id"]: row for row in settings["campaigns"] if row["campaign_id"] in selected_campaigns
     }
-    campaign_details = {"schema": "bsre.offplan.campaign-detail-readback.v1", "account_id": fixture.account,
-                        "scope_sha256": pin(scope), "settings_capture_sha256": pin(settings), "campaigns": {}}
+    locations = [{"campaign_name": row["campaign_name"], "name": row["location_display"]}
+                 for row in settings["campaigns"][:5]]
+    exclusions = [{"campaign_name": row["campaign_name"], "name": name}
+                  for row in detail_by_parent.values() for name in ("Bangladesh", "Pakistan")]
+    campaign_details = {"schema": "bsre.offplan.campaign-detail-readback.v2", "account_id": fixture.account,
+                        "scope_sha256": pin(scope), "settings_capture_sha256": pin(settings), "campaigns": {},
+                        "geography": {
+                            "locations": location_view_fixture(fixture.account, LOCATIONS_VIEW_SOURCE, locations),
+                            "exclusions": location_view_fixture(fixture.account, EXCLUSIONS_VIEW_SOURCE, exclusions),
+                        }}
     for country, market in selected.items():
         row = detail_by_parent[market["campaign_id"]]
         campaign_details["campaigns"][country] = {
@@ -195,7 +210,8 @@ class RollbackBudgetProofTests(TestCase):
                 response = native["pages"][0]["response"]
                 rows = response["results"]
                 if change == "extra_attachment":
-                    legacy = next(row for row in self.current["campaigns"] if "campaign_name" not in row
+                    assigned_ids = {row["campaign"]["id"] for row in rows}
+                    legacy = next(row for row in self.current["campaigns"] if row["campaign_id"] not in assigned_ids
                                   and row["campaign_state"] == "Paused")
                     extra = deepcopy(rows[0])
                     extra["campaign"]["id"] = legacy["campaign_id"]
@@ -557,3 +573,65 @@ class ReleaseAdsTests(TestCase):
                 details["campaigns"]["DE"]["captured_at_utc"] = utc(changed)
                 with self.assertRaisesRegex(ValueError, "^ADS_READBACK_WINDOW_INVALID$"):
                     self.verify(documents, {**self.pins, "ads_campaign_details": pin(details)})
+
+    def test_complete_native_location_views_preserve_legacy_rows_outside_selected_scope(self):
+        documents = evidence("AE", "DE", "FR", "IN", "TW")
+        details = documents["ads_campaign_details"]
+        locations, exclusions = details["geography"].values()
+        legacy = documents["ads_account_settings"]["campaigns"][-1]["campaign_name"]
+        locations["rows"].extend([{"campaign_name": legacy, "name": "Dubai"}] * 2)
+        taiwan = next(row for row in locations["rows"] if row["name"] == "Taiwan")
+        taiwan.update(target_type="Region", criterion_id="2158")
+        exclusions["rows"].extend([{"campaign_name": legacy, "name": "Dubai"}] * 2)
+        for view in (locations, exclusions):
+            view["view_total"] = len(view["rows"])
+        result = self.verify(documents, {name: pin(value) for name, value in documents.items()})
+        self.assertEqual(result["selected_markets"], ["AE", "DE", "FR", "IN", "TW"])
+
+    def test_location_inventory_must_match_each_selected_campaign(self):
+        for table, update in (
+            ("locations", {"name": "France"}),
+            ("locations", {"criterion_id": "2250"}),
+            ("locations", {"target_type": "City"}),
+            ("locations", {"campaign_name": "Unobserved campaign"}),
+            ("locations", {"campaign_name": self.documents["ads_campaign_details"]["campaigns"]["DE"]["campaign_name"]}),
+            ("exclusions", {"name": "France"}),
+            ("exclusions", {"criterion_id": "2250"}),
+        ):
+            with self.subTest(table=table, update=update):
+                documents = deepcopy(self.documents)
+                details = documents["ads_campaign_details"]
+                details["geography"][table]["rows"][0].update(update)
+                with self.assertRaisesRegex(ValueError, "^ADS_CAMPAIGN_GEOGRAPHY_INVALID$"):
+                    self.verify(documents, {**self.pins, "ads_campaign_details": pin(details)})
+
+    def test_location_inventory_rejects_any_extra_selected_location_or_exclusion(self):
+        for table, name in (("locations", "Bangladesh"), ("locations", "United Arab Emirates"),
+                            ("exclusions", "Bangladesh"), ("exclusions", "Dubai")):
+            with self.subTest(table=table, location=name):
+                documents = deepcopy(self.documents)
+                details = documents["ads_campaign_details"]
+                view = details["geography"][table]
+                view["rows"].append({"campaign_name": details["campaigns"]["AE"]["campaign_name"], "name": name})
+                view["view_total"] = len(view["rows"])
+                with self.assertRaisesRegex(ValueError, "^ADS_CAMPAIGN_GEOGRAPHY_INVALID$"):
+                    self.verify(documents, {**self.pins, "ads_campaign_details": pin(details)})
+
+    def test_both_location_views_must_be_complete_unfiltered_and_current(self):
+        for table in ("locations", "exclusions"):
+            for field, value, expected in (
+                ("view_total", 100, "ADS_CAMPAIGN_GEOGRAPHY_INVALID"),
+                ("account_id", "000-000-0000", "ADS_CAMPAIGN_GEOGRAPHY_INVALID"),
+                ("campaign_filter", "Current campaign", "ADS_CAMPAIGN_GEOGRAPHY_INVALID"),
+                ("campaign_status", "Enabled", "ADS_CAMPAIGN_GEOGRAPHY_INVALID"),
+                ("ad_group_status", "Enabled", "ADS_CAMPAIGN_GEOGRAPHY_INVALID"),
+                ("other_filters", ["contains"], "ADS_CAMPAIGN_GEOGRAPHY_INVALID"),
+                ("captured_at_utc", utc("18:59:59"), "ADS_READBACK_WINDOW_INVALID"),
+                ("captured_at_utc", utc("19:04:01"), "ADS_READBACK_WINDOW_INVALID"),
+            ):
+                with self.subTest(table=table, field=field, expected=expected):
+                    documents = deepcopy(self.documents)
+                    details = documents["ads_campaign_details"]
+                    details["geography"][table][field] = value
+                    with self.assertRaisesRegex(ValueError, f"^{expected}$"):
+                        self.verify(documents, {**self.pins, "ads_campaign_details": pin(details)})

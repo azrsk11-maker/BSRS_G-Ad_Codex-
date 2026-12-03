@@ -56,7 +56,7 @@ def fixture(*, release=R7_RELEASE):
         "selected_average_daily_budget_aed": 1350,
     }
     pins = {"authority": "b" * 64, "staffing_capacity": "7" * 64, "ads_staged": "c" * 64,
-            "ads_destinations": "d" * 64, "ads_schedule": "f" * 64}
+            "ads_destinations": "d" * 64, "ads_schedule": "f" * 64, "ads_campaign_details": "8" * 64}
     authority = {
         **deepcopy(ads),
         "schema": AUTHORITY_SCHEMA,
@@ -103,6 +103,7 @@ def fixture(*, release=R7_RELEASE):
             "staged_receipt_sha256": pins["ads_staged"],
             "settings_capture_sha256": "e" * 64,
             "destination_receipt_sha256": pins["ads_destinations"],
+            "campaign_details_sha256": pins["ads_campaign_details"],
             "inherited_assets_review_ref": "private:synthetic-assets",
             "negative_scope_review_ref": "private:synthetic-negatives",
             "url_override_review_ref": "private:synthetic-overrides",
@@ -115,6 +116,8 @@ def fixture(*, release=R7_RELEASE):
         "rsa_and_destination_format_verified": True,
     }
     ads["schedule_receipt_sha256"] = pins["ads_schedule"]
+    ads["campaign_details_sha256"] = pins["ads_campaign_details"]
+    ads["campaign_details_observed_at_utc"] = "2026-11-30T06:29:59.999Z"
     documents = {
         "authority": authority,
         "staffing_capacity": capacity_fixture(authority, pins["authority"]),
@@ -261,6 +264,7 @@ class AuthorityEvidenceTests(unittest.TestCase):
             (self.documents["ads_destinations"], "latest_ad_readback_utc"),
             (self.documents["ads_schedule"]["weekly_detail_evidence"], "captured_at_utc"),
             (self.ads, "schedule_search_observed_at_utc"),
+            (self.ads, "campaign_details_observed_at_utc"),
         )
         self.ads["schedule_search_observed_at_utc"] = self.authority["observed_at_utc"]
         self.ads["latest_readback_utc"] = "2026-11-30 06:45:00 UTC"
@@ -332,8 +336,9 @@ class AuthorityEvidenceTests(unittest.TestCase):
         del self.authority["market_reviews"]["DE"]["disclosure_review_ref"]
         self.held(MARKET_HOLD)
 
-    def test_ads_effective_review_must_bind_both_receipts_and_underlying_settings(self):
-        for field in ("staged_receipt_sha256", "settings_capture_sha256", "destination_receipt_sha256"):
+    def test_ads_effective_review_must_bind_the_receipts_and_underlying_settings(self):
+        for field in ("staged_receipt_sha256", "settings_capture_sha256", "destination_receipt_sha256",
+                      "campaign_details_sha256"):
             with self.subTest(field=field):
                 old = self.authority["ads_review"][field]
                 self.authority["ads_review"][field] = "f" * 64
@@ -341,6 +346,13 @@ class AuthorityEvidenceTests(unittest.TestCase):
                 self.authority["ads_review"][field] = old
         self.authority["ads_review"]["negative_scope_review_ref"] = ""
         self.held(ADS_HOLD)
+
+    def test_ads_review_cannot_use_other_campaign_details_or_predate_milliseconds(self):
+        self.ads["campaign_details_sha256"] = "9" * 64
+        self.held(ADS_HOLD)
+        self.ads["campaign_details_sha256"] = self.pins["ads_campaign_details"]
+        self.ads["campaign_details_observed_at_utc"] = "2026-11-30T06:30:00.001Z"
+        self.held(TIME_HOLD)
 
 
 if __name__ == "__main__":
