@@ -69,24 +69,40 @@ jobs:
             *'[bsre-host-browser-probe]'*) python3 -B tools/staging-lab/host_browser_prerequisites.py ;;
             *) echo 'Host browser probe not requested; browser acceptance remains unverified.' ;;
           esac
-      - name: Build official dependencies without executing WordPress
-        run: docker build --pull --file tools/staging-lab/Dockerfile --tag bsre-isolated-lab .
-      - name: Run non-root CLI lab with kernel network isolation
+      - name: Build and run both non-root CLI labs with kernel network isolation
+        shell: bash
         run: |
-          docker image inspect bsre-isolated-lab --format 'Image={{.Id}}'
-          docker create --name bsre-isolated-lab --network none --read-only --cap-drop ALL --security-opt no-new-privileges --memory 1g --cpus 2 --pids-limit 128 --tmpfs /tmp:rw,noexec,nosuid,size=512m,mode=1777 bsre-isolated-lab
-          docker inspect bsre-isolated-lab --format 'Network={{.HostConfig.NetworkMode}} ReadOnly={{.HostConfig.ReadonlyRootfs}} User={{.Config.User}} CapDrop={{json .HostConfig.CapDrop}} Security={{json .HostConfig.SecurityOpt}} Binds={{json .HostConfig.Binds}} Mounts={{json .Mounts}}'
-          docker start --attach bsre-isolated-lab
-          test "$(docker inspect bsre-isolated-lab --format '{{.State.ExitCode}}')" = 0
-      - name: Build pinned optional MariaDB 11.8.9 profile
-        run: docker build --pull --build-arg BSRE_DB_PROFILE=mariadb-11.8.9 --file tools/staging-lab/Dockerfile --tag bsre-isolated-lab-11-8 .
-      - name: Run MariaDB 11.8.9 parity with the same isolation and complete lab
-        run: |
-          docker image inspect bsre-isolated-lab-11-8 --format 'Image={{.Id}}'
-          docker create --name bsre-isolated-lab-11-8 --network none --read-only --cap-drop ALL --security-opt no-new-privileges --memory 1g --cpus 2 --pids-limit 128 --tmpfs /tmp:rw,noexec,nosuid,size=512m,mode=1777 bsre-isolated-lab-11-8
-          docker inspect bsre-isolated-lab-11-8 --format 'Network={{.HostConfig.NetworkMode}} ReadOnly={{.HostConfig.ReadonlyRootfs}} User={{.Config.User}} CapDrop={{json .HostConfig.CapDrop}} Security={{json .HostConfig.SecurityOpt}} Binds={{json .HostConfig.Binds}} Mounts={{json .Mounts}}'
-          docker start --attach bsre-isolated-lab-11-8
-          test "$(docker inspect bsre-isolated-lab-11-8 --format '{{.State.ExitCode}}')" = 0
+          logs="$(mktemp -d "$RUNNER_TEMP/bsre-lab-profiles.XXXXXX")"
+          run_profile() {
+            docker inspect "$1" --format 'Network={{.HostConfig.NetworkMode}} ReadOnly={{.HostConfig.ReadonlyRootfs}} User={{.Config.User}} CapDrop={{json .HostConfig.CapDrop}} Security={{json .HostConfig.SecurityOpt}} Binds={{json .HostConfig.Binds}} Mounts={{json .Mounts}}'
+            docker start --attach "$1"
+            test "$(docker inspect "$1" --format '{{.State.ExitCode}}')" = 0
+            docker inspect "$1" --format 'Profile={{.Name}} StartedAt={{.State.StartedAt}} FinishedAt={{.State.FinishedAt}}'
+          }
+          (
+            docker build --progress=plain --pull --file tools/staging-lab/Dockerfile --tag bsre-isolated-lab .
+            docker image inspect bsre-isolated-lab --format 'Image={{.Id}}'
+            docker create --name bsre-isolated-lab --network none --read-only --cap-drop ALL --security-opt no-new-privileges --memory 1g --cpus 2 --pids-limit 128 --tmpfs /tmp:rw,noexec,nosuid,size=512m,mode=1777 bsre-isolated-lab
+            run_profile bsre-isolated-lab
+          ) > "$logs/bookworm" 2>&1 &
+          bookworm_pid=$!
+          (
+            docker build --progress=plain --pull --build-arg BSRE_DB_PROFILE=mariadb-11.8.9 --file tools/staging-lab/Dockerfile --tag bsre-isolated-lab-11-8 .
+            docker image inspect bsre-isolated-lab-11-8 --format 'Image={{.Id}}'
+            docker create --name bsre-isolated-lab-11-8 --network none --read-only --cap-drop ALL --security-opt no-new-privileges --memory 1g --cpus 2 --pids-limit 128 --tmpfs /tmp:rw,noexec,nosuid,size=512m,mode=1777 bsre-isolated-lab-11-8
+            run_profile bsre-isolated-lab-11-8
+          ) > "$logs/mariadb-11-8" 2>&1 &
+          mariadb_pid=$!
+          bookworm_exit=0
+          mariadb_exit=0
+          # Keep each profile's build and native receipts together in the original profile order.
+          printf '%s\n' 'Profiles run concurrently. Complete output is emitted in profile order.'
+          wait "$bookworm_pid" || bookworm_exit=$?
+          cat "$logs/bookworm" || bookworm_exit=$?
+          wait "$mariadb_pid" || mariadb_exit=$?
+          cat "$logs/mariadb-11-8" || mariadb_exit=$?
+          printf 'Profile exit status bookworm=%s mariadb-11.8.9=%s\n' "$bookworm_exit" "$mariadb_exit"
+          test "$bookworm_exit" -eq 0 && test "$mariadb_exit" -eq 0
       - name: Remove disposable container and synthetic tmpfs
         if: always()
         run: docker rm --force bsre-isolated-lab bsre-isolated-lab-11-8 >/dev/null 2>&1 || true
