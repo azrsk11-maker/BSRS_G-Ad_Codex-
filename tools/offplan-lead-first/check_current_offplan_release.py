@@ -16,7 +16,7 @@ from check_offplan_ad_destinations import DUBAI, verify as verify_ad_destination
 from check_offplan_url_options import SCHEMA_V2 as URL_OPTIONS_V2, verify as verify_url_options
 from release_review_ads import (
     ADS_DOCUMENTS, PAUSED_SCHEDULE_SEARCH, STAGED_CHILDREN_DOCUMENT, check_budget_assignments,
-    latest_campaign_detail_time, planned_scope, verify_ads_evidence,
+    latest_campaign_detail_time, planned_scope, read_time as read_ads_time, verify_ads_evidence,
 )
 from release_review_assets import DOCUMENT as INHERITED_ASSETS_DOCUMENT, verify_inherited_assets
 from release_review_authority import AUTHORITY_DOCUMENTS, check_ads_review, verify_authority_evidence
@@ -152,7 +152,10 @@ def instant(value):
             continue
         if observed.strftime(layout) == value:
             return observed
-    raise ValueError("An exact UTC timestamp is required")
+    try:
+        return read_ads_time(value, allow_milliseconds=True)
+    except ValueError:
+        raise ValueError("An exact UTC timestamp is required") from None
 
 
 def read_manifest(path, approved_review_sha256, now):
@@ -430,7 +433,8 @@ def verify_archived_postlaunch(documents, pins, ads, *, not_before, now, route, 
         check_ads_review(authority["ads_review"], documents, pins, asset_evidence=assets)
         assets_at = instant(assets["latest_readback_utc"])
         authority_at = instant(authority["observed_at_utc"])
-        require(assets_at < serving_window and assets_at <= authority_at <= serving_window)
+        details_at = instant(ads["campaign_details_observed_at_utc"])
+        require(assets_at < serving_window and max(assets_at, details_at) <= authority_at <= serving_window)
         if "schedule_search_observed_at_utc" in ads:
             require(instant(ads["schedule_search_observed_at_utc"]) <= authority_at)
     hosted = verify_hosted_evidence(

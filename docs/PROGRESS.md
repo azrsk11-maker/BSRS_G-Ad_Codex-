@@ -1,3 +1,9 @@
+## Exact off-plan location evidence · 3 December 2026
+
+The authenticated Real Estate Ads table showed 37 included location rows across the advertiser. Each of the five paused off-plan parents had one row for its intended market. The Location exclusions tab had no rows, so the required Bangladesh and Pakistan exclusions still need authorized configuration and verification. Search language matching uses the ads and their destinations, so the retired campaign language column supplies no content approval. [Google Ads language update](https://developers.google.com/ads/blog/posts/2026/08/google-ads-language-targeting-changes)
+
+The release review now checks both complete location tables against the paused Settings identities and release window. Each selected parent needs its exact country, the existing positive Presence control and the two specified exclusions. The private authenticated report replay held on missing exclusions. The same evidence is checked for current readiness and frozen prelaunch replay. No provider setting, website page, campaign status or budget changed. [Capture and review instructions](../tools/offplan-lead-first/README.md)
+
 ## Exact editable English privacy notice placement · 3 December 2026
 
 The authenticated WordPress code-editor readback of notice 26761 matched the reviewed English preimage. The private candidate now inserts the exact pinned addendum at the existing choices heading and retains the editable rollback bytes. The placement tool supports this pinned editable source alongside its existing public HTML preview. The India English draft still matches its reviewed body. The fresh native Pages list was checked for the proposed slugs without treating that list as complete collision clearance. Hosted review and publication gates remain open. [Editor review procedure](../tools/offplan-lead-first/privacy-addendum/README.md#review-english-placement)

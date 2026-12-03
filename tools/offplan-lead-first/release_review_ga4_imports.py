@@ -10,6 +10,7 @@ from check_official_ads_readback import ACCOUNT, CUSTOMER, checked_plan
 from check_offplan_activation_scope import valid_group_id
 from check_offplan_ad_destinations import DUBAI, capture_time, valid_digest
 from ga4_event_rules import requests as event_rule_requests, verify_rules
+from release_review_ads import read_time
 from release_review_conversion_goals import parent_scope
 
 
@@ -88,7 +89,7 @@ def verify_ga4_imports(documents, pins, ads, *, not_before, now):
             and valid_digest(scope_pin) and valid_digest(pins[DOCUMENT]) and capture["changes_made"] is False,
             "GA4 import evidence does not belong to the reviewed Ads scope")
     observed = capture_time(capture["observed_at_utc"])
-    require(not_before <= capture_time(ads["latest_readback_utc"]) <= observed <= now
+    require(not_before <= read_time(ads["latest_readback_utc"], allow_milliseconds=True) <= observed <= now
             and not_before.astimezone(DUBAI).date() == now.astimezone(DUBAI).date(),
             "GA4 import evidence is outside the current release window")
     expected = prepare(documents["ads_scope"])

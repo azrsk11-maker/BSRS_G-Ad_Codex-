@@ -1,6 +1,9 @@
 """Bind reviewed paused Ads receipts without performing account operations."""
 
 from datetime import datetime, timedelta
+import json
+from pathlib import Path
+import re
 
 from check_ads_settings_readback import CAPTURE_TIME_FORMAT, SCHEDULES, read_plan, verify as verify_account_settings
 from check_offplan_activation_scope import MATCHED, PROTECTED_CHILD_STATES, STAGED_CHILD_CAPTURE, selected_groups
@@ -19,11 +22,15 @@ STAGED_CHILDREN_DOCUMENT = "ads_staged_ad_groups"
 PAUSED_SCHEDULE_SEARCH = "ads_schedule_search"
 ADS_ACCOUNT_ROSTER_INVALID = "ADS_ACCOUNT_ROSTER_INVALID"
 ADS_CAMPAIGN_DETAIL_INVALID = "ADS_CAMPAIGN_DETAIL_INVALID"
-CAMPAIGN_DETAIL_SCHEMA = "bsre.offplan.campaign-detail-readback.v1"
+ADS_CAMPAIGN_GEOGRAPHY_INVALID = "ADS_CAMPAIGN_GEOGRAPHY_INVALID"
+CAMPAIGN_DETAIL_SCHEMA = "bsre.offplan.campaign-detail-readback.v2"
 CAMPAIGN_DETAIL_CAPTURE_METHOD = (
     "Authenticated Google Ads Campaigns > Settings, individual Search campaign; direct UI observation"
 )
 PRESENCE_TARGET_OPTION = "Presence: People in or regularly in your included locations"
+LOCATIONS_VIEW_SOURCE = "AUTHENTICATED_GOOGLE_ADS_LOCATIONS_VIEW"
+EXCLUSIONS_VIEW_SOURCE = "AUTHENTICATED_GOOGLE_ADS_LOCATION_EXCLUSIONS_VIEW"
+GEO_REFERENCE = Path(__file__).with_name("global-localization") / "GOOGLE-GEO-REFERENCE.json"
 STAGED_FIELDS = {
     "status", "scope_match", "launch_authorized", "stage", "account_id", "campaigns_compared",
     "scope_sha256", "reference_sha256", "settings_capture_sha256", "earliest_readback_utc", "latest_readback_utc",
@@ -56,8 +63,16 @@ def pin(value):
     return valid_digest(value) and value == value.lower()
 
 
-def read_time(value):
+def format_utc_milliseconds(observed):
+    return observed.isoformat(timespec="milliseconds").replace("+00:00", "Z")
+
+
+def read_time(value, *, allow_milliseconds=False):
     try:
+        if allow_milliseconds and isinstance(value, str) and len(value) == 24 and value.endswith("Z"):
+            observed = datetime.fromisoformat(value[:-1] + "+00:00")
+            if format_utc_milliseconds(observed) == value:
+                return observed
         return capture_time(value)
     except ValueError:
         raise ValueError("ADS_READBACK_WINDOW_INVALID") from None
@@ -186,11 +201,12 @@ def check_account_roster(documents, pins, staged, settings_at, not_before):
     except (AttributeError, KeyError, OSError, TypeError, ValueError):
         raise ValueError(ADS_ACCOUNT_ROSTER_INVALID) from None
     require(current_at == settings_at and reference_at < not_before, "ADS_READBACK_WINDOW_INVALID")
+    return current["campaigns"]
 
 
 def campaign_detail_rows(details):
     require(isinstance(details, dict) and details.keys() == {
-        "schema", "account_id", "scope_sha256", "settings_capture_sha256", "campaigns",
+        "schema", "account_id", "scope_sha256", "settings_capture_sha256", "campaigns", "geography",
     } and details["schema"] == CAMPAIGN_DETAIL_SCHEMA
             and isinstance(details["account_id"], str)
             and pin(details["scope_sha256"]) and pin(details["settings_capture_sha256"]), ADS_CAMPAIGN_DETAIL_INVALID)
@@ -201,12 +217,75 @@ def campaign_detail_rows(details):
     return rows
 
 
+def campaign_geography_views(details):
+    geography = details["geography"]
+    require(isinstance(geography, dict) and geography.keys() == {"locations", "exclusions"}
+            and all(isinstance(view, dict) for view in geography.values()), ADS_CAMPAIGN_GEOGRAPHY_INVALID)
+    return geography["locations"], geography["exclusions"]
+
+
 def latest_campaign_detail_time(details):
-    """Return the last exact UTC capture time from the campaign detail document."""
-    return max(read_time(row["captured_at_utc"]) for row in campaign_detail_rows(details).values())
+    """Return the last Settings or geography observation in the campaign detail document."""
+    campaigns = campaign_detail_rows(details)
+    settings_at = [read_time(row.get("captured_at_utc")) for row in campaigns.values()]
+    locations_at = [read_time(view.get("captured_at_utc"), allow_milliseconds=True)
+                    for view in campaign_geography_views(details)]
+    return max(*settings_at, *locations_at)
 
 
-def check_campaign_details(details, pins, staged, account, pools, selected, markets, not_before, now):
+def location_rows(view, source, account, names, selected_names):
+    require(view.keys() == {"source", "account_id", "campaign_filter", "campaign_status", "ad_group_status",
+                            "other_filters", "captured_at_utc", "view_total", "rows"}
+            and view["source"] == source and view["account_id"] == account
+            and view["campaign_filter"] == view["campaign_status"] == view["ad_group_status"] == "All"
+            and view["other_filters"] == [] and isinstance(view["rows"], list)
+            and equal_count(view["view_total"], len(view["rows"])), ADS_CAMPAIGN_GEOGRAPHY_INVALID)
+    by_campaign = {name: [] for name in selected_names}
+    for row in view["rows"]:
+        require(isinstance(row, dict) and {"name", "campaign_name"} <= row.keys()
+                <= {"name", "campaign_name", "target_type", "criterion_id"}
+                and all(isinstance(value, str) and value.strip() == value and value for value in row.values())
+                and row["campaign_name"] in names
+                and ("criterion_id" not in row or re.fullmatch(r"[1-9][0-9]*", row["criterion_id"])),
+                ADS_CAMPAIGN_GEOGRAPHY_INVALID)
+        if row["campaign_name"] in by_campaign:
+            by_campaign[row["campaign_name"]].append(row)
+    return by_campaign
+
+
+def matches_location(row, reference):
+    return (row["name"] == reference["catalogue_name"]
+            and row.get("target_type", reference["target_type"]) == reference["target_type"]
+            and row.get("criterion_id", reference["criteria_id"]) == reference["criteria_id"])
+
+
+def check_campaign_geography(details, account, settings_rows, selected_pools):
+    locations, exclusions = campaign_geography_views(details)
+    names = [row.get("campaign_name") for row in settings_rows]
+    require(all(isinstance(name, str) and name for name in names), ADS_CAMPAIGN_GEOGRAPHY_INVALID)
+    ids_by_name = {row["campaign_name"]: row["campaign_id"] for row in settings_rows}
+    selected_names = {pool["name"] for pool in selected_pools.values()}
+    require(all(names.count(pool["name"]) == 1 and ids_by_name[pool["name"]] == pool["id"]
+                for pool in selected_pools.values()), ADS_CAMPAIGN_GEOGRAPHY_INVALID)
+    included = location_rows(locations, LOCATIONS_VIEW_SOURCE, account, ids_by_name, selected_names)
+    excluded = location_rows(exclusions, EXCLUSIONS_VIEW_SOURCE, account, ids_by_name, selected_names)
+    reference = json.loads(GEO_REFERENCE.read_bytes())
+    targets = {row["code"]: row for row in reference["planned_markets"]}
+    required_exclusions = reference["planned_exclusions"]
+    require(reference["account_id"] == account and targets.keys() >= selected_pools.keys()
+            and {row["code"] for row in required_exclusions} == {"BD", "PK"}, ADS_CAMPAIGN_GEOGRAPHY_INVALID)
+    for country, pool in selected_pools.items():
+        name = pool["name"]
+        target = targets[country]
+        require(len(included[name]) == 1 and matches_location(included[name][0], target)
+                and len(excluded[name]) == len(required_exclusions)
+                and all(any(matches_location(location, required) for location in excluded[name])
+                        for required in required_exclusions), ADS_CAMPAIGN_GEOGRAPHY_INVALID)
+    return (read_time(locations["captured_at_utc"], allow_milliseconds=True),
+            read_time(exclusions["captured_at_utc"], allow_milliseconds=True))
+
+
+def check_campaign_details(details, pins, staged, account, settings_rows, pools, selected, markets, not_before, now):
     rows = campaign_detail_rows(details)
     require(pin(pins.get("ads_campaign_details")) and details["account_id"] == account
             and details["scope_sha256"] == pins["ads_scope"]
@@ -230,9 +309,10 @@ def check_campaign_details(details, pins, staged, account, pools, selected, mark
                 and isinstance(geography, dict) and geography.get("location") == market["country_name"]
                 and market["location_option"] == "PRESENCE_OR_REGULARLY_IN"
                 and geography.get("target_option") == PRESENCE_TARGET_OPTION, ADS_CAMPAIGN_DETAIL_INVALID)
-        observed = read_time(row["captured_at_utc"])
-        require(not_before <= observed <= now, "ADS_READBACK_WINDOW_INVALID")
-        observed_times.append(observed)
+        observed_times.append(read_time(row["captured_at_utc"]))
+    selected_pools = {country: pools[country] for country in selected}
+    observed_times.extend(check_campaign_geography(details, account, settings_rows, selected_pools))
+    require(all(not_before <= observed <= now for observed in observed_times), "ADS_READBACK_WINDOW_INVALID")
     return max(observed_times)
 
 
@@ -256,7 +336,7 @@ def verify_ads_evidence(documents, pins, *, not_before, now, require_native_budg
     require(not_before <= first_staged_at <= settings_at <= staged_at < latest_ad <= now
             and settings_at <= schedule_at <= now,
             "ADS_READBACK_WINDOW_INVALID")
-    check_account_roster(documents, pins, staged, settings_at, not_before)
+    settings_rows = check_account_roster(documents, pins, staged, settings_at, not_before)
     schedule_search_evidence = {}
     schedule_search_at = schedule_at
     if PAUSED_SCHEDULE_SEARCH in pins or PAUSED_SCHEDULE_SEARCH in documents:
@@ -274,8 +354,9 @@ def verify_ads_evidence(documents, pins, *, not_before, now, require_native_budg
     native_budget_present = PAUSED_BUDGET_SEARCH in documents
     if require_native_budget or native_budget_present:
         verify_budget_search(documents.get(PAUSED_BUDGET_SEARCH), pins.get(PAUSED_BUDGET_SEARCH), budgets)
-    detail_at = check_campaign_details(documents.get("ads_campaign_details"), pins, staged, account, pools,
+    detail_at = check_campaign_details(documents.get("ads_campaign_details"), pins, staged, account, settings_rows, pools,
                                        selected, markets, not_before, now)
+    latest = max(latest_ad, schedule_at, schedule_search_at, budget_at, detail_at)
     return {
         "account_id": account,
         "scope_sha256": pins["ads_scope"],
@@ -298,6 +379,7 @@ def verify_ads_evidence(documents, pins, *, not_before, now, require_native_budg
         "budget_assignments_sha256": pins["ads_budget_assignments"],
         **({"budget_assignment_search_sha256": pins[PAUSED_BUDGET_SEARCH]} if native_budget_present else {}),
         "campaign_details_sha256": pins["ads_campaign_details"],
-        "latest_readback_utc": max(latest_ad, schedule_at, schedule_search_at, budget_at, detail_at).strftime(
-            CAPTURE_TIME_FORMAT),
+        "campaign_details_observed_at_utc": (format_utc_milliseconds(detail_at) if detail_at.microsecond
+                                             else detail_at.strftime(CAPTURE_TIME_FORMAT)),
+        "latest_readback_utc": format_utc_milliseconds(latest) if latest.microsecond else latest.strftime(CAPTURE_TIME_FORMAT),
     }

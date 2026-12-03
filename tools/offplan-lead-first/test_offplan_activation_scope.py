@@ -49,8 +49,8 @@ class OffplanActivationScopeTest(TestCase):
                 "location_display": market["country_name"], "positive_bid_adjustment_display": "None",
                 **dict.fromkeys(settings.DISABLED, "Off"),
             })
-        rows.extend({"campaign_id": str(9000000000 + index), "campaign_state": "Paused" if index < 16 else "Removed"}
-                    for index in range(19))
+        rows.extend({"campaign_id": str(9000000000 + index), "campaign_name": f"Synthetic legacy campaign {index}",
+                     "campaign_state": "Paused" if index < 16 else "Removed"} for index in range(19))
         self.reference = {"capture": settings.FORMAT, "account_id": self.account, "captured_at_utc": BASELINE,
                           "no_ads_running": True, "observed_campaign_states": {"Paused": 21, "Removed": 3},
                           "campaigns": rows}

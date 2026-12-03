@@ -213,6 +213,41 @@ class CurrentOffplanReleaseTests(TestCase):
                 self.assertEqual(result["prelaunch"]["paused_ads"]["missing"], [name])
                 self.assert_no_authority(result)
 
+    def test_geography_guards_current_and_frozen_ads_evidence(self):
+        inputs = staged_evidence("AE")
+        details = inputs["ads_campaign_details"]
+        exclusions = details["geography"]["exclusions"]
+        start = checker.instant(utc("19:00:00"))
+        archive_time = checker.instant("2026-11-28T01:00:00Z")
+        details["geography"]["locations"]["captured_at_utc"] = "2026-11-27T19:03:59.699Z"
+        exclusions["captured_at_utc"] = "2026-11-27T19:03:59.757Z"
+        approved, pins = self.make_review(inputs)
+        paused = self.report(approved)["prelaunch"]["paused_ads"]
+        archived = checker.verify_archived_stage(inputs, pins, not_before=start, now=archive_time)
+        self.assertEqual(paused["evidence"], archived)
+        self.assertEqual(archived["latest_readback_utc"], exclusions["captured_at_utc"])
+        self.assertEqual(archived["campaign_details_observed_at_utc"], exclusions["captured_at_utc"])
+
+        cutoff = checker.instant(details["geography"]["locations"]["captured_at_utc"])
+        early = checker.check_release(self.review, approved, now=cutoff)
+        self.assertEqual(early["prelaunch"]["paused_ads"]["status"], "HOLD")
+        with self.assertRaises(ValueError):
+            checker.verify_archived_stage(inputs, pins, not_before=start, now=cutoff)
+
+        exclusions.update(view_total=0, rows=[])
+        approved, pins = self.make_review(inputs)
+        paused = self.report(approved)["prelaunch"]["paused_ads"]
+        self.assertEqual(paused["status"], "HOLD")
+        with self.assertRaisesRegex(ValueError, "^ADS_CAMPAIGN_GEOGRAPHY_INVALID$"):
+            checker.verify_archived_stage(inputs, pins, not_before=start, now=archive_time)
+
+        details["schema"] = "bsre.offplan.campaign-detail-readback.v1"
+        del details["geography"]
+        approved, pins = self.make_review(inputs)
+        self.assertEqual(self.report(approved)["prelaunch"]["paused_ads"]["status"], "HOLD")
+        with self.assertRaisesRegex(ValueError, "^ADS_CAMPAIGN_DETAIL_INVALID$"):
+            checker.verify_archived_stage(inputs, pins, not_before=start, now=archive_time)
+
     def test_unapproved_or_unknown_document_manifest_cannot_open_inputs(self):
         pin, _ = self.make_review({"unknown_file": technical_receipt()})
         for result in (self.report(pin), self.report("f" * 64)):
@@ -301,6 +336,7 @@ class CurrentOffplanReleaseTests(TestCase):
     def full_prelaunch_fixture(self, release=checker.R7_RELEASE):
         self.now = checker.instant(utc("19:50:00"))
         inputs = staged_evidence("AE")
+        inputs["ads_campaign_details"]["geography"]["exclusions"]["captured_at_utc"] = "2026-11-27T19:03:30.757Z"
         inputs[checker.PAUSED_BUDGET_SEARCH] = native_budget_fixture(inputs["ads_budget_assignments"])
         _, pins = self.make_review(inputs)
         self.add_keyword_urls(inputs, pins, release=release)
@@ -332,6 +368,7 @@ class CurrentOffplanReleaseTests(TestCase):
         authority["ads_review"].update(staged_receipt_sha256=pins["ads_staged"],
                                        settings_capture_sha256=inputs["ads_staged"]["settings_capture_sha256"],
                                        destination_receipt_sha256=pins["ads_destinations"],
+                                       campaign_details_sha256=pins["ads_campaign_details"],
                                        inherited_assets_sha256=self.add_inherited_assets(inputs))
         self.add_automation_review(inputs, ads["scope_sha256"])
         inputs.update(hosted, authority=authority, technical_preflight=technical_receipt(release),
