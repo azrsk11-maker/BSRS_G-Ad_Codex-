@@ -141,9 +141,14 @@ COPY tools/website-tracking/g5-actual-purge-runtime/tests/native-extension.php t
 COPY tools/qualification-history/schema/outcome-register-schema.json /opt/lab/qualification-history/schema/
 COPY tools/staging-lab/build-actual-purge-runtime-lab.mjs tools/staging-lab/build-local-history-runtime-lab.mjs tools/qualified-export-source/source_queue.py /opt/lab/staging-lab/
 COPY tools/website-tracking/g5-local-history-runtime /opt/lab/website-tracking/g5-local-history-runtime
+ARG BSRE_G39_SYNTHETIC_CURRENT_PROBE=0
 # Read only the existing curated receiver/G5/Intake build inputs; create only the new fixed root.
 RUN node /opt/lab/staging-lab/build-actual-purge-runtime-lab.mjs \
-    && node /opt/lab/staging-lab/build-local-history-runtime-lab.mjs --synthetic-current-probe
+    && case "$BSRE_G39_SYNTHETIC_CURRENT_PROBE" in \
+      0) node /opt/lab/staging-lab/build-local-history-runtime-lab.mjs --input-context=retention-expiry-v1 ;; \
+      1) node /opt/lab/staging-lab/build-local-history-runtime-lab.mjs --synthetic-current-probe ;; \
+      *) exit 2 ;; \
+    esac
 
 USER mysql
 ENTRYPOINT ["sh", "/opt/lab/entrypoint.sh"]

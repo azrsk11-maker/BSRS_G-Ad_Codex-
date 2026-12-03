@@ -80,14 +80,14 @@ jobs:
             docker inspect "$1" --format 'Profile={{.Name}} StartedAt={{.State.StartedAt}} FinishedAt={{.State.FinishedAt}}'
           }
           (
-            docker build --progress=plain --pull --file tools/staging-lab/Dockerfile --tag bsre-isolated-lab .
+            docker build --progress=plain --pull --build-arg BSRE_G39_SYNTHETIC_CURRENT_PROBE=1 --file tools/staging-lab/Dockerfile --tag bsre-isolated-lab .
             docker image inspect bsre-isolated-lab --format 'Image={{.Id}}'
             docker create --name bsre-isolated-lab --network none --read-only --cap-drop ALL --security-opt no-new-privileges --memory 1g --cpus 2 --pids-limit 128 --tmpfs /tmp:rw,noexec,nosuid,size=512m,mode=1777 bsre-isolated-lab
             run_profile bsre-isolated-lab
           ) > "$logs/bookworm" 2>&1 &
           bookworm_pid=$!
           (
-            docker build --progress=plain --pull --build-arg BSRE_DB_PROFILE=mariadb-11.8.9 --file tools/staging-lab/Dockerfile --tag bsre-isolated-lab-11-8 .
+            docker build --progress=plain --pull --build-arg BSRE_G39_SYNTHETIC_CURRENT_PROBE=1 --build-arg BSRE_DB_PROFILE=mariadb-11.8.9 --file tools/staging-lab/Dockerfile --tag bsre-isolated-lab-11-8 .
             docker image inspect bsre-isolated-lab-11-8 --format 'Image={{.Id}}'
             docker create --name bsre-isolated-lab-11-8 --network none --read-only --cap-drop ALL --security-opt no-new-privileges --memory 1g --cpus 2 --pids-limit 128 --tmpfs /tmp:rw,noexec,nosuid,size=512m,mode=1777 bsre-isolated-lab-11-8
             run_profile bsre-isolated-lab-11-8
