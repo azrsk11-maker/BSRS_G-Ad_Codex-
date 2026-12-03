@@ -1,3 +1,7 @@
+## Monthly observed acquisition payback · 3 December 2026
+
+The offline owner report can now reconcile independently reviewed acquisition outlay and settled contribution for the same complete Dubai-month cohort. It reconciles credits and signed adjustments using daily balances, keeps the first observed break-even and shows when a later refund reopens the balance. Finance still needs to approve the cohort allocation, source inputs and cash basis before actual reporting. [Payback evidence contract](../tools/website-tracking/commercial-system/README.md#monthly-observed-acquisition-payback)
+
 ## Monthly time to first settled commission · 3 December 2026
 
 The offline owner report now calculates collection lag for the exact Dubai-month close cohort from complete reviewed settlement history. The first verified positive receipt wins across installments, pre-close receipts are separate, and the denominator includes closed transactions still awaiting a receipt. The existing weekly settlement matcher supplies the evidence checks. Actual Finance approval and reconciliation, maturity and acquisition payback remain open. [Monthly evidence contract](../tools/website-tracking/commercial-system/README.md#monthly-time-to-first-settled-commission)
