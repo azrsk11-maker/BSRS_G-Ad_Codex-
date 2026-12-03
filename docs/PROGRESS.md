@@ -1,3 +1,7 @@
+## All twenty comparison and event briefs reviewed · 3 December 2026
+
+[Two event research drafts and six event holds](audit/event-briefs-013-020-2026-12-03.md) complete this review cohort. The category has twelve isolated drafts and eight evidence holds. The existing public webinar hub is a reuse candidate and has no announced next date. Selected receipts now cover 221 of 300 editorial briefs, with 29 explicit holds. No event registration or publication took place.
+
 ## Six more buyer comparison and verification guides · 3 December 2026
 
 [Six private drafts](audit/comparison-next-six-2026-12-03.md) extend the isolated comparison exchange to ten guides and reproduce all four earlier receipt subjects. The twelve comparison routes now have ten isolated drafts and two documented evidence holds. Selected receipts cover 219 of 300 editorial briefs. Factual, trademark and hosted review remain open.
