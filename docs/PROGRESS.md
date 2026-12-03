@@ -1,3 +1,7 @@
+## Exact serving geography · 3 December 2026
+
+Frozen business replay now verifies the same exact geography and Search bidding controls using fresh serving evidence. It binds the native all-status target and exclusion views and individual campaign settings to the original serving Settings and paid-click timing. The paused staging verifier and rollback containment scope keep their existing roles. No Ads settings, budget, activation or hosted route changed. [Native geography capture](../tools/offplan-lead-first/README.md)
+
 ## Inherited asset destinations and dynamic routes · 3 December 2026
 
 The enabled UAE Buyers Associations view returned no matching rows. Authenticated account settings showed Dynamic sitelinks, Automated locations, Automated apps and Automated promotions all Off. The release review validates inherited destinations against the reviewed native routes of the affected groups. A fresh serving capture proves the same effective route scope before the claimed click. The complete native Search captures and independent review remain open. No Ads configuration changed. [Inherited asset procedure](../tools/offplan-lead-first/README.md#read-inherited-location-and-feed-asset-sets)

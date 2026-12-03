@@ -638,6 +638,34 @@ class CurrentOffplanReleaseTests(TestCase):
                     self.assertEqual(report["postlaunch"]["status"], expected)
                     self.assert_no_authority(report)
 
+    def test_business_replays_exact_serving_geography_after_group_readback_and_before_click(self):
+        release = checker.PHONE_RELEASE
+        docs = self.full_prelaunch_fixture(release)
+        gtm_pin = self.bind_native_gtm(docs)
+        _, pins = self.make_review(docs, scope="business", release=release)
+        self.add_paid(docs, pins, checker.UAE, 1000, release=release)
+        name = checker.SERVING_CAMPAIGN_DETAILS_DOCUMENT
+        with patch.object(hosted_review, "GTM_CAPTURE_SHA256", gtm_pin):
+            for variant, expected in (("wrong_exclusion", "HOLD"), ("before_groups", "HOLD"), ("at_click", "HOLD"),
+                                      ("after_click", "HOLD"), ("before_click", "AWAITING_ORIGINAL_PROVIDER_ATTRIBUTION")):
+                with self.subTest(variant=variant):
+                    candidate = deepcopy(docs)
+                    exclusions = candidate[name]["geography"]["exclusions"]
+                    if variant == "wrong_exclusion":
+                        next(row for row in exclusions["rows"] if row["name"] == "Pakistan")["name"] = "France"
+                    elif variant == "before_groups":
+                        candidate[name]["campaigns"]["AE"]["captured_at_utc"] = "2026-11-27T19:47:59.999Z"
+                    else:
+                        exclusions["captured_at_utc"] = {
+                            "at_click": "2026-11-27T19:48:05.000Z", "after_click": "2026-11-27T19:48:05.001Z",
+                            "before_click": "2026-11-27T19:48:04.999Z",
+                        }[variant]
+                    approved, _ = self.make_review(candidate, scope="business", release=release)
+                    report = self.report(approved)
+                    self.assertEqual(report["prelaunch"]["paused_ads"]["status"], "MATCHED")
+                    self.assertEqual(report["postlaunch"]["status"], expected)
+                    self.assert_no_authority(report)
+
     def test_full_release_holds_without_pinned_capacity_or_below_the_target(self):
         inputs = self.full_prelaunch_fixture()
         capacity = inputs.pop("staffing_capacity")
@@ -1096,6 +1124,15 @@ class CurrentOffplanReleaseTests(TestCase):
         pins[checker.SERVING_BUDGET_DOCUMENT] = self.write(checker.SERVING_BUDGET_DOCUMENT, serving_budgets)
         if checker.INHERITED_ASSETS_DOCUMENT in docs:
             pins[checker.SERVING_INHERITED_ASSETS_DOCUMENT] = self.add_inherited_assets(docs, serving_at=utc("19:48:03"))
+            details_name = checker.SERVING_CAMPAIGN_DETAILS_DOCUMENT
+            serving_details = deepcopy(docs["ads_campaign_details"])
+            serving_details["settings_capture_sha256"] = pins[settings_name]
+            for row in serving_details["campaigns"].values():
+                row.update(status_display="Enabled", no_ads_running_banner=False, captured_at_utc="2026-11-27T19:48:01.699Z")
+            serving_details["geography"]["locations"]["captured_at_utc"] = "2026-11-27T19:48:02.699Z"
+            serving_details["geography"]["exclusions"]["captured_at_utc"] = "2026-11-27T19:48:02.757Z"
+            docs[details_name] = serving_details
+            pins[details_name] = self.write(details_name, serving_details)
 
     def test_paid_receipt_and_serving_scope_are_joined_separately(self):
         docs = staged_evidence("AE")
@@ -1189,7 +1226,8 @@ class CurrentOffplanReleaseTests(TestCase):
         with patch.object(hosted_review, "GTM_CAPTURE_SHA256", gtm_pin):
             for original in (*checker.SERVING_SCOPE_DOCUMENTS, *checker.KEYWORD_STATE_DOCUMENTS,
                              checker.SERVING_KEYWORD_DOCUMENT, checker.AUTOMATION_DOCUMENT,
-                             *checker.SERVING_AD_CAPTURES, checker.SERVING_INHERITED_ASSETS_DOCUMENT):
+                             *checker.SERVING_AD_CAPTURES, checker.SERVING_INHERITED_ASSETS_DOCUMENT,
+                             checker.SERVING_CAMPAIGN_DETAILS_DOCUMENT):
                 with self.subTest(missing=original):
                     omitted = {name: data for name, data in docs.items() if name != original}
                     approved, _ = self.make_review(omitted, scope="business", release=release)
@@ -1197,8 +1235,9 @@ class CurrentOffplanReleaseTests(TestCase):
                     self.assertEqual(result["postlaunch"], {
                         "status": "HOLD", "reason": "REVIEWED_INPUT_REQUIRED", "missing": [original],
                     })
-                    if original == checker.SERVING_INHERITED_ASSETS_DOCUMENT:
+                    if original in (checker.SERVING_INHERITED_ASSETS_DOCUMENT, checker.SERVING_CAMPAIGN_DETAILS_DOCUMENT):
                         self.assertEqual(result["prelaunch"]["inherited_ad_assets"]["status"], "MATCHED")
+                        self.assertEqual(result["prelaunch"]["paused_ads"]["status"], "MATCHED")
                     self.assert_no_authority(result)
             unapproved = deepcopy(docs)
             unapproved["authority"]["independent_review"]["independence_verified"] = False

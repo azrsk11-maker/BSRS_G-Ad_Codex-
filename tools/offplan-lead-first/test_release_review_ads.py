@@ -13,7 +13,7 @@ import check_staffed_schedules as schedules
 import test_offplan_activation_scope as activation_fixture
 from release_review_ads import (
     ADS_RECEIPT_DOCUMENTS, BUDGET_SCHEMA, BUDGET_SOURCE, EXCLUSIONS_VIEW_SOURCE, LOCATIONS_VIEW_SOURCE,
-    check_staged, verify_ads_evidence,
+    SERVING_CAMPAIGN_DETAILS_DOCUMENT, check_staged, verify_ads_evidence, verify_serving_campaign_details,
 )
 from release_review_budget_search import PAUSED_BUDGET_SEARCH, SCHEMA, SOURCE, prepare_budget_request
 
@@ -644,3 +644,101 @@ class ReleaseAdsTests(TestCase):
                     details["geography"][table][field] = value
                     with self.assertRaisesRegex(ValueError, f"^{expected}$"):
                         self.verify(documents, {**self.pins, "ads_campaign_details": pin(details)})
+
+
+def serving_geography_evidence(*countries):
+    documents = evidence(*countries)
+    fixture = activation_fixture.OffplanActivationScopeTest()
+    fixture.setUp()
+    settings, children, scope = fixture.fixture("serving", *countries)
+    serving = fixture.verify("serving", (settings, children, scope))
+    details = deepcopy(documents["ads_campaign_details"])
+    details["settings_capture_sha256"] = pin(settings)
+    for row in details["campaigns"].values():
+        row.update(status_display="Enabled", no_ads_running_banner=False, captured_at_utc="2026-11-27T19:04:01.299Z")
+    details["geography"]["locations"]["captured_at_utc"] = "2026-11-27T19:04:02.699Z"
+    details["geography"]["exclusions"]["captured_at_utc"] = "2026-11-27T19:04:03.757Z"
+    return {**documents, "ads_serving": serving, "ads_serving_account_settings": settings,
+            SERVING_CAMPAIGN_DETAILS_DOCUMENT: details}
+
+
+class ServingCampaignDetailsTests(TestCase):
+    def verify(self, documents, *, start="19:04:00", end="19:04:05"):
+        return verify_serving_campaign_details(documents, {name: pin(value) for name, value in documents.items()},
+                                               not_before=destinations.timestamp(utc(start)),
+                                               now=destinations.timestamp(utc(end)))
+
+    def test_five_exact_serving_targets_exclusions_and_presence_match(self):
+        documents = serving_geography_evidence("AE", "DE", "FR", "IN", "TW")
+        views = documents[SERVING_CAMPAIGN_DETAILS_DOCUMENT]["geography"]
+        taiwan = next(row for row in views["locations"]["rows"] if row["name"] == "Taiwan")
+        taiwan.update(target_type="Region", criterion_id="2158")
+        legacy = documents["ads_serving_account_settings"]["campaigns"][-1]["campaign_name"]
+        views["exclusions"]["rows"].append({"campaign_name": legacy, "name": "Dubai"})
+        views["exclusions"]["view_total"] += 1
+        latest = self.verify(documents)
+        self.assertEqual(latest.isoformat(), "2026-11-27T19:04:03.757000+00:00")
+
+    def test_cannot_reuse_staged_details_or_mismatched_serving_settings(self):
+        documents = serving_geography_evidence("AE")
+        missing = {name: value for name, value in documents.items() if name != SERVING_CAMPAIGN_DETAILS_DOCUMENT}
+        with self.assertRaisesRegex(ValueError, "^ADS_CAMPAIGN_DETAIL_INVALID$"):
+            self.verify(missing)
+        documents[SERVING_CAMPAIGN_DETAILS_DOCUMENT]["settings_capture_sha256"] = pin(documents["ads_account_settings"])
+        with self.assertRaisesRegex(ValueError, "^ADS_CAMPAIGN_DETAIL_INVALID$"):
+            self.verify(documents)
+        documents = serving_geography_evidence("AE")
+        documents["ads_serving_account_settings"]["no_ads_running"] = False
+        with self.assertRaisesRegex(ValueError, "^ADS_CAMPAIGN_DETAIL_INVALID$"):
+            self.verify(documents)
+
+    def test_serving_settings_must_show_the_selected_enabled_parent(self):
+        documents = serving_geography_evidence("AE")
+        serving, capture = documents["ads_serving"], documents["ads_serving_account_settings"]
+        selected = documents["ads_scope"]["markets"]["AE"]["campaign_id"]
+        row = next(row for row in capture["campaigns"] if row["campaign_id"] == selected)
+        row["campaign_state"] = "Paused"
+        serving["settings_capture_sha256"] = pin(capture)
+        documents[SERVING_CAMPAIGN_DETAILS_DOCUMENT]["settings_capture_sha256"] = pin(capture)
+        with self.assertRaisesRegex(ValueError, "^ADS_ACCOUNT_ROSTER_INVALID$"):
+            self.verify(documents)
+
+    def test_serving_rejects_missing_extra_or_mismatched_native_targets_and_exclusions(self):
+        for table, rows in (("exclusions", []), ("exclusions", ["Bangladesh"]),
+                            ("exclusions", ["Bangladesh", "Dubai"]),
+                            ("exclusions", ["Bangladesh", "Pakistan", "Dubai"]),
+                            ("locations", ["Germany"]), ("locations", ["United Arab Emirates", "Dubai"])):
+            with self.subTest(table=table, rows=rows):
+                documents = serving_geography_evidence("AE")
+                details = documents[SERVING_CAMPAIGN_DETAILS_DOCUMENT]
+                exact_parent = details["campaigns"]["AE"]["campaign_name"]
+                details["geography"][table].update(view_total=len(rows),
+                                                   rows=[{"name": name, "campaign_name": exact_parent} for name in rows])
+                with self.assertRaisesRegex(ValueError, "^ADS_CAMPAIGN_GEOGRAPHY_INVALID$"):
+                    self.verify(documents)
+
+    def test_serving_requires_exact_presence_cap_status_and_observed_provider_banner(self):
+        for section, key, value in (("geography", "target_option", "Presence or interest"),
+                                    ("bidding", "maximum_cpc_aed", 21),
+                                    (None, "status_display", "Paused"), (None, "no_ads_running_banner", None)):
+            with self.subTest(key=key):
+                documents = serving_geography_evidence("AE")
+                campaign = documents[SERVING_CAMPAIGN_DETAILS_DOCUMENT]["campaigns"]["AE"]
+                (campaign[section] if section else campaign)[key] = value
+                with self.assertRaisesRegex(ValueError, "^ADS_CAMPAIGN_DETAIL_INVALID$"):
+                    self.verify(documents)
+        documents = serving_geography_evidence("AE")
+        documents[SERVING_CAMPAIGN_DETAILS_DOCUMENT]["campaigns"]["AE"]["no_ads_running_banner"] = True
+        self.verify(documents)
+
+    def test_every_serving_detail_must_follow_settings_and_remain_in_the_action_window(self):
+        for kind in ("campaigns", "locations", "exclusions"):
+            for observed, start in ((utc("19:04:00"), "19:04:00"), ("2026-11-27T19:04:00.999Z", "19:04:01"),
+                                    ("2026-11-27T19:04:05.001Z", "19:04:00")):
+                with self.subTest(kind=kind, observed=observed, start=start):
+                    documents = serving_geography_evidence("AE")
+                    details = documents[SERVING_CAMPAIGN_DETAILS_DOCUMENT]
+                    row = details["campaigns"]["AE"] if kind == "campaigns" else details["geography"][kind]
+                    row["captured_at_utc"] = observed
+                    with self.assertRaisesRegex(ValueError, "^ADS_READBACK_WINDOW_INVALID$"):
+                        self.verify(documents, start=start)
