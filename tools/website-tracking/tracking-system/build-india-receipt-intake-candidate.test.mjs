@@ -16,7 +16,7 @@ const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 const outputs = {
   plugin: 'a9bfdb5bdc6f5ba9eb325f8f96a08f5b85b6f0ec139f771d9cef9820bb31bd3c',
   consent: '315c82d4cd1ff6f30de9ea61c264f7c9f4b7c6abf9f87ad2f73c6954e9a5117c',
-  store: 'd8929e032b5b34168a7182a28d166356c668f00aada1860943e0c7e003768938',
+  store: 'fafb9a3e52035bc070edd367a1b8df629724b71029084de872fb2dd33a697c49',
 };
 
 test('rejects unpinned India intake inputs without private files', () => {
@@ -122,6 +122,17 @@ namespace BSRE\Enquiries {
                 case 'COMMIT':
                     $this->events[] = 'commit';
                     $this->in_transaction = false;
+                    $fault = $GLOBALS['case']['fault'] ?? '';
+                    if ($this->connection === 77 && in_array($fault, ['commit_reconnect', 'commit_kept', 'commit_read_error'], true)) {
+                        // WordPress reconnects and repeats COMMIT after the old connection rolls back.
+                        ++$this->connection;
+                        if ($fault === 'commit_kept') {
+                            $this->rows = $this->pendingRows;
+                            $this->markers = $this->pendingMarkers;
+                        }
+                        $this->pendingRows = $this->pendingMarkers = [];
+                        return 0;
+                    }
                     $this->rows = $this->pendingRows;
                     $this->markers = $this->pendingMarkers;
                     return 0;
@@ -151,6 +162,11 @@ namespace BSRE\Enquiries {
             if (str_starts_with($query, 'SELECT * FROM fixture_bsre_consent_state WHERE subject_key=')) {
                 return ['subject_key' => $values[0], 'revision' => 8, 'receipt' => str_repeat('b', 32), 'analytics' => 1,
                     'ad_measurement' => 1, 'notice_version' => CONSENT_NOTICE_VERSION, 'uncertain' => 0, 'expires_at' => time() + 600];
+            }
+            if (!$this->in_transaction && $query === 'SELECT * FROM fixture_bsre_consent_captures WHERE request_id=%s') {
+                $this->events[] = 'readback';
+                if (($GLOBALS['case']['fault'] ?? '') === 'commit_read_error') $this->last_error = 'Synthetic read error';
+                return $this->rows[$values[0]] ?? null;
             }
             if (!$this->in_transaction || !str_starts_with($query, 'SELECT * FROM fixture_bsre_consent_captures WHERE request_id=')) {
                 throw new \LogicException($query);
@@ -226,7 +242,7 @@ test('exact stock members preserve generic v1 intake and stage only fresh India 
   function store(name, data) { writeFileSync(join(root, name), data); files.push(name); }
   const proof = {proof: 'valid'};
   const plain = ['start', 'insert', 'lock', 'commit', 'relay'];
-  const eligible = ['identity', 'start', 'insert', 'lock', 'mark', 'commit', 'relay'];
+  const eligible = ['identity', 'start', 'insert', 'lock', 'mark', 'commit', 'identity', 'relay'];
   const cases = [
     ['valid scope plus existing consent evidence', {choice: true}, [proof], eligible, 1, 1, 1, [503], 1],
     ['generic lead without proof', {}, [{}], plain, 1, 0, 1],
@@ -239,7 +255,8 @@ test('exact stock members preserve generic v1 intake and stage only fresh India 
     ['valid resale lead cannot claim India scope', {role: 'resale'}, [proof], plain, 0, 0, 1],
     ['India alias cannot replace the canonical v1 landing field', {landing: '/off-plan-dubai-en-in/'}, [proof], [], 0, 0, 0, [400]],
     ['explicit retry cannot create scope', {}, [{...proof, retry: '1'}], plain, 0, 0, 1],
-    ['fresh proof on an existing unmarked row cannot add scope', {}, [{}, proof], [...plain, 'identity', ...plain], 2, 0, 1, [503, 503]],
+    ['fresh proof on an existing unmarked row cannot add scope', {}, [{}, proof],
+      [...plain, 'identity', ...plain.slice(0, -1), 'identity', 'relay'], 2, 0, 1, [503, 503]],
     ['valid existing scope survives exact-body retry', {}, [proof, {retry: '1'}], [...eligible, ...plain], 1, 1, 1, [503, 503]],
     ['proof cannot revise a marked row with a different v1 body', {}, [proof, {...proof, alter: true}],
       [...eligible, 'identity', 'start', 'insert', 'lock', 'rollback'], 2, 1, 1, [503, 409]],
@@ -247,6 +264,12 @@ test('exact stock members preserve generic v1 intake and stage only fresh India 
       [...eligible.slice(0, 5), 'rollback', ...plain], 1, 0, 1],
     ['reconnected mark throws and leaves an unmarked capture after safe rollback', {fault: 'reconnect'}, [proof],
       [...eligible.slice(0, 5), 'rollback', ...plain], 1, 0, 1],
+    ['replayed COMMIT after reconnect restages the same receipt before relay', {fault: 'commit_reconnect', choice: true}, [proof],
+      [...eligible.slice(0, -1), 'readback', ...eligible], 1, 1, 1, [503], 1],
+    ['lost COMMIT acknowledgement keeps the existing marked receipt', {fault: 'commit_kept', choice: true}, [proof],
+      [...eligible.slice(0, -1), 'readback', 'relay'], 1, 1, 1, [503], 1],
+    ['unverifiable COMMIT stops staging and preserves the normal relay', {fault: 'commit_read_error', choice: true}, [proof],
+      [...eligible.slice(0, -1), 'readback', 'relay'], 1, 0, 0],
     ['unconfirmed rollback forbids a second staging transaction', {fault: 'rollback'}, [proof],
       [...eligible.slice(0, 5), 'rollback', 'relay'], 1, 0, 0],
     ['unknown connection identity preserves ordinary intake', {fault: 'no_connection'}, [proof], ['identity', ...plain], 1, 0, 1],

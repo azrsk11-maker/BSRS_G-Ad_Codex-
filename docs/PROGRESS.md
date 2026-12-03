@@ -1,3 +1,7 @@
+## India English receipt commit recovery · 4 December 2026
+
+The opt-in India capture now checks its database connection after commit. On a connection change it reads back the original request ID and body fingerprint. A durable capture is reused, a confirmed absent capture can be staged once more, and an unavailable readback leaves ordinary intake in its existing unmeasured path. The fixture reproduced a successful-looking commit with no durable capture and passed all 23 cases after the change. The revised 28-file overlay rebuilds and verifies with one changed forward member and the same inverse. [WordPress query reconnect behavior](https://developer.wordpress.org/reference/classes/wpdb/query/)
+
 ## Combined receipt overlay review · 3 December 2026
 
 The UAE, regional, paid-locale and India English overlays reproduce one 28-file held review against stock Enquiries 0.2.35-r2 and saved Marketing receiver Version 2. Each immediate inverse and the net stock restore verified byte for byte. Website-first approval, independent overlay and receiver review, and hosted release remain separate. Production and Ads stayed unchanged.

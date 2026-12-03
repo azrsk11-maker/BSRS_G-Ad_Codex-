@@ -29,7 +29,7 @@ OUTPUT = INPUT_ARCHIVE | INPUT_PAID | {"client": "assets/en-IN/lead-india-receip
 DERIVED = {
     "plugin": "a9bfdb5bdc6f5ba9eb325f8f96a08f5b85b6f0ec139f771d9cef9820bb31bd3c",
     "consent": "315c82d4cd1ff6f30de9ea61c264f7c9f4b7c6abf9f87ad2f73c6954e9a5117c",
-    "store": "d8929e032b5b34168a7182a28d166356c668f00aada1860943e0c7e003768938",
+    "store": "fafb9a3e52035bc070edd367a1b8df629724b71029084de872fb2dd33a697c49",
     "parent": "451962e0062d659e89b06912181306fb64e8030b547f7439b01aa4d0626c83e6",
     "presentation": "62b22ddf4ef8d7dbbfb322705d7e78b4b08b92dfbe18ba0573dc53bb177ce079",
     "client": "c27ad2a2904fbc7b0271e9adbe6e5a9332a38cab7aa2ac17437a7fcebf0d5bc6",
