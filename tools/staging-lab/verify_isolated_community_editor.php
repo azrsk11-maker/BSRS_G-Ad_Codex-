@@ -1,5 +1,5 @@
 <?php
-/** Store, render and undo exact community guide drafts inside a fresh SQLite WordPress fixture. */
+/** Store, render and undo exact community or project drafts inside a fresh SQLite WordPress fixture. */
 if (!in_array($argc, [7, 9, 11], true) || PHP_SAPI !== 'cli') {
     throw new RuntimeException('Pass stock core, SQLite driver, private input root, empty scratch, manifest and its SHA-256. See audit handover for optional WXR arguments.');
 }
@@ -20,7 +20,7 @@ function exact(string $path, string $pin): string {
     return $raw;
 }
 
-function verifyDraftExchange(string $xml, array $guides): void {
+function verifyDraftExchange(string $xml, array $guides, string $parentSlug): void {
     verify(!str_contains($xml, '<!DOCTYPE'), 'WXR document types are outside this exchange.');
     $parsed = simplexml_load_string($xml, SimpleXMLElement::class, LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING);
     verify($parsed instanceof SimpleXMLElement && count($parsed->channel->item) === count($guides) + 1,
@@ -36,7 +36,7 @@ function verifyDraftExchange(string $xml, array $guides): void {
         verify((string) $fields->post_type === 'page' && (string) $fields->status === 'draft' &&
             count($fields->comment) === 0 && count($item->category) === 0, 'WXR contains content other than review drafts.');
         $body = (string) $item->children('content', true)->encoded;
-        if ((string) $fields->post_name === 'communities') {
+        if ((string) $fields->post_name === $parentSlug) {
             verify($parent === 0 && $body === '' && (int) $fields->post_parent === 0 &&
                 count($fields->postmeta) === 0, 'Invalid review hierarchy root.');
             $parent = (int) $fields->post_id;
@@ -52,9 +52,11 @@ function verifyDraftExchange(string $xml, array $guides): void {
     verify(count($seen) === count($guides), 'WXR is missing reviewed drafts.');
 }
 
-function scopeBody(string $root, string $relative, string $pin): string {
-    verify((bool) preg_match('~^[a-zA-Z0-9-]+/(?:COMMUNITY-[0-9]{3}/)?DRAFT\.private\.html$~D', $relative),
-        'Invalid guide body path.');
+function scopeBody(string $root, string $relative, string $pin, ?string $projectId): string {
+    $directory = $projectId === null
+        ? '(?!(?i:PROJECT-[0-9]{3})/DRAFT\.)[a-zA-Z0-9-]+/(?:COMMUNITY-[0-9]{3}/)?'
+        : '(?:[a-zA-Z0-9-]+/)?' . preg_quote($projectId, '~') . '/';
+    verify((bool) preg_match('~^' . $directory . 'DRAFT\.private\.html$~D', $relative), 'Invalid guide body path.');
     $path = realpath($root . DIRECTORY_SEPARATOR . $relative);
     verify($path !== false && is_file($path) && str_starts_with($path, $root . DIRECTORY_SEPARATOR),
         'Guide body is outside the private input directory.');
@@ -88,19 +90,25 @@ if ($mode === 'wxr-export') {
 }
 $manifest = json_decode(exact($manifestFile, $manifestPin), true, 20, JSON_THROW_ON_ERROR);
 verify(is_array($manifest) && count($manifest) === 2 &&
-    ($manifest['schema'] ?? null) === 'bsre-isolated-guide-editor-v1' &&
+    in_array($manifest['schema'] ?? null, ['bsre-isolated-guide-editor-v1', 'bsre-isolated-project-editor-v1'], true) &&
     is_array($manifest['subjects'] ?? null) && count($manifest['subjects']) > 0 &&
     count($manifest['subjects']) <= 300, 'Invalid guide manifest.');
 
+$isProject = $manifest['schema'] === 'bsre-isolated-project-editor-v1';
+$parentSlug = $isProject ? 'projects' : 'communities';
+$briefPattern = $isProject ? '/^PROJECT-(?!000)[0-9]{3}$/D' : '/^COMMUNITY-[0-9]{3}$/D';
+$routePattern = '~^/' . $parentSlug . '/[a-z0-9-]+/$~D';
 $stageCtas = ['/enquire/resale/', '/enquire/off-plan/'];
 $allowedPublishers = ['nshama.ae', 'nshamacommunity.ae', 'rta.ae'];
 $guides = $routes = [];
 foreach ($manifest['subjects'] as $id => $row) {
-    verify((bool) preg_match('/^COMMUNITY-[0-9]{3}$/D', $id) && is_array($row) && count($row) === 4 &&
-        is_string($row['route'] ?? null) && preg_match('~^/communities/[a-z0-9-]+/$~D', $row['route']) &&
+    verify((bool) preg_match($briefPattern, $id) && is_array($row) && count($row) === 4 &&
+        is_string($row['route'] ?? null) && preg_match($routePattern, $row['route']) &&
         is_string($row['body_path'] ?? null) && is_string($row['body_sha256'] ?? null) &&
         is_array($row['links'] ?? null) && array_is_list($row['links']) && $row['links'] !== [],
         'Invalid guide subject or route.');
+    verify(!$isProject || $row['links'] === ['https://blackswanrealestate.ae/enquire/off-plan/'],
+        'Project drafts must have the exact reviewed off-plan enquiry link.');
     verify(!isset($routes[$row['route']]), 'Guide routes must be unique.');
     $routes[$row['route']] = true;
     $ctas = [];
@@ -117,13 +125,13 @@ foreach ($manifest['subjects'] as $id => $row) {
             parse_url($link, PHP_URL_USER) === null, 'Unexpected guide link.');
     }
     verify($ctas !== [] && count($ctas) === count(array_unique($ctas)), 'Unexpected stage enquiry links.');
-    $body = scopeBody($input, $row['body_path'], $row['body_sha256']);
+    $body = scopeBody($input, $row['body_path'], $row['body_sha256'], $isProject ? $id : null);
     verify(!preg_match('/<\s*(script|iframe|form|img|style|input|button)\b|\bon\w+=/i', $body),
         'Unexpected active or non-editorial markup.');
     $guides[$id] = $row + ['body' => $body, 'stage_ctas' => count($ctas)];
 }
 if ($mode === 'wxr-import') {
-    verifyDraftExchange($reviewExchange, $guides);
+    verifyDraftExchange($reviewExchange, $guides, $parentSlug);
 }
 
 define('ABSPATH', rtrim($core, '/\\') . '/');
@@ -194,11 +202,11 @@ if ($mode !== 'editor') {
 }
 
 // The target control occupies the source parent ID to exercise native parent remapping.
-$parent = $mode === 'wxr-import' ? null : insertDraft('communities', 0, '', $reviewer);
+$parent = $mode === 'wxr-import' ? null : insertDraft($parentSlug, 0, '', $reviewer);
 $control = insertDraft('unrelated-fixture-control', 0, '<p>Unrelated fixture draft.</p>');
 $controlBytes = $control->post_content;
 if ($mode === 'wxr-import') {
-    verify($control->ID === 1 && get_page_by_path('communities') === null, 'Import target is not the expected empty hierarchy.');
+    verify($control->ID === 1 && get_page_by_path($parentSlug) === null, 'Import target is not the expected empty hierarchy.');
     $unpack = "$scratch/importer";
     (new PharData($argv[10]))->extractTo($unpack);
     define('WP_LOAD_IMPORTERS', true);
@@ -214,7 +222,7 @@ if ($mode === 'wxr-import') {
     $importer->import($bundle, ['rewrite_urls' => false]);
     ob_end_clean();
     wp_set_current_user(0);
-    $parent = get_page_by_path('communities');
+    $parent = get_page_by_path($parentSlug);
     verify($parent instanceof WP_Post && $parent->post_status === 'draft' && $parent->post_parent === 0 &&
         (int) $parent->post_author === $reviewer && $parent->ID !== 1, 'Importer failed to remap the draft parent.');
     verify(count(get_users()) === 1 && get_posts(['post_type' => 'attachment', 'post_status' => 'any']) === [],
@@ -263,7 +271,7 @@ if ($mode === 'wxr-export') {
     ob_start();
     export_wp(['content' => 'page', 'status' => 'draft', 'author' => $reviewer]);
     $xml = ob_get_clean();
-    verifyDraftExchange($xml, $guides);
+    verifyDraftExchange($xml, $guides, $parentSlug);
     $output = fopen($bundle, 'xb');
     verify($output !== false && fwrite($output, $xml) === strlen($xml) && fclose($output), 'WXR write failed.');
     $archiveHash = hash('sha256', $xml);
