@@ -6,8 +6,8 @@ import csv
 import json
 from pathlib import Path
 
-from check_ads_settings_readback import CAPTURE_TIME_FORMAT, require
-from check_native_draft_readback import exact_fields
+from ads_validate_only import validate_response
+from check_ads_settings_readback import require
 from check_native_paused_children import MAX_BYTES, paused_scope
 from check_offplan_ad_destinations import capture_time, valid_digest
 from check_paused_group_type_readback import OPERATOR_GATES, read_pinned, verify as verify_baseline
@@ -15,26 +15,7 @@ from check_paused_group_type_readback import OPERATOR_GATES, read_pinned, verify
 
 SCHEMA = "bsre.offplan.paused-group-validation-capture.v1"
 SOURCE = "AUTHENTICATED_GOOGLE_ADS_PAUSED_GROUP_VALIDATE_ONLY"
-CAPTURE_FIELDS = {"schema", "source", "account_id", "changes_made", "started_at_utc", "completed_at_utc",
-                  "request", "http_status", "response"}
 HOLD = {**OPERATOR_GATES, "provider_validation_capture_matched": False, "provider_provenance_verified_here": False}
-
-
-def validate_response(capture, account, request, baseline_end, now):
-    exact_fields(capture, CAPTURE_FIELDS, "Expected the original validate-only response capture")
-    require(capture["schema"] == SCHEMA and capture["source"] == SOURCE and capture["account_id"] == account
-            and capture["changes_made"] is False, "Invalid validate-only capture scope")
-    start = capture_time(capture["started_at_utc"])
-    end = capture_time(capture["completed_at_utc"])
-    require(baseline_end < start <= end <= now, "Validation must follow the complete original baseline")
-    # Python equality would otherwise treat integer flags as booleans.
-    require(json.dumps(capture["request"], sort_keys=True, allow_nan=False)
-            == json.dumps(request, sort_keys=True, allow_nan=False), "Captured request differs from validate-only request")
-    require(type(capture["http_status"]) is int and capture["http_status"] == 200,
-            "Validate-only request did not succeed")
-    require(capture["response"] in ({}, {"results": []}),
-            "Validate-only response must contain no mutation results or errors")
-    return end.strftime(CAPTURE_TIME_FORMAT)
 
 
 def build(raw, scope, campaign_roster, *, csv_sha256, scope_sha256, roster_sha256, not_before, before, before_sha256,
@@ -60,7 +41,8 @@ def build(raw, scope, campaign_roster, *, csv_sha256, scope_sha256, roster_sha25
               "capture_schema": SCHEMA, "capture_source": SOURCE}
     if validation is None:
         return result
-    completed = validate_response(validation, account, request, capture_time(baseline["latest_before_utc"]), now)
+    completed = validate_response(validation, account, request, capture_time(baseline["latest_before_utc"]), now,
+                                  schema=SCHEMA, source=SOURCE)
     return {**result, "status": "MATCHED_VALIDATE_ONLY_RESPONSE", "provider_validation_capture_matched": True,
             "validation_capture_sha256": validation_sha256.lower(), "validation_completed_utc": completed}
 

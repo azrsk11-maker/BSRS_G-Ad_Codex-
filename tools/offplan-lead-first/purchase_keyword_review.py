@@ -46,6 +46,8 @@ def reviewed_keyword_identities(groups, review, review_sha256):
                     "Each held purchase term must retain both reviewed match types")
             keyword = single_line(term["keyword"])
             require(keyword == term["keyword"], "Purchase review keyword must preserve the exact source text")
+            require(len(keyword) <= 80 and len(keyword.split()) <= 10 and not any(char in keyword for char in '[]"'),
+                    "Use a literal keyword of at most 80 characters and 10 words with a separate match type")
             expected_rows.update((group_id, keyword, placement["match"])
                                  for placement in placements)
 
