@@ -2,6 +2,7 @@
 import {monthlyCollectionLag} from './monthly-collection-lag.mjs';
 import {monthlyCommercialContribution} from './monthly-contribution.mjs';
 import {monthlyCohortPayback} from './monthly-cohort-payback.mjs';
+import {monthlyOperatingReview, snapshotOperatingReview} from './monthly-operating-review.mjs';
 import {reportDubaiMonth, reportInstantMicros} from './report.mjs';
 
 const SECTION_NAMES = ['contribution', 'collection_lag', 'payback', 'acquisition_balance', 'attribution_gaps'];
@@ -124,19 +125,20 @@ function reportRisks(sections) {
   return risks;
 }
 
-function assemble(month, sections) {
+function assemble(month, sections, operating) {
   const calculated = Object.values(sections).filter(section => section.status === 'CALCULATED').length;
   const complete = calculated === SECTION_NAMES.length &&
     sections.contribution.geography.status === 'CALCULATED_OFFLINE_REVIEWED_CLASSIFICATION';
   return {
     status: complete ? 'CALCULATED_OFFLINE_REVIEWED_CORE' : calculated > 0 ? 'PARTIAL_OFFLINE' : 'HELD',
     month, sections, risks: reportRisks(sections),
-    marginal_spending_opportunities: null, owner_decisions: null,
+    marginal_spending_opportunities: operating?.marginal_spending_opportunities ?? null,
+    owner_decisions: operating?.owner_decisions ?? null,
     network_calls: 0, production_writes: 0,
   };
 }
 
-export async function monthlyOwnerReport({month, now_utc, contribution, collectionLag, payback} = {}) {
+export async function monthlyOwnerReport({month, now_utc, contribution, collectionLag, payback, operatingReview} = {}) {
   if (typeof month !== 'string' || !monthPattern.test(month)) {
     return assemble(null, Object.fromEntries(SECTION_NAMES.map(key => [key, held('OWNER_REPORT_MONTH_REQUIRED')])));
   }
@@ -163,13 +165,18 @@ export async function monthlyOwnerReport({month, now_utc, contribution, collecti
     paybackSection = cohortSection(result, 'ACQUISITION_MONTH_COHORT', result.cohort_month, month);
   }
 
+  const operatingSnapshot = operatingReview == null ? null : snapshotOperatingReview(operatingReview);
   let finance = {blockers: ['OWNER_REPORT_CONTRIBUTION_UNAVAILABLE']};
   if (contribution != null) {
     finance = monthMatches(contribution.input, month)
       ? await monthlyCommercialContribution(contribution.input, contribution.policy, {...contribution.options, now_utc})
       : {blockers: ['OWNER_REPORT_MONTH_MISMATCH']};
   }
-  return assemble(month, {
+  const sections = {
     ...contributionSections(finance, month), collection_lag: lagSection, payback: paybackSection,
+  };
+  const operating = operatingSnapshot == null ? null : monthlyOperatingReview(operatingSnapshot, {
+    month, now_utc, contributionReady: sections.contribution.status === 'CALCULATED',
   });
+  return assemble(month, sections, operating);
 }

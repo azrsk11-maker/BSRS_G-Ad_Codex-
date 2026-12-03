@@ -179,7 +179,18 @@ Contribution covers settlements in the report month. Collection lag covers trans
 
 The acquisition balance groups the validated segment rows into buyer demand, rental demand and owner listing acquisition. The attribution summary keeps mapped Ads, unmapped Ads, known other and unknown source groupings separate. Monetary amounts are AED fils and cash-receipt transaction weights are millionths of the original transaction allocation. Qualification counts in these summaries require the actual pinned, non-fixture history audit with resolved history. The report returns aggregate values.
 
-Absent or invalid evidence holds its own section while independently valid sections remain available. A core calculation requires all five sections and the reviewed contribution geography cross-tab. The output retains attribution and coverage risks visible in the evidence. Marginal spend proposals and owner decisions await separately reviewed operating evidence. This calculation carries no budget or deployment authority.
+Absent or invalid evidence holds its own section while independently valid sections remain available. A core calculation requires all five sections and the reviewed contribution geography cross-tab. The output retains attribution and coverage risks visible in the evidence. An optional reviewed operating packet supplies marginal spend proposals and owner decisions. This calculation carries no budget or deployment authority.
+
+### Reviewed operating packet
+
+Pass `operatingReview: {reviewBytes, approvedReviewSha256}` together with the monthly report inputs. The approval digest comes from the authorized custodian. The schema is `bsre-monthly-operating-review-v1`. The packet binds account `573-038-4686`, `report_month`, `planning_month`, `approval_ref`, `observed_at_utc`, `reviewed_at_utc`, `valid_until_utc`, `envelope`, `candidates` and `decisions`. The report month must have closed at observation. The planning month is later than the report month and current or future at evaluation.
+
+- Set the envelope from the approved monthly media ceiling, committed media, protected media reserve, verified cash headroom and spare daily enquiry capacity. The fields are `approved_monthly_media_minor`, `committed_monthly_media_minor`, `reserved_media_minor`, `available_cash_headroom_minor` and `spare_daily_enquiries`. Media and cash use AED fils. Cash exposure uses the increment reviewed by Finance with the applicable billing and tax treatment.
+- In approved priority order, supply each candidate's `campaign_key`, `cohort_stage`, `incremental_media_minor`, `incremental_cash_exposure_minor`, `max_additional_daily_enquiries`, `conservative_additional_qualified`, `conservative_post_acquisition_contribution_minor`, `overlap_group`, `release_evidence_sha256`, `marginal_evidence_sha256` and `release_gates_passed`. The authorized reviewer verifies launch readiness, current supply, measurement, consent, staffing and permission for that exact scope. The independently reviewed marginal case covers qualified demand, retained contribution, uncertainty and collection lag. Group overlapping opportunities under the same key.
+- The report considers mature positive cases with passing release gates. It reduces the available media, cash and response capacity for every proposed increment and holds overlapping or over-limit candidates. The output is a proposal for review. A usable contribution section is required to present the proposals.
+- Each decision row gives the existing `issue_number`, controlled `topic` and `disposition`. The output selects entries marked `OWNER_DECISION_REQUIRED`; `STAFF_ACTION` and `RESOLVED` stay in the source record. Verify the issue and disposition against the actual decision register. This section can be valid while spend evidence is held.
+
+The report performs no provider calls, budget changes or approvals.
 
 ## Monthly collected contribution by emirate and audience origin
 

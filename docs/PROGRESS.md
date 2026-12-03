@@ -1,3 +1,7 @@
+## Reviewed monthly spending opportunities and owner decisions · 3 December 2026
+
+The monthly owner report can now read a separately approved operating packet. It holds learning, nonpositive, overlapping and release-ineligible cases, and reserves the approved media, cash and response headroom in reviewed priority order. Only actual owner-decision entries appear in the decisions section. The output is review-only. Finance inputs, release and staffing evidence, and separate approval for any action remain open. [Operating packet contract](../tools/website-tracking/commercial-system/README.md#reviewed-operating-packet)
+
 ## Monthly owner report assembly · 3 December 2026
 
 One offline owner report now assembles reviewed monthly contribution, collection lag and acquisition payback, plus acquisition balance and original attribution gaps. It keeps close, settlement and acquisition scopes distinct, and withholds figures from a different month or held source. Actual Finance exports, confirmed history, independent review and the operating decisions remain open. [Monthly report contract](../tools/website-tracking/commercial-system/README.md#monthly-owner-report)
