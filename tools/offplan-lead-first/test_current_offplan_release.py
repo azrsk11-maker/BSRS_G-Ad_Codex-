@@ -14,6 +14,7 @@ import check_hosted_native_routes as native_hosted
 import check_offplan_ad_destinations as ad_destinations
 import check_offplan_url_options as url_options
 import inspect_granted_ads_har as granted_inspector
+import release_review_automation as automation_review
 import release_review_hosted as hosted_review
 import test_offplan_activation_scope as activation_fixture
 from check_ads_settings_readback import read_plan
@@ -23,6 +24,7 @@ from release_review_conversion_goals import APPROVED_ACTION_NAME
 from release_review_ga4_imports import OWNED_PROPERTY_ID, SELF
 from release_review_negatives import SCHEMA as NEGATIVE_SCHEMA, SOURCE as NEGATIVE_SOURCE
 from release_review_provider_health import DETAIL_DOCUMENT, native_pair_digest
+from test_official_ads_automation_inventory import capture as subscription_capture, manager_capture, manager_link, subscription
 from test_release_review_ads import evidence as staged_evidence, native_budget_fixture, utc
 from test_release_review_assets import inherited_assets_fixture
 from test_release_review_authority import capacity_fixture, fixture as authority_fixture
@@ -241,6 +243,7 @@ class CurrentOffplanReleaseTests(TestCase):
         inputs["hosted_route_forward"] = b"synthetic pinned archive"
         inputs.update(dict.fromkeys(checker.grant_documents(checker.UAE), {}))
         self.add_inherited_assets(inputs)
+        self.add_automation_review(inputs, self.write("ads_scope", inputs["ads_scope"]), clock="19:03:30")
         for scope in ("fixture", "business"):
             pin, pins = self.make_review(inputs, scope=scope)
             with (patch.object(checker, "R7_SHA256", pins["technical_preflight"]),
@@ -253,7 +256,7 @@ class CurrentOffplanReleaseTests(TestCase):
                   patch.object(checker, "verify_provider_health", return_value={"status": "PROVIDER_ACTION_HEALTH_MATCHED"}),
                   patch.object(checker, "verify_authority_evidence", return_value={"reviewed_markets": ["AE"]})):
                 result = self.report(pin)
-            self.assertTrue(all(gate["status"] == "MATCHED" for gate in result["prelaunch"].values()))
+            self.assertEqual({name: gate for name, gate in result["prelaunch"].items() if gate["status"] != "MATCHED"}, {})
             self.assertEqual(result["postlaunch"]["status"], "AWAITING_GENUINE_PAID_EVIDENCE")
             self.assertIs(result["prelaunch_evidence_matched"], scope == "business")
             self.assert_no_authority(result)
@@ -281,6 +284,17 @@ class CurrentOffplanReleaseTests(TestCase):
         transport = documents["hosted_measurement_checks"]["routes"][checker.UAE]["granted_ads_transport"]
         documents[har_name], documents[review_name] = make_grant_fixture(checker.UAE, transport)
         transport["source_evidence_sha256"] = self.write(har_name, documents[har_name])
+
+    def add_automation_review(self, documents, scope_sha256, *, clock="19:46:00"):
+        staged = documents["ads_staged"]
+        documents[checker.AUTOMATION_DOCUMENT] = {
+            "schema": automation_review.SCHEMA, "method": "AUTHENTICATED_CONFIGURATION_READBACK",
+            "account": staged["account_id"], "scope_sha256": scope_sha256,
+            "settings_capture_sha256": staged["settings_capture_sha256"], "source_evidence_sha256": "e" * 64,
+            "observed_at_utc": utc(clock), "valid_until_utc": utc("19:59:00"),
+            "production_synthetic_conversions": 0, "automation": dict(automation_review.AUTOMATION_SAFE_STATE),
+            "reviewed_direct_manager_ids": [],
+        }
 
     def full_prelaunch_fixture(self, release=checker.R7_RELEASE):
         self.now = checker.instant(utc("19:50:00"))
@@ -317,6 +331,7 @@ class CurrentOffplanReleaseTests(TestCase):
                                        settings_capture_sha256=inputs["ads_staged"]["settings_capture_sha256"],
                                        destination_receipt_sha256=pins["ads_destinations"],
                                        inherited_assets_sha256=self.add_inherited_assets(inputs))
+        self.add_automation_review(inputs, ads["scope_sha256"])
         inputs.update(hosted, authority=authority, technical_preflight=technical_receipt(release),
                       staffing_capacity=capacity_fixture(authority, self.write("authority", authority)))
         inputs[checker.DISCOVERY_DOCUMENT] = public_discovery(
@@ -336,6 +351,58 @@ class CurrentOffplanReleaseTests(TestCase):
         self.assertEqual(report["prelaunch"]["paused_ads"]["missing"], [checker.PAUSED_BUDGET_SEARCH])
         self.assertIs(report["prelaunch_evidence_matched"], False)
         self.assert_no_authority(report)
+
+    def test_business_release_requires_current_ads_automation_evidence(self):
+        inputs = self.full_prelaunch_fixture()
+        del inputs[checker.AUTOMATION_DOCUMENT]
+        approved, _ = self.make_review(inputs, scope="business")
+        report = self.report(approved)
+        self.assertEqual(report["prelaunch"]["ads_automation"], {
+            "status": "HOLD", "reason": "REVIEWED_INPUT_REQUIRED", "missing": ["ads_automation"],
+        })
+        self.assertFalse(report["prelaunch_evidence_matched"])
+
+    def test_business_automation_accepts_reviewed_native_scope_and_holds_a_conflicting_api_result(self):
+        inputs = self.full_prelaunch_fixture()
+        approved, _ = self.make_review(inputs, scope="business")
+        self.assertEqual(self.report(approved)["prelaunch"]["ads_automation"]["status"], "MATCHED")
+        enabled = subscription_capture(subscription("KEYWORD", "ENABLED", "6"))
+        enabled["observed_at_utc"] = utc("19:46:00")
+        inputs[checker.SUBSCRIPTION_SEARCH] = enabled
+        approved, _ = self.make_review(inputs, scope="business")
+        self.assertEqual(self.report(approved)["prelaunch"]["ads_automation"]["status"], "HOLD")
+        enabled["pages"][0]["response"]["results"][0]["recommendationSubscription"]["status"] = "PAUSED"
+        approved, _ = self.make_review(inputs, scope="business")
+        accepted = self.report(approved)["prelaunch"]["ads_automation"]
+        self.assertTrue(accepted["evidence"]["subscription_search_matched"])
+        links = manager_capture(manager_link("1234567890", "1", "ACTIVE"))
+        links["observed_at_utc"] = utc("19:46:00")
+        inputs[checker.MANAGER_LINK_SEARCH] = links
+        approved, _ = self.make_review(inputs, scope="business")
+        self.assertEqual(self.report(approved)["prelaunch"]["ads_automation"]["status"], "HOLD")
+        inputs[checker.AUTOMATION_DOCUMENT]["reviewed_direct_manager_ids"] = ["1234567890"]
+        approved, _ = self.make_review(inputs, scope="business")
+        self.assertEqual(self.report(approved)["prelaunch"]["ads_automation"]["status"], "MATCHED")
+        inputs[checker.AUTOMATION_DOCUMENT]["automation"]["manager_automation_with_launch_control"] = 1
+        approved, _ = self.make_review(inputs, scope="business")
+        self.assertEqual(self.report(approved)["prelaunch"]["ads_automation"]["status"], "HOLD")
+
+    def test_business_pending_projections_still_hold_same_transaction_across_routes(self):
+        inputs = staged_evidence("AE", "IN")
+        names = ("provider_paid_evidence", "india_provider_paid_evidence")
+        for name in names:
+            inputs[name] = {"receipt": {"transaction_id_sha256": "8" * 64}}
+        pending = {"status": "AWAITING_ORIGINAL_PROVIDER_ATTRIBUTION",
+                   "paid_receipt_projection_matched": True, "genuine_paid_receipt_matched": False}
+        with patch.object(checker, "postlaunch_section", return_value=pending):
+            approved, _ = self.make_review(inputs, scope="business")
+            duplicate = self.report(approved)
+            inputs[names[1]]["receipt"]["transaction_id_sha256"] = "9" * 64
+            approved, _ = self.make_review(inputs, scope="business")
+            independent = self.report(approved)
+        for key in ("postlaunch", "india_english_postlaunch"):
+            self.assertEqual(duplicate[key], {"status": "HOLD", "reason": "SAME_TRANSACTION_ACROSS_PAID_ROUTES"})
+            self.assertEqual(independent[key], pending)
 
     def test_no_conversion_diagnostics_remain_available_before_delivery(self):
         release = checker.PHONE_RELEASE
@@ -392,7 +459,7 @@ class CurrentOffplanReleaseTests(TestCase):
             report = self.report(approved)
             self.assertEqual(report["prelaunch"]["inherited_ad_assets"]["status"], "MATCHED")
             self.assertEqual(report["prelaunch"]["owner_staff_market_and_review"]["status"], "MATCHED")
-            self.assertEqual(report["postlaunch"]["status"], "MATCHED")
+            self.assertEqual(report["postlaunch"]["status"], "AWAITING_ORIGINAL_PROVIDER_ATTRIBUTION")
 
             missing = {key: document for key, document in docs.items() if key != asset_document}
             approved, _ = self.make_review(missing, scope="business", release=release)
@@ -692,7 +759,8 @@ class CurrentOffplanReleaseTests(TestCase):
                 with patch.object(hosted_review, "GTM_CAPTURE_SHA256", capture_pin):
                     report = self.report(pin)
                 self.assertEqual(report["prelaunch"]["measurement_configuration"]["status"], expected)
-                self.assertEqual(report["postlaunch"]["status"], expected)
+                postlaunch = "AWAITING_ORIGINAL_PROVIDER_ATTRIBUTION" if expected == "MATCHED" else expected
+                self.assertEqual(report["postlaunch"]["status"], postlaunch)
                 self.assert_no_authority(report)
 
         unrecognized_capture = self.report(pin)
@@ -720,7 +788,7 @@ class CurrentOffplanReleaseTests(TestCase):
             approved, _ = self.make_review(docs, scope="business", release=release)
             report = self.report(approved)
             self.assertEqual(report["prelaunch"]["measurement_configuration"]["status"], "MATCHED")
-            self.assertEqual(report["postlaunch"]["status"], "MATCHED")
+            self.assertEqual(report["postlaunch"]["status"], "AWAITING_ORIGINAL_PROVIDER_ATTRIBUTION")
 
             missing = {name: value for name, value in docs.items() if name != har_name}
             approved, _ = self.make_review(missing, scope="business", release=release)
@@ -867,7 +935,7 @@ class CurrentOffplanReleaseTests(TestCase):
         configuration = {"configured_at": checker.instant(utc("19:43:00")),
                          "live_gtm_version": checker.FIXTURE_GTM_VERSION}
         self.assertEqual(checker.verify_postlaunch(docs, pins, ads, self.now, **configuration, require_native_budget=True),
-                         {"supported_route": checker.UAE, "genuine_paid_receipt_matched": True})
+                         {"supported_route": checker.UAE, "paid_receipt_projection_matched": True})
         absent = dict(docs)
         del absent[checker.SERVING_BUDGET_SEARCH]
         with self.assertRaisesRegex(ValueError, "ADS_NATIVE_BUDGET_ASSIGNMENTS_INVALID"):
@@ -899,7 +967,11 @@ class CurrentOffplanReleaseTests(TestCase):
         with patch.object(hosted_review, "GTM_CAPTURE_SHA256", capture_pin):
             pin, _ = self.make_review(docs, scope="business", release=release)
             report = self.report(pin)
-            self.assertEqual(report["postlaunch"]["status"], "MATCHED")
+            self.assertEqual(report["prelaunch"]["measurement_configuration"]["status"], "MATCHED")
+            self.assertEqual(report["postlaunch"], {
+                "status": "AWAITING_ORIGINAL_PROVIDER_ATTRIBUTION", "supported_route": checker.UAE,
+                "paid_receipt_projection_matched": True, "genuine_paid_receipt_matched": False,
+            })
             for field, value in (
                 ("account", "000-000-0000"),
                 ("action_id", "1234567890"),
@@ -932,7 +1004,7 @@ class CurrentOffplanReleaseTests(TestCase):
         self.add_paid(docs, pins, checker.UAE, 1000, release=release)
         settings_name, groups_name = checker.SERVING_SCOPE_DOCUMENTS
         with patch.object(hosted_review, "GTM_CAPTURE_SHA256", gtm_pin):
-            for original in (*checker.SERVING_SCOPE_DOCUMENTS, checker.STAGED_CHILDREN_DOCUMENT,
+            for original in (*checker.SERVING_SCOPE_DOCUMENTS, checker.STAGED_CHILDREN_DOCUMENT, checker.AUTOMATION_DOCUMENT,
                              *checker.SERVING_AD_CAPTURES):
                 with self.subTest(missing=original):
                     omitted = {name: data for name, data in docs.items() if name != original}
