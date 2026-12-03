@@ -232,6 +232,10 @@ foreach ($scope as $id => $guide) {
         'COMMERCIAL-006' => [...$publishers, 'app.invest.dubai.ae', 'dewa.gov.ae', 'dlp.dubai.gov.ae', 'www.dm.gov.ae'],
         'COMMERCIAL-007' => [...$publishers, 'app.invest.dubai.ae', 'www.dm.gov.ae'],
         'COMMERCIAL-008' => [...$publishers, 'dlp.dubai.gov.ae'],
+        'COMMERCIAL-010' => [...$publishers, 'dda.gov.ae'],
+        'COMMERCIAL-011' => [...$publishers, 'dlp.dubai.gov.ae'],
+        'COMMERCIAL-013' => [...$publishers, 'dlp.dubai.gov.ae', 'rdc.gov.ae', 'www.dm.gov.ae'],
+        'COMMERCIAL-014' => [...$publishers, 'dlp.dubai.gov.ae', 'rdc.gov.ae'],
         default => $publishers,
     };
     $primaryReferences = array_values(array_unique(array_filter($referenceMatches[0], static fn ($url) =>

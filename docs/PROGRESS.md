@@ -1,3 +1,7 @@
+## Six commercial buyer checks · 3 December 2026
+
+[Six commercial purchase guides](audit/commercial-buyer-checks-009-014-2026-12-03.md) extend isolated coverage to 14 commercial drafts. All eight previous receipt records reproduced exactly. Selected receipts now verify 203 of the 300 editorial briefs, with 21 documented holds. Hosted commercial handling and factual review remain open.
+
 ## Four commercial premises drafts · 3 December 2026
 
 [Retail, warehouse, industrial and showroom research](audit/commercial-premises-004-007-2026-12-03.md) extends isolated commercial coverage to eight drafts. All four earlier records reproduced exactly. The selected receipts now cover 197 of 300 editorial briefs, with 21 documented holds. The retained validator accepts commercial detail under generic resale. Hosted commercial routing and staff assignment remain open.
