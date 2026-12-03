@@ -14,7 +14,7 @@ from release_review_keyword_state import observation_time
 
 DOCUMENT = "ads_inherited_assets"
 SERVING_DOCUMENT = "ads_serving_inherited_assets"
-SCHEMA = "bsre.offplan.current-inherited-assets.v2"
+SCHEMA = "bsre.offplan.current-inherited-assets.v3"
 AUTOMATED_ASSET_SOURCE = "AUTHENTICATED_GOOGLE_ADS_AUTOMATED_ASSET_SETTINGS"
 AUTOMATED_CONTROLS = ("dynamic_sitelinks", "automated_locations", "automated_apps", "automated_promotions")
 HOLD = "Incomplete or out-of-scope inherited asset Search evidence"
@@ -81,6 +81,20 @@ def check_enabled_routes(relations, details):
                             "description1": sitelink.get("description1", ""),
                             "description2": sitelink.get("description2", "")}
         require(all(isinstance(value, str) for value in observed_details.values()), HOLD)
+        if asset_type == "CALLOUT":
+            callout = asset.get("calloutAsset")
+            require(isinstance(callout, dict) and isinstance(callout.get("calloutText"), str)
+                    and bool(callout["calloutText"].strip()), HOLD)
+            observed_details["callout_text"] = callout["calloutText"]
+        elif asset_type == "STRUCTURED_SNIPPET":
+            snippet = asset.get("structuredSnippetAsset")
+            require(isinstance(snippet, dict) and isinstance(snippet.get("header"), str)
+                    and bool(snippet["header"].strip()), HOLD)
+            values = snippet.get("values")
+            require(isinstance(values, list) and 3 <= len(values) <= 10
+                    and all(isinstance(value, str) and bool(value.strip()) for value in values), HOLD)
+            observed_details["structured_snippet_header"] = snippet["header"]
+            observed_details["structured_snippet_values"] = values
         effective[identity] = {"asset": resource_name, "type": asset_type, "field_type": field_type,
                                "desktop": desktop, "mobile": mobile, "observed_details": observed_details}
     return effective

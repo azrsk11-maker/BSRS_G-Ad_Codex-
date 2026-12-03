@@ -19,6 +19,7 @@ ASSET_FIELDS = (
     "resource_name", "type", "source", "name", "text_asset.text", "final_urls", "final_mobile_urls",
     "tracking_url_template", "final_url_suffix", "url_custom_parameters", "sitelink_asset.link_text",
     "sitelink_asset.description1", "sitelink_asset.description2", "call_asset.country_code", "call_asset.phone_number",
+    "callout_asset.callout_text", "structured_snippet_asset.header", "structured_snippet_asset.values",
     "business_message_asset.message_provider", "business_message_asset.whatsapp_info.country_code",
     "business_message_asset.whatsapp_info.phone_number", "lead_form_asset.privacy_policy_url",
 )

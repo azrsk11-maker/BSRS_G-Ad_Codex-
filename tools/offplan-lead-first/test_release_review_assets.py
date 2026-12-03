@@ -90,6 +90,19 @@ def direct_asset(capture):
     return capture["direct_details"]["requests"]["asset_details_1"][0]["response"]["results"][0]["asset"]
 
 
+def with_passive_asset(capture, asset_type, payload_field, payload):
+    result = deepcopy(capture)
+    association = account_link(result)
+    association["resourceName"] = associations.native_name("customerAssets", f"900001~{asset_type}")
+    association["fieldType"] = asset_type
+    detail = direct_asset(result)
+    detail.pop("sitelinkAsset")
+    detail.pop("finalUrls")
+    detail.update(type=asset_type)
+    detail[payload_field] = payload
+    return result
+
+
 class ReleaseInheritedAssetsTests(TestCase):
     def setUp(self):
         self.documents = evidence("AE")
@@ -127,6 +140,33 @@ class ReleaseInheritedAssetsTests(TestCase):
         self.assertEqual(result["enabled_asset_sets"], 0)
         self.assertIsNone(result["asset_set_details"])
         self.assertIs(result["launch_authorized"], False)
+
+    def test_callout_edits_under_the_same_asset_id_change_the_review_fingerprint(self):
+        staged = with_passive_asset(self.capture, "CALLOUT", "calloutAsset", {"calloutText": "Original synthetic"})
+        serving = deepcopy(staged)
+        direct_asset(serving)["calloutAsset"]["calloutText"] = "Revised synthetic"
+        self.assertNotEqual(self.verify(staged)["effective_route_scope_sha256"],
+                            self.verify(serving, SERVING_DOCUMENT)["effective_route_scope_sha256"])
+
+    def test_structured_snippet_header_and_values_are_bound_to_the_review_fingerprint(self):
+        original = {"header": "Types", "values": ["Apartments", "Villas", "Townhouses"]}
+        staged = with_passive_asset(self.capture, "STRUCTURED_SNIPPET", "structuredSnippetAsset", original)
+        before = self.verify(staged)["effective_route_scope_sha256"]
+        for revised in ({**original, "header": "Styles"}, {**original, "values": ["Apartments", "Villas", "Penthouses"]}):
+            with self.subTest(revised=revised):
+                serving = with_passive_asset(self.capture, "STRUCTURED_SNIPPET", "structuredSnippetAsset", revised)
+                self.assertNotEqual(before, self.verify(serving, SERVING_DOCUMENT)["effective_route_scope_sha256"])
+
+    def test_missing_mutable_copy_and_old_capture_schema_hold(self):
+        for asset_type, field, content in (
+            ("CALLOUT", "calloutAsset", {}),
+            ("STRUCTURED_SNIPPET", "structuredSnippetAsset", {"header": "Types", "values": ["Apartments"]}),
+        ):
+            with self.subTest(asset_type=asset_type):
+                with self.assertRaises(ValueError):
+                    self.verify(with_passive_asset(self.capture, asset_type, field, content))
+        with self.assertRaises(ValueError):
+            self.verify(dict(self.capture, schema="bsre.offplan.current-inherited-assets.v2"))
 
     def test_missing_duplicate_or_wrong_direct_asset_holds(self):
         request = self.capture["direct_details"]["requests"]["asset_details_1"][0]

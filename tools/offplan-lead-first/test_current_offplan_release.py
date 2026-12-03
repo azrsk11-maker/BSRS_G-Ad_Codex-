@@ -28,7 +28,7 @@ from release_review_provider_health import DETAIL_DOCUMENT, native_pair_digest
 from test_official_ads_automation_inventory import capture as subscription_capture, manager_capture, manager_link, subscription
 from test_official_ads_schedule_inventory import evidence as schedule_capture, row as schedule_row
 from test_release_review_ads import evidence as staged_evidence, native_budget_fixture, utc
-from test_release_review_assets import inherited_assets_fixture
+from test_release_review_assets import direct_asset, inherited_assets_fixture, with_passive_asset
 from test_release_review_authority import capacity_fixture, fixture as authority_fixture
 from test_release_review_conversion_goals import goal_capture_fixture
 from test_release_review_discovery import discovery_document
@@ -637,6 +637,30 @@ class CurrentOffplanReleaseTests(TestCase):
                         self.assertNotEqual(staged["effective_route_scope_sha256"], serving["effective_route_scope_sha256"])
                     self.assertEqual(report["postlaunch"]["status"], expected)
                     self.assert_no_authority(report)
+
+    def test_serving_callout_copy_change_holds_paid_review_even_with_the_same_asset_id(self):
+        release = checker.PHONE_RELEASE
+        docs = self.full_prelaunch_fixture(release)
+        gtm_pin = self.bind_native_gtm(docs)
+        staged, serving = checker.INHERITED_ASSETS_DOCUMENT, checker.SERVING_INHERITED_ASSETS_DOCUMENT
+        text = {"calloutText": "Original synthetic"}
+        self.add_inherited_assets(docs, linked=True)
+        docs[staged] = with_passive_asset(docs[staged], "CALLOUT", "calloutAsset", text)
+        docs["authority"]["ads_review"]["inherited_assets_sha256"] = self.write(staged, docs[staged])
+        docs["staffing_capacity"] = capacity_fixture(docs["authority"], self.write("authority", docs["authority"]))
+        _, pins = self.make_review(docs, scope="business", release=release)
+        self.add_paid(docs, pins, checker.UAE, 1000, release=release)
+        self.add_inherited_assets(docs, linked=True, serving_at=utc("19:48:03"))
+        docs[serving] = with_passive_asset(docs[serving], "CALLOUT", "calloutAsset", text)
+        with patch.object(hosted_review, "GTM_CAPTURE_SHA256", gtm_pin):
+            approved, _ = self.make_review(docs, scope="business", release=release)
+            self.assertEqual(self.report(approved)["postlaunch"]["status"], "AWAITING_ORIGINAL_PROVIDER_ATTRIBUTION")
+            direct_asset(docs[serving])["calloutAsset"] = {"calloutText": "Revised synthetic"}
+            approved, _ = self.make_review(docs, scope="business", release=release)
+            report = self.report(approved)
+        self.assertEqual(report["prelaunch"]["inherited_ad_assets"]["status"], "MATCHED")
+        self.assertEqual(report["postlaunch"]["status"], "HOLD")
+        self.assert_no_authority(report)
 
     def test_full_release_holds_without_pinned_capacity_or_below_the_target(self):
         inputs = self.full_prelaunch_fixture()

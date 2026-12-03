@@ -1,3 +1,7 @@
+## Inherited callout and structured snippet review · 4 December 2026
+
+The release check now compares the content of enabled callouts and structured snippets across approval and serving captures. An edit under the same asset ID changes the fingerprint and holds the review. Google Ads showed a browser ad-blocker notice during the latest readback attempt. The complete current provider captures remain outstanding. [Inherited asset capture instructions](../tools/offplan-lead-first/README.md#read-inherited-location-and-feed-asset-sets)
+
 ## Inherited asset destinations and dynamic routes · 3 December 2026
 
 The enabled UAE Buyers Associations view returned no matching rows. Authenticated account settings showed Dynamic sitelinks, Automated locations, Automated apps and Automated promotions all Off. The release review validates inherited destinations against the reviewed native routes of the affected groups. A fresh serving capture proves the same effective route scope before the claimed click. The complete native Search captures and independent review remain open. No Ads configuration changed. [Inherited asset procedure](../tools/offplan-lead-first/README.md#read-inherited-location-and-feed-asset-sets)
