@@ -4,6 +4,8 @@ on:
     branches: [main, 'codex/**']
     paths:
       - '.github/workflows/commercial-report.yml'
+      - 'tools/offplan-lead-first/launch.json'
+      - 'tools/offplan-lead-first/native-paused/APPLIED.json'
       - 'tools/website-tracking/commercial-system/**'
       - 'tools/website-tracking/evidence-json.mjs'
       - 'tools/website-tracking/validate_tracking_matrix.mjs'
@@ -25,6 +27,8 @@ jobs:
           persist-credentials: false
       - name: Check commercial calculations and joined weekly outcomes
         run: BSRE_TEST_PYTHON=python3 node --test --test-reporter=tap tools/website-tracking/commercial-system/*.test.mjs tools/website-tracking/validate_tracking_matrix.test.mjs
+      - name: Check standard Search media exposure planning
+        run: python3 -B -m unittest discover -s tools/website-tracking/commercial-system -p 'test_media_exposure.py'
       - name: Check qualification history and isolated integration
         run: python3 -B -m unittest discover -s tools/qualification-history -p 'test_*.py'
       - name: Check the private qualified outcome queue

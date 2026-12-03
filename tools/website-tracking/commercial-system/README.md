@@ -126,6 +126,23 @@ node --test tools/website-tracking/commercial-system/report.test.mjs tools/websi
 
 The new tests use independently calculated synthetic amounts in all six segments, buyer/seller rounding and duplicate suppression, negative refunds, exact input/approval binding, source separation, unknown/conflicting classification holds, unchanged base output and rejected contact fields. A real pinned Python audit test uses temporary synthetic files only. Set `BSRE_TEST_PYTHON` to an existing trusted executable if `python` is unavailable; missing Python is an explicit capability skip, never native acceptance. Review references, finance treatment and amounts in tests are synthetic and are not company decisions or results.
 
+## Standard Search media exposure planning
+
+`media_exposure.py` reconciles the five prepared off-plan budget pools against the tracked launch plan and saved paused configuration. Run either command from the repository root.
+
+```text
+python3 -B tools/website-tracking/commercial-system/media_exposure.py
+python3 -B tools/website-tracking/commercial-system/media_exposure.py --unchanged-full-month
+```
+
+By default, the calculator leaves the modeled daily and monthly exposure unknown. Use `--unchanged-full-month` to model five standard Search budgets that stay fixed for an entire calendar month. The daily scenario uses twice the average daily budget. The monthly scenario uses 30.4 times each pool's average daily budget, rounded up to the next whole fil. Both amounts exclude VAT. Use the Google Ads Budget Report for the intended dates when campaigns start partway through a month or budgets change. [Off-plan planning basis](../../offplan-lead-first/README.md#media-spend-planning)
+
+Supply `--approved-monthly-media-fils` and `--approved-monthly-cash-risk-fils` only with Finance-approved ceilings. Supply `--verified-monthly-cash-exposure-fils` from independently verified billing evidence, including applicable VAT and charges. Use nonnegative integer fils, including explicit zero, and verify the evidence covers the same month and scope as the corresponding ceiling. Omitting either input to a comparison leaves it `UNKNOWN`. Evaluating actual exposure requires the date-specific billing evidence and confirmed accounting treatment. Release and spend require separate authorization. [Finance decision DEC-03](../../../docs/decisions/OWNER_DECISIONS.md)
+
+```text
+python3 -B -m unittest discover -s tools/website-tracking/commercial-system -p 'test_media_exposure.py'
+```
+
 ## Weekly commercial entry point
 
 `weeklyCommercialReport(input, policy, options)` composes one report for seven completed Dubai calendar days. Use the standard sanitized commercial export and approved finance policy. Set `options.now_utc` to the evaluation time. All sections use the same window and clock.
