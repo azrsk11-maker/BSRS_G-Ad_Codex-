@@ -135,6 +135,7 @@ $guideScopes = [
     'bsre-isolated-ready-editor-v1' => ['property', '/^READY-[0-9]{3}$/D', 'Ready'],
     'bsre-isolated-commercial-editor-v1' => ['property', '/^COMMERCIAL-[0-9]{3}$/D', 'Commercial'],
     'bsre-isolated-comparison-editor-v1' => ['compare', '/^COMPARISON-EVENT-(?:00[1-9]|01[0-2])$/D', 'Comparison'],
+    'bsre-isolated-event-editor-v1' => ['events', '/^COMPARISON-EVENT-(?:01[3-9]|020)$/D', 'Event research'],
     'bsre-isolated-legacy-ready-editor-v1' => ['property', '/^READY-[0-9]{3}$/D', 'Legacy ready'],
     'bsre-isolated-ready-cta-correction-v1' => ['property', '/^READY-[0-9]{3}$/D', 'Ready CTA correction'],
 ];
@@ -292,7 +293,7 @@ foreach ($manifest['subjects'] as $id => $row) {
         // WordPress Importer deduplicates equal titles and dates across parents.
         $row['exchange_title'] = trim($row['route'], '/');
     }
-    if ($isInternational || $resaleOnly || $parentSlug === 'compare') {
+    if ($isInternational || $resaleOnly || in_array($parentSlug, ['compare', 'events'], true)) {
         verifySingleEnquiryLink($body, $row['links'][0], $guideLabel, $enquiryStage);
     }
     $guides[$id] = $row + ['body' => $body, 'stage_ctas' => count($ctas), 'parent_path' => $parentPath];
