@@ -89,14 +89,16 @@ function scopeBody(string $root, string $relative, string $pin, ?string $briefId
     return exact($path, $pin);
 }
 
-function verifySingleEnquiryLink(string $body, string $expected, string $guideLabel, string $stage): void {
+function verifyReviewedBodyLinks(string $body, array $expected, string $guideLabel, string $mismatch): void {
     $document = new DOMDocument();
     verify($document->loadHTML('<!doctype html><html><head><meta charset="UTF-8"></head><body>' .
         $body . '</body></html>', LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING),
         'Invalid ' . strtolower($guideLabel) . ' guide markup.');
-    $anchors = $document->getElementsByTagName('a');
-    verify($anchors->length === 1 && $anchors->item(0)->getAttribute('href') === $expected,
-        "$guideLabel body must contain the exact reviewed $stage enquiry anchor.");
+    $links = [];
+    foreach ($document->getElementsByTagName('a') as $anchor) {
+        $links[] = $anchor->getAttribute('href');
+    }
+    verify($links === $expected, $mismatch);
 }
 
 $scratch = realpath($scratch);
@@ -129,6 +131,7 @@ $guideScopes = [
     'bsre-isolated-guide-editor-v1' => ['communities', '/^COMMUNITY-[0-9]{3}$/D', 'Community'],
     'bsre-isolated-legacy-community-editor-v1' => ['communities', '/^COMMUNITY-00[1-4678]$/D', 'Legacy community'],
     'bsre-isolated-project-editor-v1' => ['projects', '/^PROJECT-(?!000)[0-9]{3}$/D', 'Project'],
+    'bsre-isolated-link-free-project-editor-v1' => ['projects', '/^PROJECT-(?:00[1-9]|0[1-4][0-9]|050)$/D', 'Project evidence'],
     'bsre-isolated-off-plan-editor-v1' => ['investment', '/^OFF-PLAN-(?!000)[0-9]{3}$/D', 'Off-plan'],
     'bsre-isolated-developer-editor-v1' => ['developers', '/^DEVELOPER-(?!000)[0-9]{3}$/D', 'Developer'],
     'bsre-isolated-international-editor-v1' => ['international', '/^INTERNATIONAL-(?!000)[0-9]{3}$/D', 'International'],
@@ -145,6 +148,7 @@ verify(is_array($manifest) && count($manifest) === 2 &&
 [$parentSlug, $briefPattern, $guideLabel] = $guideScopes[$manifest['schema']];
 $isCommunity = $parentSlug === 'communities';
 $isLegacyCommunity = $manifest['schema'] === 'bsre-isolated-legacy-community-editor-v1';
+$isLinkFreeProject = $manifest['schema'] === 'bsre-isolated-link-free-project-editor-v1';
 $isInternational = $parentSlug === 'international';
 $resaleOnly = in_array($manifest['schema'], ['bsre-isolated-finance-editor-v1', 'bsre-isolated-ready-editor-v1'], true);
 $isLegacyReady = $manifest['schema'] === 'bsre-isolated-legacy-ready-editor-v1';
@@ -236,7 +240,8 @@ foreach ($manifest['subjects'] as $id => $row) {
     verify((bool) preg_match($briefPattern, $id) && is_array($row) && count($row) === 4 &&
         is_string($row['route'] ?? null) && preg_match($routePattern, $row['route'], $segments) &&
         is_string($row['body_path'] ?? null) && is_string($row['body_sha256'] ?? null) &&
-        is_array($row['links'] ?? null) && array_is_list($row['links']) && $row['links'] !== [],
+        is_array($row['links'] ?? null) && array_is_list($row['links']) &&
+        ($isLinkFreeProject ? $row['links'] === [] : $row['links'] !== []),
         'Invalid guide subject or route.');
     verify(!$resaleOnly || ($registeredResaleRoutes[$id] ?? null) === $row['route'],
         "$guideLabel subject does not match its registered route.");
@@ -254,7 +259,8 @@ foreach ($manifest['subjects'] as $id => $row) {
     if ($hasPinnedBody) {
         verify($row['body_path'] === "$id/DRAFT.private.html", 'Invalid ' . strtolower($guideLabel) . ' body path.');
     }
-    verify($isCommunity || $hasPinnedBody || $row['links'] === ["https://blackswanrealestate.ae/enquire/$enquiryStage/"],
+    verify($isCommunity || $hasPinnedBody || $isLinkFreeProject ||
+        $row['links'] === ["https://blackswanrealestate.ae/enquire/$enquiryStage/"],
         "$guideLabel drafts must have the exact reviewed $enquiryStage enquiry link.");
     verify(!isset($routes[$row['route']]), 'Guide routes must be unique.');
     $routes[$row['route']] = true;
@@ -276,8 +282,8 @@ foreach ($manifest['subjects'] as $id => $row) {
             in_array('https://blackswanrealestate.ae/enquire/resale/', $row['links'], true),
             'Ready CTA correction must have exactly one literal registered resale enquiry link.');
     }
-    verify($isLegacyCommunity ? $ctas !== [] :
-        (($hasPinnedBody || $ctas !== []) && count($ctas) === count(array_unique($ctas))),
+    verify($isLinkFreeProject || ($isLegacyCommunity ? $ctas !== [] :
+        (($hasPinnedBody || $ctas !== []) && count($ctas) === count(array_unique($ctas)))),
         'Unexpected stage enquiry links.');
     $body = scopeBody($input, $row['body_path'], $row['body_sha256'], $isCommunity ? null : $id);
     verify(!preg_match('/<\s*(script|iframe|form|img|style|input|button)\b|\bon\w+=/i', $body),
@@ -291,8 +297,11 @@ foreach ($manifest['subjects'] as $id => $row) {
         // WordPress Importer deduplicates equal titles and dates across parents.
         $row['exchange_title'] = trim($row['route'], '/');
     }
-    if ($isInternational || $resaleOnly) {
-        verifySingleEnquiryLink($body, $row['links'][0], $guideLabel, $enquiryStage);
+    if ($isLinkFreeProject) {
+        verifyReviewedBodyLinks($body, [], $guideLabel, 'Held project evidence body must be link-free.');
+    } elseif ($isInternational || $resaleOnly) {
+        verifyReviewedBodyLinks($body, $row['links'], $guideLabel,
+            "$guideLabel body must contain the exact reviewed $enquiryStage enquiry anchor.");
     }
     $guides[$id] = $row + ['body' => $body, 'stage_ctas' => count($ctas), 'parent_path' => $parentPath];
 }
@@ -457,7 +466,7 @@ if ($mode === 'wxr-export') {
     ob_start();
     export_wp(['content' => 'page', 'status' => 'draft', 'author' => $reviewer]);
     $xml = ob_get_clean();
-    if ($hasPinnedBody) {
+    if ($hasPinnedBody || $isLinkFreeProject) {
         // XML parsers normalize literal carriage returns, including inside CDATA.
         $xml = preg_replace_callback(
             '~(<content:encoded><!\[CDATA\[)(.*?)(\]\]></content:encoded>)~s',

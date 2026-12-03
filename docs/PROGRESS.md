@@ -1,3 +1,7 @@
+## Evidence review for the remaining 15 project briefs · 4 December 2026 Dubai
+
+Eleven existing link-free drafts and three phase-specific alternatives passed separate isolated WordPress imports and rollbacks. The batch also documents the two direct-offer holds. All 15 registered routes and existing editorial holds remain active. [Evidence and remaining decisions](audit/project-hold-evidence-2026-12-04.md)
+
 ## Seven contact-corrected community drafts · 4 December 2026 Dubai
 
 Seven existing community drafts passed isolated WordPress export, import and scoped rollback with their exact reviewed bytes. The importer preserved 78 rendered links, including 13 enquiry anchors, and kept both unrelated controls. All seven routes remained hidden from anonymous queries. The new profile refuses a crossed body, incomplete package or Business Bay's existing alias before WordPress starts. Four previously tested ready-property drafts also passed regression, including exact line-ending preservation. The combined editorial evidence now records 253 isolated imports and rollbacks across the original 300 briefs. No website publication, tracking or Ads setting changed.
