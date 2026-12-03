@@ -40,6 +40,16 @@ The private file records the review digest and exact exclusive close in `at_utc`
 
 Use an authorized receiver extract to reconcile the lead, accepted event and acceptance time. Establish TEST classification separately before including cases. Staff contact evidence needs the approved channel, actual attempt time, record time and owner-reconciled event identity. A proposal in the staff journal alone supplies neither verified channel nor a completed attempt. Carry-in cases require reviewed coverage of the previous backlog or complete earlier intake and attempt history.
 
+### Use a reviewed staff journal
+
+The day’s `--contacts` file or the opening backlog’s `contacts` member can contain an object with `schema` set to `bsre-reviewed-staff-contacts-v1`, `rows` and `decisions`. The existing daily approval binds the exact file, including the intake and journal coverage reviewed by the owner. A plain contact array remains supported.
+
+- Project only the fields in `ROW_FIELDS` in [the adapter](reviewed_staff_contacts.py) from in-scope contact proposals and their corrections. Use the Sheet’s blank strings and actual boolean values. Leave out names, contact details, notes and unrelated journal entries. Carry the saved request digest as a source fact and retain its original evidence privately.
+- Supply one decision per journal ID with `journal_id`, `status` and an opaque `review_evidence_ref`. For a contact proposal, use `INCLUDE` after verifying its activity, channel and evidence source, or `EXCLUDE` after confirming it should contribute no contact. A missing channel or evidence code cannot supply an included event.
+- Mark a correction `CORRECTION_RESOLVED` only after resolving it against its target contact. Supply that target row and its final inclusion decision. For a corrected factual outcome, use a separately evidenced contact record. The adapter never takes an event from the correction text or timestamp. A correction pointing to another correction, missing target, duplicate receipt or uncovered row holds the source.
+
+An included attempt contributes to first-response timing. An included confirmed contact contributes to the conversation count. TEST handling uses the separately reviewed intake. The adapter runs offline and returns aggregates through the existing command. It does not authenticate an owner or read a live workbook.
+
 ## Original four-campaign release packet
 
 The packet below covers the original AED2,000 average daily UAE portfolio. The later AED2,500 off-plan plan uses its separate [Ads account readback](../offplan-lead-first/README.md#read-only-ads-account-settings-verification) and [hosted route checks](../offplan-lead-first/README.md#hosted-native-route-readback).

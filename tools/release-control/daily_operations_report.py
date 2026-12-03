@@ -12,6 +12,7 @@ import tempfile
 from contact_outcomes import summarize_contact_events
 from daily_delivery import summarize_delivery
 from release_packet import instant, load_json
+from reviewed_staff_contacts import project_staff_contacts
 from staff_timing import DUBAI, TARGET_SECONDS, evidence_instant, rounded_up_seconds
 
 
@@ -94,13 +95,19 @@ def intake_cases(rows, start, end):
     return cases
 
 
+def checked_contact_source(cases, source, as_of_utc, *, occurred_in=None, pending_at=None):
+    rows = project_staff_contacts(cases, source, as_of_utc=as_of_utc) if isinstance(source, dict) else source
+    summary = summarize_contact_events(cases, rows, as_of_utc, occurred_in=occurred_in, pending_at=pending_at)
+    return summary, rows
+
+
 def summarize_opening_backlog(projection, day_cases, start, end, as_of_utc, *, pending_at=None):
     require(exact_fields(projection, {"cases", "contacts"}))
     prior = intake_cases(projection["cases"], None, start)
     day_events = {row["accepted_event_key"] for row in day_cases.values()}
     require(prior.keys().isdisjoint(day_cases))
     require(all(row["accepted_event_key"] not in day_events for row in prior.values()))
-    summary = summarize_contact_events(
+    summary, contact_rows = checked_contact_source(
         prior, projection["contacts"], as_of_utc, occurred_in=(start, end), pending_at=pending_at,
     )
     opening = summary["eligible_case_count"]
@@ -110,7 +117,7 @@ def summarize_opening_backlog(projection, day_cases, start, end, as_of_utc, *, p
         "opening_cases_first_attempted_in_day": opening - remaining,
         "opening_cases_still_awaiting_first_attempt_at_close": remaining,
     }
-    return counts, projection["contacts"], summary.get("pending_for_handover")
+    return counts, contact_rows, summary.get("pending_for_handover")
 
 
 def contact_sources_conflict(day_contacts, prior_contacts):
@@ -185,8 +192,7 @@ def daily_operations_report(review_path, approved_review_sha256, *, intake, cont
         return result
 
     day_contacts = resolve_source("contacts", sources["contacts"], contacts, holds,
-                                  lambda rows: (summarize_contact_events(cases, rows, as_of_utc,
-                                                                         pending_at=pending_at), rows))
+                                  lambda rows: checked_contact_source(cases, rows, as_of_utc, pending_at=pending_at))
     contact_counts, contact_rows = day_contacts if day_contacts is not None else (None, ())
     day_queue = contact_counts.pop("pending_for_handover", None) if contact_counts is not None else None
     counts = {

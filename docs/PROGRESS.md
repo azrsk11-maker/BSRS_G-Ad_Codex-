@@ -1,3 +1,7 @@
+## Reviewed staff journal input for daily operations · 3 December 2026
+
+The daily report can consume owner-reviewed journal projections alongside intake and delivery. Exact receipt identities and explicit decisions keep first attempts, confirmed conversations and resolved corrections distinct. Unreviewed, duplicate or ambiguous rows hold the affected contact section. The aggregate report still excludes TEST activity and preserves the existing contact input. Hosted source custody, actual staff evidence and complete carry-in coverage remain open. [Operator contract](../tools/release-control/README.md#use-a-reviewed-staff-journal)
+
 ## Exact staff and delivery event timing · 3 December 2026
 
 The daily report now uses the millisecond timestamps produced by the receiver and restricted staff journal. Mixed timestamp formats compare in chronological order, and the handover uses the exact Dubai-day close. A first attempt one millisecond after the 30-minute staffed target counts as late. Integer aggregate durations round up after calculation, and the approval envelope retains whole-second cutoffs. Actual owner-reviewed source coverage remains required. [Daily report contract](../tools/release-control/README.md#daily-lead-operations-report)
