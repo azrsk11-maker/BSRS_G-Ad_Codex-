@@ -134,7 +134,7 @@ $guideScopes = [
     'bsre-isolated-finance-editor-v1' => ['investment', '/^FINANCE-[0-9]{3}$/D', 'Finance'],
     'bsre-isolated-ready-editor-v1' => ['property', '/^READY-[0-9]{3}$/D', 'Ready'],
     'bsre-isolated-commercial-editor-v1' => ['property', '/^COMMERCIAL-[0-9]{3}$/D', 'Commercial'],
-    'bsre-isolated-comparison-editor-v1' => ['compare', '/^COMPARISON-EVENT-00[1-6]$/D', 'Comparison'],
+    'bsre-isolated-comparison-editor-v1' => ['compare', '/^COMPARISON-EVENT-(?:00[1-9]|01[0-2])$/D', 'Comparison'],
     'bsre-isolated-legacy-ready-editor-v1' => ['property', '/^READY-[0-9]{3}$/D', 'Legacy ready'],
     'bsre-isolated-ready-cta-correction-v1' => ['property', '/^READY-[0-9]{3}$/D', 'Ready CTA correction'],
 ];
