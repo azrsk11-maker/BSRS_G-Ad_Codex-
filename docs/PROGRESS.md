@@ -1,3 +1,7 @@
+## Account-wide international empty-parent preflight · 3 December 2026
+
+The group creation review can use two current account-wide captures for the seven held Add rows. It cross-checks complete all-status Ad groups and Campaigns Settings rosters, requires both protected UAE groups, and rejects any existing group under a selected parent. The result covers native identity and empty-parent scope. The native provider Preview, approval, ads and keyword imports, and post-Apply reconciliation retain their own evidence requirements. [Account-wide preflight](../tools/offplan-lead-first/native-paused/README.md#account-wide-alternative-for-empty-parents)
+
 ## Paid-click staffed hours · 3 December 2026
 
 Frozen business replay checks the attributed click against its pinned weekly Dubai schedule. A click at the opening time is eligible for further review. A click at or after closure or before opening holds the projection. Lead handling and provider processing may complete after the shift. This checks the approved prelaunch schedule and still requires original Ads attribution before genuine credit. [Staffed schedule reconciliation](../tools/offplan-lead-first/README.md#staffed-schedule-reconciliation)
