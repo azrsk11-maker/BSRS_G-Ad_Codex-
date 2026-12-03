@@ -1,3 +1,7 @@
+## Restricted staff contact evidence · 3 December 2026
+
+A private candidate adds a contact channel and requires an opaque evidence code for new staff contact entries. It leaves the assignment and receipt controls in place and continues to accept unchanged legacy requests without inferring a channel. Its local builder verifies the retained QA files before preparing a 26-column journal contract. Deployment, migration, recovery and actual owner reconciliation remain open. [Candidate and verification procedure](../tools/release-control/staff-portal-contact/README.md)
+
 ## Private first-attempt handover · 3 December 2026
 
 Daily reporting can now save a private queue joining the reviewed opening backlog and that day’s intake. Staff can identify each unattempted case at Dubai-day close and whether it exceeded the 30-minute staffed target. The aggregate report retains its current format. The queue holds on incomplete or conflicting contact evidence. The first operating handover and measured 345-enquiry staffing capacity still require actual staff evidence. [Operator workflow](../tools/release-control/README.md#private-queue-at-the-dubai-day-close)
