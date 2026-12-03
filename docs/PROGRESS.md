@@ -1,3 +1,7 @@
+## 360-slot planning family verification · 4 December 2026 Dubai
+
+The existing repository audit now compares all 15 structured family allocations with Master Plan section 4, including slot counts, positive keyword targets and decision descriptions. It validated the canonical 360-row registry and rejected a renamed expansion family, a quota transfer that preserved the global total, and a substituted decision description. The recovery index now identifies the 15 expansion slots as commercial leasing. The 60 expansion slots still lack approved item-level native bindings. [Recovery index](audit/recovery-index.md) · [Audit](../tools/audit_specification.py)
+
 ## Current strict intake and frozen-review preservation — 19 November 2026
 
 ## Isolated-lab dependency deadline recovery — 20 November 2026

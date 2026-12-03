@@ -137,6 +137,20 @@ def audit(source: Path, output: Path):
     sources = parsed["sources.json"]
     check("source identifiers unique", len({s["id"] for s in sources}) == len(sources), len(sources))
     master = raw["BlackSwan_Real_Estate_Algorithmic_Master_Plan_v3.md"].decode("utf-8-sig")
+    allocation_section = re.search(r"^## 4\.[^\n]*\n(.*?)(?=^## 5\.)", master, re.M | re.S)
+    table_rows = re.findall(
+        r"^\| ([^|\n]+?) \| (\d+) \| (\d+(?:,\d{3})*) \| ([^|\n]+?) \|$",
+        allocation_section.group(1) if allocation_section else "",
+        re.M,
+    )
+    master_allocations = [(name, int(pages), int(target.replace(",", "")), decision)
+                          for name, pages, target, decision in table_rows]
+    pack_allocations = [(family["family"], family["pages"], family["positive_research_target"], family["decision"])
+                        for family in families]
+    check("Master section 4 and structured family allocations agree", master_allocations == pack_allocations,
+          {"master_families": len(master_allocations), "pack_families": len(pack_allocations),
+           "master_only": [row for row in master_allocations if row not in pack_allocations],
+           "pack_only": [row for row in pack_allocations if row not in master_allocations]})
     addendum = raw["Website_Tracking_Addendum_v3.md"].decode("utf-8-sig")
     amendment = addendum[addendum.index("## 24."):].strip()
     check("standalone amendment is verbatim in Master", amendment in master, "complete section 24 excluding separate reference appendix")
