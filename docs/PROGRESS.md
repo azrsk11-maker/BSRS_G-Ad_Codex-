@@ -1,3 +1,7 @@
+## First five India buyer guides · 3 December 2026
+
+[India buyer guides](audit/india-buyer-editorial-guides-2026-12-03.md) verify the five English India routes from the 30 international briefs. All five round-tripped as private WordPress drafts, with 35 native blocks and zero external requests. The selected 300-brief receipts now cover 125 isolated drafts and 21 holds. Hosted publication, language and qualified review remain open.
+
 ## All 30 developer portfolio dispositions · 3 December 2026
 
 [The final ten developer briefs](audit/developer-portfolio-guides-021-030-2026-12-03.md) complete the category’s review dispositions. The combined isolated exchange round-tripped 28 drafts. Two remain held for route or stage evidence. Selected receipts across the 300-brief register now verify 120 isolated drafts and 21 holds.

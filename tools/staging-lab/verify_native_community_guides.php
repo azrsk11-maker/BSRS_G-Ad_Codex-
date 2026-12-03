@@ -34,17 +34,18 @@ $publishers = [
 $result = [];
 foreach ($scope as $id => $guide) {
     $existingEnquiryLinks = $guide['enquiry_links'] ?? null;
-    if (!preg_match('/^(COMMUNITY|PROJECT|OFF-PLAN|DEVELOPER)-[0-9]{3}$/D', $id, $identity)) {
+    if (!preg_match('/^(COMMUNITY|PROJECT|OFF-PLAN|DEVELOPER|INTERNATIONAL)-[0-9]{3}$/D', $id, $identity)) {
         throw new RuntimeException('Unexpected private guide identity, route or CTA scope.');
     }
-    $parentPath = match ($identity[1]) {
+    $parentPattern = match ($identity[1]) {
         'COMMUNITY' => 'communities',
         'PROJECT' => 'projects',
         'OFF-PLAN' => 'investment',
         'DEVELOPER' => 'developers',
+        'INTERNATIONAL' => 'international/[a-z0-9-]+',
     };
     $offPlanOnly = $identity[1] !== 'COMMUNITY';
-    if (!is_string($guide['route'] ?? null) || !preg_match("~^/$parentPath/[a-z0-9-]+/$~D", $guide['route'])
+    if (!is_string($guide['route'] ?? null) || !preg_match("~^/$parentPattern/[a-z0-9-]+/$~D", $guide['route'])
         || !$existingEnquiryLinks || !is_array($existingEnquiryLinks) || !array_is_list($existingEnquiryLinks)
         || array_filter($existingEnquiryLinks, static fn ($url) => !in_array($url, $allowedEnquiryLinks, true))
         || count($existingEnquiryLinks) !== count(array_unique($existingEnquiryLinks))
@@ -178,6 +179,11 @@ foreach ($scope as $id => $guide) {
             'www.shamal.com'],
         'DEVELOPER-029' => [...$publishers, 'www.amisdevelopment.com'],
         'DEVELOPER-030' => [...$publishers, 'leosdevelopments.com'],
+        'INTERNATIONAL-001' => [...$publishers, 'www.rbi.org.in'],
+        'INTERNATIONAL-002' => [...$publishers, 'rbi.org.in', 'www.rbi.org.in', 'www.mashreq.com'],
+        'INTERNATIONAL-003' => [...$publishers, 'rbi.org.in', 'www.rbi.org.in', 'dlp.dubai.gov.ae'],
+        'INTERNATIONAL-004' => [...$publishers, 'www.rbi.org.in', 'www.icici.bank.in'],
+        'INTERNATIONAL-005' => [...$publishers, 'www.mea.gov.in', 'www.cgidubai.gov.in'],
         default => $publishers,
     };
     $primaryReferences = array_values(array_unique(array_filter($referenceMatches[0], static fn ($url) =>

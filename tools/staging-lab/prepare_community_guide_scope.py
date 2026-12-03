@@ -21,6 +21,7 @@ GUIDE_FAMILIES = {
     "PROJECT": ("projects", "off_plan"),
     "OFF-PLAN": ("investment", "off_plan"),
     "DEVELOPER": ("developers", "off_plan"),
+    "INTERNATIONAL": ("international/[a-z0-9-]+", "off_plan"),
 }
 
 
@@ -45,11 +46,11 @@ def guide_scope(original, retained, requested, resale_only):
         family, _, number = guide.rpartition("-")
         if family not in GUIDE_FAMILIES or not re.fullmatch(r"[0-9]{3}", number):
             raise ValueError(f"Unexpected guide ID: {guide}")
-        parent_path, role = GUIDE_FAMILIES[family]
+        parent_pattern, role = GUIDE_FAMILIES[family]
         key = f"BSRE-PAGE-{guide}"
         first, second = original[key], retained[key]
         route = first["route"]
-        if (route != second["route"] or not re.fullmatch(rf"/{parent_path}/[a-z0-9-]+/", route)
+        if (route != second["route"] or not re.fullmatch(rf"/{parent_pattern}/[a-z0-9-]+/", route)
                 or any(row["form_context"]["role"] != role for row in (first, second))):
             raise ValueError(f"Register route or primary enquiry mismatch: {guide}")
         links = [f"{ORIGIN}/enquire/resale/"] if family == "COMMUNITY" else []
