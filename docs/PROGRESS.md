@@ -1,3 +1,7 @@
+## Parallel native CI on the current integration tree · 3 December 2026
+
+Ported the independently measured PR #36 scheduling change into the current feature branch. Both full MariaDB profiles retain the same container controls, tests, deadline and intact ordered output. The sealed scope preserves the newer current-audit inputs and declares the two exact scheduling inverses. All 18 local database-profile checks passed. The previously measured 678-second parallel result binds to PR #36. The current integration still requires its own exact-tree workflow evidence. [Prior parallel CI result](https://github.com/azrsk11-maker/BSRS_G-Ad_Codex-/actions/runs/46286011247)
+
 ## Native visibility for the 360-slot portfolio · 3 December 2026
 
 The opt-in portfolio candidate binds only reviewed WordPress IDs with exact published routes and matching campaign, landing-page and manifest metadata. It adds page-level noindex and scopes core search, sitemap, navigation and REST collection exclusions while retaining direct access. The network-isolated portfolio check rehearses those behaviors on synthetic content without altering the existing off-plan candidate. Hosted crawler, theme and installed SEO output remain separate acceptance requirements. [Native WordPress visibility contract](../tools/native-wordpress/README.md#native-portfolio-visibility)

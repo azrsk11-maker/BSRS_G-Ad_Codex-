@@ -1,7 +1,10 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
+import {mkdtempSync, readFileSync, realpathSync, rmSync} from 'node:fs';
+import {spawnSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
+import {tmpdir} from 'node:os';
+import {dirname, join} from 'node:path';
 import {gzipSync} from 'node:zlib';
 import {install, validateLock, verifyIndex} from './install-db-profile.mjs';
 import {assertServerVersion, checkServer} from './database-profile.mjs';
@@ -142,6 +145,57 @@ test('both profiles retain the complete lab and identical required isolation con
   assert.ok(entry.indexOf('node /opt/lab/database-profile.mjs') > entry.indexOf('until mariadb-admin'));
   assert.ok(entry.indexOf('node /opt/lab/database-profile.mjs') < entry.indexOf('CREATE DATABASE'));
   assert.ok(entry.indexOf('CREATE DATABASE') < entry.indexOf('/opt/lab/native.php'));
+});
+
+test('parallel profiles overlap, preserve ordered output and fail for either nonzero result', t => {
+  const workflow = readFileSync(new URL('../../.github/workflows/isolated-wordpress-lab.yml', import.meta.url), 'utf8');
+  const step = workflow.split('      - name: Build and run both non-root CLI labs with kernel network isolation\n');
+  assert.equal(step.length, 2);
+  const program = step[1].split('        run: |\n')[1].split('      - name: ')[0]
+    .split('\n').map(line => line.slice(10)).join('\n');
+  const parent = realpathSync(tmpdir());
+  const scratch = realpathSync(mkdtempSync(join(parent, 'bsre-profile-shell-')));
+  assert.equal(dirname(scratch), parent);
+  t.after(() => rmSync(scratch, {recursive: true}));
+  const fakeDocker = `
+docker() {
+  case "$1" in
+    build) printf '%s\n' "build:$*";;
+    image|create) :;;
+    inspect)
+      if [ "$4" = '{{.State.ExitCode}}' ]; then
+        if [ "$2" = bsre-isolated-lab-11-8 ] && [ "$FAIL_STAGE" = exit-code ]; then printf '21\n'; else printf '0\n'; fi
+      fi;;
+    start)
+      other=bsre-isolated-lab
+      if [ "$3" = "$other" ]; then other=bsre-isolated-lab-11-8; fi
+      : > "$RUNNER_TEMP/$3.started"
+      attempt=0
+      while [ ! -f "$RUNNER_TEMP/$other.started" ] && [ "$attempt" -lt 100000 ]; do
+        attempt=$((attempt + 1))
+      done
+      test -f "$RUNNER_TEMP/$other.started" || return 19
+      printf '%s\n' "attach:$3"
+      if [ "$3" = bsre-isolated-lab ] && [ "$FAIL_STAGE" = attach ]; then return 20; fi;;
+    *) return 22;;
+  esac
+}
+`;
+  for (const [mode, expected] of [
+    ['none', 'bookworm=0 mariadb-11.8.9=0'],
+    ['attach', 'bookworm=20 mariadb-11.8.9=0'],
+    ['exit-code', 'bookworm=0 mariadb-11.8.9=1'],
+  ]) {
+    const runDirectory = mkdtempSync(join(scratch, `${mode}-`)).replaceAll('\\', '/');
+    const result = spawnSync(process.env.BSRE_PROFILE_TEST_SHELL || 'bash', ['-eu', '-c', fakeDocker + program], {
+      encoding: 'utf8', timeout: 6000,
+      env: {...process.env, RUNNER_TEMP: runDirectory, FAIL_STAGE: mode},
+    });
+    assert.ifError(result.error);
+    assert.equal(result.status, mode === 'none' ? 0 : 1, result.stdout + result.stderr);
+    assert.match(result.stdout, /build:.*--tag bsre-isolated-lab \.\nattach:bsre-isolated-lab\nbuild:.*--tag bsre-isolated-lab-11-8 \.\nattach:bsre-isolated-lab-11-8\n/);
+    assert.ok(result.stdout.includes(`Profile exit status ${expected}`));
+  }
 });
 
 test('finite package allowance covers a simulated 140s transfer without relaxing acquisition guards', () => {
