@@ -1,3 +1,7 @@
+## Monthly owner report assembly · 3 December 2026
+
+One offline owner report now assembles reviewed monthly contribution, collection lag and acquisition payback, plus acquisition balance and original attribution gaps. It keeps close, settlement and acquisition scopes distinct, and withholds figures from a different month or held source. Actual Finance exports, confirmed history, independent review and the operating decisions remain open. [Monthly report contract](../tools/website-tracking/commercial-system/README.md#monthly-owner-report)
+
 ## Monthly collected contribution geography · 3 December 2026
 
 The strict monthly commercial calculation uses reviewed settlement evidence and the existing weighted allocation journal to group collected contribution by segment, property emirate and acquisition audience origin. Explicit unknown geography stays visible and refund-only rows keep their original sign. The cross-tab reconciles to each segment. Actual Finance evidence, classification and independent reconciliation remain open. [Monthly geography contract](../tools/website-tracking/commercial-system/README.md#monthly-collected-contribution-by-emirate-and-audience-origin)
