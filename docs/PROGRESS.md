@@ -1,3 +1,7 @@
+## Four first-30 resale enquiry link corrections verified in isolation · 3 December 2026
+
+[Four corrected private drafts](audit/first30-ready-resale-link-corrections-2026-12-03.md) passed exact native import, rendered-link checks and scoped rollback. A separate regression verified the five original contact-version records. The editorial coverage remains 189 of 300. The four corrected revisions await review and hosted acceptance.
+
 ## Five existing ready-property drafts verified through import and rollback · 3 December 2026
 
 [The isolated exchange](audit/first30-ready-legacy-exchange-2026-12-03.md) verified the five exact contact-correction drafts, including line-ending and rendered-link preservation. Selected receipts now cover 189 of 300 editorial briefs, including 19 ready-property drafts. The READY-004 edit remains withdrawn. Four separate resale-link proposals still await exact review.
