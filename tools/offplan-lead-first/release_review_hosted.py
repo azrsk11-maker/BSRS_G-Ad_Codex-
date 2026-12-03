@@ -20,6 +20,7 @@ from release_review_common import (
     GERMAN_ADVERTISING_ROUTE, R7_RELEASE, REGIONAL_ADVERTISING_POLICIES, STRICT_RELEASES,
     WITHDRAWAL_REVIEW_RELEASE, regional_advertising_policy,
 )
+from release_review_granted_transport import verify_original_grant
 
 sys.path.insert(0, str(Path(__file__).with_name("measurement-release")))
 try:
@@ -539,7 +540,7 @@ def _verify_granted_ads_transport(row, path, page_id, configuration, earliest, l
 
 
 def verify_measurement_evidence(documents, pins, ads, hosted, *, not_before, now, release=R7_RELEASE, fixture=False,
-                                require_native_gtm=False, diagnostics_only=False):
+                                require_native_gtm=False, diagnostics_only=False, require_original_transport=False):
     """Check deployed privacy without sending conversions and match supported prelaunch configuration."""
     earliest, latest = _bounds(not_before, now)
     selected = _selected_routes(ads)
@@ -602,18 +603,26 @@ def verify_measurement_evidence(documents, pins, ads, hosted, *, not_before, now
                 documents, pins, ads, hosted, path, cutover_at, latest, release, gtm_publication,
             )
     evidence_digests = {checks["source_evidence_sha256"]}
+    replayed_grants = {}
     for path, row in checks["routes"].items():
         configuration = configured.get(path, {})
         if release == WITHDRAWAL_REVIEW_RELEASE and not configuration:
             require(row["granted_ads_transport"] is None, "Unsupported successor route must remain held")
             continue
         configured_at = _utc(configuration["observed_at_utc"]) if configuration else privacy_at
+        earliest_grant = max(privacy_at, configured_at)
+        transport = row["granted_ads_transport"]
         capture_digest = _verify_granted_ads_transport(
-            row["granted_ads_transport"], path, row["page_id"], configuration, max(privacy_at, configured_at), observed,
+            transport, path, row["page_id"], configuration, earliest_grant, observed,
         )
         require(capture_digest not in evidence_digests,
                 "Each route needs its own granted Google Ads network evidence")
         evidence_digests.add(capture_digest)
+        if require_original_transport and configuration:
+            replayed_grants[path] = verify_original_grant(
+                documents, pins, path, transport, earliest=earliest_grant, release=release,
+                regional_documents=regional_measurement_documents(release).get(path),
+            )
     holds = sorted(selected.keys() - configured.keys())
     result = {
         "status": "HOSTED_MEASUREMENT_CONFIG_HOLD" if holds else "PRELAUNCH_CONFIGURATION_MATCHED",
@@ -624,4 +633,6 @@ def verify_measurement_evidence(documents, pins, ads, hosted, *, not_before, now
     }
     if gtm_publication is not None:
         result["native_gtm_publication"] = gtm_publication
+    if require_original_transport:
+        result["replayed_grant_har_sha256_by_route"] = replayed_grants
     return result
