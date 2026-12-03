@@ -111,6 +111,12 @@ foreach ($scope as $id => $guide) {
         'PROJECT-004', 'PROJECT-005', 'PROJECT-006', 'PROJECT-007' => [...$publishers, 'danubeproperties.com'],
         'PROJECT-008' => [...$publishers, 'www.protocol.dubai.ae', 'www.watg.com'],
         'PROJECT-009' => [...$publishers, 'drcwebblob.blob.core.windows.net', 'trakheesi.dubailand.gov.ae'],
+        'PROJECT-011' => [...$publishers, 'omniyat.com', 'orla.omniyat.com', 'orlaupdates.omniyat.com',
+            'www.dorchestercollection.com'],
+        'PROJECT-015' => [...$publishers, 'mag.global', 'mag777.ae'],
+        'PROJECT-016' => [...$publishers, 'mag.global', 'marriott-international.pressarea.com',
+            'mresidencesbarshasouth.com'],
+        'PROJECT-017', 'PROJECT-018' => [...$publishers, 'www.aldar.com'],
         default => $publishers,
     };
     $primaryReferences = array_values(array_unique(array_filter($referenceMatches[0], static fn ($url) =>
