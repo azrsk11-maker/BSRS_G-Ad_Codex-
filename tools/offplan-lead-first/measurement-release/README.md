@@ -6,6 +6,12 @@ The proposal reuses the existing exact-hash frame queue builder, and changes onl
 
 The complete raw input tree must contain exactly thirty regular plugin members. The output contains seven files: two forward replacements, two original rollback members, a complete before/after inventory manifest, operations metadata and a review notice. This directory is not a complete plugin and must not replace one.
 
+## Taiwan contact copy review
+
+`compose_taiwan_contact_review.py BASE.zip CANDIDATE.zip` accepts the exact 0.2.35 forward or 0.2.36 scoped recovery archive from the existing WordPress review kit. It preserves the 62-member roster and changes only the Traditional Chinese off-plan template. It translates contact and navigation labels and updates the two fixed WhatsApp message references to `/off-plan-dubai-zh-hant-tw/`. The observed recipient, remaining message text and canonical `/enquire/off-plan/` intake value are preserved. Use `--verify` with a retained candidate to reproduce its bytes.
+
+Keep these ZIPs as review artifacts with their own SHA-256 digests alongside the immutable original pair. The declared versions stay the same because these are comparison variants. Installation requires a separately reviewed release identity, hosted acceptance and authorization.
+
 ## Required inputs
 
 - A Source checkout with the existing pinned frame builder and coupled-package read/validation helpers.
