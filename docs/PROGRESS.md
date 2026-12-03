@@ -1,3 +1,7 @@
+## Weekly accepted enquiry classification · 3 December 2026
+
+The offline weekly report can reconcile distinct accepted receipts against a separately reviewed classification extract. TEST is excluded, exact retries count once, and the employment rate carries its actual accepted-enquiry denominator. Missing, stale or conflicting rows hold the enquiry section while preserving independently validated commercial outcomes. The result keeps property-enquiry classification separate from first-ever qualification. Actual source review, staff classification and the first complete operating week remain open. [Evidence contract](../tools/website-tracking/commercial-system/README.md#weekly-accepted-enquiry-classification)
+
 ## Shared off-plan media exposure calculator · 3 December 2026
 
 The commercial calculator now reconciles the saved paused plan and applied receipt for all five off-plan budgets in Source. The AED2,500 average daily allocation models an AED5,000 daily spending limit and AED76,000 in full-month media exposure under unchanged standard Search assumptions, before VAT. The default leaves date-specific exposure unknown while budget history is unverified. A separately verified cash figure is needed for cash comparison, and an explicit zero ceiling stays distinct from missing evidence. All 12 focused tests pass. Date-specific provider limits, Finance approvals and actual billing remain pending. [Calculator guide](../tools/website-tracking/commercial-system/README.md#standard-search-media-exposure-planning)

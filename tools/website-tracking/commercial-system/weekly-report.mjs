@@ -9,6 +9,7 @@ import {
   commercialReportFromHistoryBySegment,
   reportWindow,
 } from './report.mjs';
+import {withWeeklyEnquiryReport} from './weekly-enquiries.mjs';
 import {withWeeklyMandateOfferReport} from './weekly-mandate-offer.mjs';
 import {withWeeklyViewingReport} from './weekly-viewings.mjs';
 
@@ -42,7 +43,7 @@ function approvedViewingReview({reviewBytes, approvedReviewSha256}) {
   return null;
 }
 
-function outcomeInputs({viewings, mandatesAndOffers}, now_utc) {
+function outcomeInputs({viewings, mandatesAndOffers, enquiries}, now_utc) {
   const viewingOptions = viewings == null ? undefined : {
     ledgerBytes: copyBytes(viewings.ledgerBytes, MAX_LEDGER_BYTES), review: approvedViewingReview(viewings), now_utc,
   };
@@ -51,7 +52,13 @@ function outcomeInputs({viewings, mandatesAndOffers}, now_utc) {
     reviewBytes: copyBytes(mandatesAndOffers.reviewBytes, MAX_REVIEW_BYTES),
     approvedReviewSha256: mandatesAndOffers.approvedReviewSha256, now_utc,
   };
-  return {viewingOptions, mandateOptions};
+  const enquiryOptions = enquiries == null ? enquiries : {
+    acceptedBytes: copyBytes(enquiries.acceptedBytes, MAX_LEDGER_BYTES),
+    classificationBytes: copyBytes(enquiries.classificationBytes, MAX_LEDGER_BYTES),
+    reviewBytes: copyBytes(enquiries.reviewBytes, MAX_REVIEW_BYTES),
+    approvedReviewSha256: enquiries.approvedReviewSha256, now_utc,
+  };
+  return {viewingOptions, mandateOptions, enquiryOptions};
 }
 
 function holdOutcomeConflict(section) {
@@ -59,7 +66,7 @@ function holdOutcomeConflict(section) {
   return {...section, status: 'UNKNOWN', hold: 'WEEKLY_OUTCOME_ID_CONFLICT', metrics, evidence: null};
 }
 
-function attachOutcomes(base, postingCounts, {viewingOptions, mandateOptions} = {}) {
+function attachOutcomes(base, postingCounts, {viewingOptions, mandateOptions, enquiryOptions} = {}) {
   // Each composer supplies IDs only after completing validation of its business extract.
   let viewingIds;
   let conflict = false;
@@ -78,12 +85,12 @@ function attachOutcomes(base, postingCounts, {viewingOptions, mandateOptions} = 
     joined.weekly_viewings = holdOutcomeConflict(joined.weekly_viewings);
     joined.weekly_mandates_and_offers = holdOutcomeConflict(joined.weekly_mandates_and_offers);
   }
-  return joined;
+  return enquiryOptions === undefined ? joined : withWeeklyEnquiryReport(joined, enquiryOptions);
 }
 
-function held(reason) {
+function held(reason, reportEnquiries) {
   const base = {status: 'BLOCKED', blockers: [reason], metrics: null, network_calls: 0, production_writes: 0};
-  return attachOutcomes(base, null);
+  return attachOutcomes(base, null, {enquiryOptions: reportEnquiries ? null : undefined});
 }
 
 function calculate(input, policy, {classification, history, now_utc}) {
@@ -109,16 +116,17 @@ function snapshotFinance(input) {
 export async function weeklyCommercialReport(input, policy, options = {}) {
   options ??= {};
   const {now_utc, history, classification} = options;
+  const reportEnquiries = options.enquiries !== undefined;
   try {
-    if (!closedWeek(input, now_utc)) return held('COMPLETE_DUBAI_WEEK_REQUIRED');
+    if (!closedWeek(input, now_utc)) return held('COMPLETE_DUBAI_WEEK_REQUIRED', reportEnquiries);
   } catch {
-    return held('COMPLETE_DUBAI_WEEK_REQUIRED');
+    return held('COMPLETE_DUBAI_WEEK_REQUIRED', reportEnquiries);
   }
   let postings;
   try {
     postings = reconcileCollectionPostings(input, options.postingCrosswalk, options.approvedPostingCrosswalkHash);
   } catch {
-    return held('WEEKLY_POSTING_RECONCILIATION_REQUIRED');
+    return held('WEEKLY_POSTING_RECONCILIATION_REQUIRED', reportEnquiries);
   }
   try {
     const evidence = outcomeInputs(options, now_utc);
@@ -126,6 +134,6 @@ export async function weeklyCommercialReport(input, policy, options = {}) {
     const base = await calculate(snapshotFinance(postings.input), structuredClone(policy), calculationOptions);
     return attachOutcomes(base, base.status === 'BLOCKED' ? null : postings.counts, evidence);
   } catch {
-    return held('WEEKLY_FINANCE_INPUT_INVALID');
+    return held('WEEKLY_FINANCE_INPUT_INVALID', reportEnquiries);
   }
 }
