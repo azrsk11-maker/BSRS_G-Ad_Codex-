@@ -542,6 +542,12 @@ Pass the current ad capture in the positional arguments and add the following op
 
 The current ad views must follow the matching activation-scope observation. Keep the exact same roster and normalized URL fields, including explicitly uncollected nulls on untouched rows. Serving requires the reviewed ads alone to be explicitly enabled. Rollback requires the original ad statuses restored. The checker records configured states and leaves actual serving, landing-page delivery and approval open.
 
+### Validate paused Search ad groups
+
+Use `build_paused_group_validation.py` with the exact `--csv FILE SHA256`, `--scope FILE SHA256`, `--campaign-roster FILE SHA256`, `--before FILE SHA256` and `--not-before "YYYY-MM-DD HH:MM:SS UTC"`. It replays the complete current all-status Search baseline in the existing group checker and holds if a chosen parent already has any groups. The baseline must be the original Search capture. Use the current roster and preserve the protected UAE parent.
+
+The output describes a held request with validation enabled, partial failure disabled and only paused Standard Search group creates. With separately authorized provider access, retain the exact original validation request and response, account, UTC start and completion, HTTP status and false change flag under the emitted capture schema and source. Run again with `--validation FILE SHA256` to match a successful response with no mutation results or errors. The tool performs no connected request. Review the operator's approval, provider Preview and post-creation saved IDs separately. [Google Ads validation-only behavior](https://developers.google.com/google-ads/api/docs/concepts/api-structure#mutate_validation)
+
 ### Paused purchase keyword Search readback
 
 Use `check_paused_keyword_inventory.py` for the 18 reviewed English Exact and Phrase additions under the three saved Germany, France and India groups. Supply the frozen group `--scope FILE SHA256`, the held `--purchase-review FILE SHA256`, a native `--children MARKET FILE SHA256` for each of those three parents, and `--not-before "YYYY-MM-DD HH:MM:SS UTC"`. The current group proposal has no saved criteria or group IDs.

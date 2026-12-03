@@ -1,3 +1,7 @@
+## Validation request for paused international Search groups · 3 December 2026
+
+The group-only review now produces a held v26 validation request after a complete empty native Search baseline, and can replay the exact original empty validation response. The seven reviewed Germany, France, India and Taiwan groups use Paused and Standard Search. Twenty-three focused and adjacent tests passed. The exact held CSV and retained paused roster matched a synthetic provider replay. The real original Search baseline and provider validation are still missing. No group was created or enabled.
+
 ## Off-plan purchase variant research · 3 December 2026
 
 The six further related suggestions already occur in the historical corpus and remain held. Five overlap existing purchase intents. The sixth asks about the purchase process and fits the private buying guide. Four digest-bound English Historical Metrics requests include the six candidates and reviewed comparators for the UAE, Germany, France and India. The replay preserves one metric per returned group, distinguishes zero from missing, and records candidate group ties without admitting keywords. Sixteen focused tests and exact-packet fixtures passed. The provider UI displayed its ad-blocker warning, so no request was sent and no campaign or plan was changed.
