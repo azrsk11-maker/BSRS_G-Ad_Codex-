@@ -80,7 +80,7 @@ function verifyDraftExchange(string $xml, array $guides, array $hierarchy): void
 
 function scopeBody(string $root, string $relative, string $pin, ?string $briefId): string {
     $directory = $briefId === null
-        ? '(?!(?i:(?:PROJECT|OFF-PLAN|DEVELOPER|INTERNATIONAL|FINANCE|READY|COMMERCIAL|COMPARISON-EVENT)-[0-9]{3})/DRAFT\.)[a-zA-Z0-9-]+/(?:COMMUNITY-[0-9]{3}/)?'
+        ? '(?!(?i:(?:PROJECT|OFF-PLAN|DEVELOPER|INTERNATIONAL|FINANCE|READY|COMMERCIAL|LUXURY|COMPARISON-EVENT)-[0-9]{3})/DRAFT\.)[a-zA-Z0-9-]+/(?:COMMUNITY-[0-9]{3}/)?'
         : '(?:[a-zA-Z0-9-]+/)?' . preg_quote($briefId, '~') . '/';
     verify((bool) preg_match('~^' . $directory . 'DRAFT\.private\.html$~D', $relative), 'Invalid guide body path.');
     $path = realpath($root . DIRECTORY_SEPARATOR . $relative);
@@ -134,6 +134,7 @@ $guideScopes = [
     'bsre-isolated-finance-editor-v1' => ['investment', '/^FINANCE-[0-9]{3}$/D', 'Finance'],
     'bsre-isolated-ready-editor-v1' => ['property', '/^READY-[0-9]{3}$/D', 'Ready'],
     'bsre-isolated-commercial-editor-v1' => ['property', '/^COMMERCIAL-[0-9]{3}$/D', 'Commercial'],
+    'bsre-isolated-luxury-editor-v1' => ['property', '/^LUXURY-00[1-6]$/D', 'Luxury'],
     'bsre-isolated-comparison-editor-v1' => ['compare', '/^COMPARISON-EVENT-(?:00[1-9]|01[0-2])$/D', 'Comparison'],
     'bsre-isolated-event-editor-v1' => ['events', '/^COMPARISON-EVENT-(?:01[3-9]|020)$/D', 'Event research'],
     'bsre-isolated-legacy-ready-editor-v1' => ['property', '/^READY-[0-9]{3}$/D', 'Legacy ready'],
@@ -151,6 +152,7 @@ $resaleOnly = in_array($manifest['schema'], [
     'bsre-isolated-finance-editor-v1',
     'bsre-isolated-ready-editor-v1',
     'bsre-isolated-commercial-editor-v1',
+    'bsre-isolated-luxury-editor-v1',
 ], true);
 $isLegacyReady = $manifest['schema'] === 'bsre-isolated-legacy-ready-editor-v1';
 $isReadyCtaCorrection = $manifest['schema'] === 'bsre-isolated-ready-cta-correction-v1';
@@ -229,6 +231,12 @@ $registeredResaleRoutes = [
     'COMMERCIAL-018' => '/property/dubai-commercial-purchase-cost-guide/',
     'COMMERCIAL-019' => '/property/dubai-commercial-viewing-checklist/',
     'COMMERCIAL-020' => '/property/dubai-commercial-resale-and-exit-research/',
+    'LUXURY-001' => '/property/dubai-luxury-property-due-diligence/',
+    'LUXURY-002' => '/property/dubai-branded-residence-buying-guide/',
+    'LUXURY-003' => '/property/dubai-branded-versus-unbranded-ownership-costs/',
+    'LUXURY-004' => '/property/dubai-penthouse-layout-and-ownership-questions/',
+    'LUXURY-005' => '/property/dubai-waterfront-apartment-considerations/',
+    'LUXURY-006' => '/property/dubai-beachfront-villa-considerations/',
 ];
 $enquiryStage = $resaleOnly ? 'resale' : 'off-plan';
 $slugPattern = '[a-z0-9]+(?:-[a-z0-9]+)*';
