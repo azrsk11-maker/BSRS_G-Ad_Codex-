@@ -159,6 +159,18 @@ The trusted operating process authenticates the source custodian, verifies that 
 node --test tools/website-tracking/commercial-system/weekly-report.test.mjs
 ```
 
+## Weekly accepted enquiry classification
+
+Pass `enquiries` to `weeklyCommercialReport` for the enquiry counts in Master Plan sections 7 and 19. The option uses `{reviewBytes, approvedReviewSha256, acceptedBytes, classificationBytes}` for one complete Dubai week. Omit it to keep the existing report shape. Pass `null` to request an explicit unavailable result.
+
+- The private accepted extract uses the daily intake projection fields `case_key`, `accepted_event_key`, `accepted_at_utc` and `is_test`. Each row must belong to the half-open report week. Exact replays count once. Reusing a case or event key with different evidence holds the calculation.
+- The separate classification extract joins the same case and event keys with one reviewed Master Plan reason code in `reason_code` and its opaque `evidence_ref`. It must cover every non-TEST accepted receipt. TEST rows are outside the classification extract and all business numerators. Intake or keyword text does not supply a reason code.
+- The review uses the weekly mandate/offer review fields with schema `bsre-weekly-enquiry-review-v1`, substituting `accepted_sha256` and `classification_sha256` for `ledger_sha256`. The trusted operator supplies the independently approved review hash, exact source bytes, full coverage and a valid review window. The calculator does not authenticate the source, open the workbook or contact a provider.
+
+The enquiry totals distinguish all durably accepted non-TEST receipts, the three explicit `GENUINE_*` reason codes and `EMPLOYMENT_ENQUIRY`. Other reasons, including owner mandate potential and handling failure, remain visible in `reason_counts`. The employment rate returns its exact numerator and denominator. An empty reviewed week has no rate denominator. A `GENUINE_QUALIFIED` receipt classification does not feed the separate first-ever qualified-person count.
+
+Held evidence yields null business counts and leaves Finance, viewing, mandate and offer results intact. Fixture counts remain separate. The result carries no case keys, event IDs or evidence reference values. Use only approved private extracts for live reporting and keep aggregates private where required.
+
 ## Weekly signed mandates and submitted offers
 
 `withWeeklyMandateOfferReport(base, {ledgerBytes, reviewBytes, approvedReviewSha256, now_utc})` adds `weekly_mandates_and_offers` to a calculated commercial report for seven Dubai calendar days. It counts signed owner mandates and evidenced submitted commercial offers by actual occurrence, from the start of the week up to the exclusive end. A later recording can support an earlier occurrence when the record was present at the reviewed evidence cutoff. The commercial report's opportunity, transaction, cash and contribution figures retain their existing definitions.
