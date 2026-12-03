@@ -40,6 +40,12 @@ The private file records the review digest and exact exclusive close in `at_utc`
 
 Use an authorized receiver extract to reconcile the lead, accepted event and acceptance time. Establish TEST classification separately before including cases. Staff contact evidence needs the approved channel, actual attempt time, record time and owner-reconciled event identity. A proposal in the staff journal alone supplies neither verified channel nor a completed attempt. Carry-in cases require reviewed coverage of the previous backlog or complete earlier intake and attempt history.
 
+### Use a reviewed receiver extract
+
+The `--intake` file and the opening backlog’s `cases` member also support `bsre-reviewed-receiver-intake-v1`. Supply an object with `schema`, `values` and `classifications`. In `values`, use the exact header row `["lead_id", "event_id", "accepted_at_utc"]` followed by the approved rows in that order. These are columns B through D of the receiver’s lead tab. Export only the authorized date and case scope. Keep the original UTC timestamp and omit the other columns.
+
+For every physical receipt supply one classification with `lead_id`, `event_id`, `status` and `review_evidence_ref`. Use `GENUINE` only for a verified intake receipt and `TEST` for an identified test receipt. An unknown classification, crossed pair or duplicate lead or event holds the intake. The existing daily approval pins the complete extract and decisions together. An opening extract still needs reviewed proof of which older cases were awaiting first contact on that day.
+
 ### Use a reviewed staff journal
 
 The day’s `--contacts` file or the opening backlog’s `contacts` member can contain an object with `schema` set to `bsre-reviewed-staff-contacts-v1`, `rows` and `decisions`. The existing daily approval binds the exact file, including the intake and journal coverage reviewed by the owner. A plain contact array remains supported.

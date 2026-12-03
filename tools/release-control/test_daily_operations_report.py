@@ -12,6 +12,7 @@ from unittest.mock import patch
 
 import daily_operations_report as operations
 from daily_operations_report import BACKLOG_REPORT_SCHEMA, BACKLOG_REVIEW_SCHEMA, REVIEW_SCHEMA, daily_operations_report
+from test_reviewed_receiver_intake import classify_receipt, receipt_values, receiver_source
 from test_reviewed_staff_contacts import decision, fixture_lead, journal_row, reviewed_source
 
 
@@ -390,6 +391,44 @@ class DailyOperationsReportTests(unittest.TestCase):
                 reviewed["decisions"].pop()
                 held = self.report(self.write_inputs(), include_handover=True)
                 reviewed["decisions"].append(decision(reviewed["rows"][-1]))
+                self.assertEqual(held["holds"], {section: "SOURCE_BYTES_OR_EVIDENCE_INVALID"})
+                self.assertIsNone(held["counts"][section])
+                self.assertIsNone(held[HANDOVER_SECTION]["cases"])
+
+    def test_reviewed_receiver_intake_feeds_day_and_opening_without_test_counts(self):
+        today, today_test = receipt_values(1), receipt_values(2)
+        opening = receipt_values(3, "2026-11-28T19:59:59.999Z")
+        opening_test = receipt_values(4, "2026-11-28T19:59:59.998Z")
+        day_source = receiver_source([today, today_test], [classify_receipt(today), classify_receipt(today_test, "TEST")])
+        opening_source = receiver_source([opening, opening_test],
+                                         [classify_receipt(opening), classify_receipt(opening_test, "TEST")])
+        self.paths["opening_backlog"] = self.root / "opening-backlog.json"
+        self.documents = {
+            "intake": day_source, "contacts": [], "delivery": [],
+            "opening_backlog": {"cases": opening_source, "contacts": []},
+        }
+
+        result = self.report(self.write_inputs(), include_handover=True)
+        self.assertEqual(result["holds"], {})
+        self.assertEqual(result["counts"]["intake"], {"accepted_enquiries": 1})
+        self.assertEqual(result["counts"]["contacts"]["eligible_case_count"], 1)
+        self.assertEqual(result["counts"]["opening_backlog"], {
+            "opening_cases_awaiting_first_attempt": 1,
+            "opening_cases_first_attempted_in_day": 0,
+            "opening_cases_still_awaiting_first_attempt_at_close": 1,
+        })
+        handover = result[HANDOVER_SECTION]
+        self.assertEqual(handover["status"], "REVIEWED_OFFLINE")
+        self.assertEqual([row["case_key"] for row in handover["cases"]], [opening[0], today[0]])
+        aggregate = json.dumps({key: value for key, value in result.items() if key != HANDOVER_SECTION})
+        self.assertNotIn("BSRE-", aggregate)
+        self.assertNotIn("evt_", aggregate)
+
+        for section, source in (("intake", day_source), ("opening_backlog", opening_source)):
+            with self.subTest(section=section):
+                removed = source["classifications"].pop()
+                held = self.report(self.write_inputs(), include_handover=True)
+                source["classifications"].append(removed)
                 self.assertEqual(held["holds"], {section: "SOURCE_BYTES_OR_EVIDENCE_INVALID"})
                 self.assertIsNone(held["counts"][section])
                 self.assertIsNone(held[HANDOVER_SECTION]["cases"])
