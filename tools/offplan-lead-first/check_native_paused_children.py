@@ -16,6 +16,7 @@ from check_native_draft_readback import DUBAI, SITE, exact_fields
 from check_offplan_activation_scope import check_market_children, valid_group_id
 from check_offplan_ad_destinations import LOCALES, capture_time, valid_digest
 from compile import single_line, units
+from purchase_keyword_review import verify_reviewed_keywords
 
 
 SCHEMA = "bsre.offplan.native-paused-child-batch-scope.v1"
@@ -132,8 +133,11 @@ def check_native_readbacks(kind, groups, children, pins, not_before, now, accoun
 
 
 def verify(raw, scope, kind, *, scope_sha256, children=None, children_sha256=None,
-           account_readback=None, account_readback_sha256=None, not_before=None, now=None):
+           account_readback=None, account_readback_sha256=None, not_before=None, now=None,
+           keyword_review=None, keyword_review_sha256=None):
     require(kind in HEADERS and valid_digest(scope_sha256), "Expected a supported entity kind and scope pin")
+    require((keyword_review is not None) == (keyword_review_sha256 is not None)
+            and (keyword_review is None or kind == "keywords"), "Purchase review evidence applies only to keywords")
     require(0 < len(raw) <= MAX_BYTES, "Missing or oversized native CSV")
     plan, applied = read_plan()
     account = plan["account_id"]
@@ -145,6 +149,7 @@ def verify(raw, scope, kind, *, scope_sha256, children=None, children_sha256=Non
     header = HEADERS[kind]
     require(next(reader, None) == list(header), "Unexpected columns or a campaign-only import")
     covered, keywords = set(), set()
+    keyword_rows = []
     matches = 0
     for cells in reader:
         require(len(cells) == len(header), "Incomplete or extra row columns")
@@ -161,6 +166,8 @@ def verify(raw, scope, kind, *, scope_sha256, children=None, children_sha256=Non
             identity = (key, match, canonical_text(keyword))
             require(identity not in keywords, "Duplicate keyword placement")
             keywords.add(identity)
+            if keyword_review is not None:
+                keyword_rows.append(row)
         else:
             require(key not in covered, "Duplicate group or responsive search ad row")
             if kind == "ads":
@@ -173,6 +180,8 @@ def verify(raw, scope, kind, *, scope_sha256, children=None, children_sha256=Non
               "native_scope_verified": False, "import_readiness": "HOLD",
               "provider_preview_verified": False, "hosted_destinations_verified": False,
               "keyword_and_creative_approval_verified": False, "apply_authorized": False}
+    if keyword_review is not None:
+        result.update(verify_reviewed_keywords(keyword_rows, allowed, keyword_review, keyword_review_sha256))
     scoped_inputs = (children is not None, children_sha256 is not None)
     account_inputs = (account_readback is not None, account_readback_sha256 is not None)
     require(not any(scoped_inputs) or all(scoped_inputs), "Native child readbacks and SHA-256 pins are required together")
@@ -211,6 +220,8 @@ def main():
     parser.add_argument("--children", nargs=3, action="append", metavar=("MARKET", "FILE", "SHA256"))
     parser.add_argument("--account-groups", nargs=2, metavar=("FILE", "SHA256"))
     parser.add_argument("--campaign-roster", nargs=2, metavar=("FILE", "SHA256"))
+    parser.add_argument("--purchase-review", nargs=2, metavar=("FILE", "SHA256"),
+                        help="compare the 18 paused purchase placements to the exact held review")
     parser.add_argument("--not-before", metavar="YYYY-MM-DD HH:MM:SS UTC")
     args = parser.parse_args()
     try:
@@ -219,6 +230,10 @@ def main():
         require(valid_digest(args.csv_sha256) and sha256(raw).hexdigest() == args.csv_sha256.lower(),
                 "CSV hash differs from the reviewed bytes")
         scope = pinned_capture(args.scope, args.scope_sha256)
+        review = review_pin = None
+        if args.purchase_review is not None:
+            review_path, review_pin = args.purchase_review
+            review = pinned_capture(Path(review_path), review_pin)
         children = pins = None
         account_readback = account_pins = None
         if args.children is not None:
@@ -237,7 +252,8 @@ def main():
                 account_pins[key] = pin
         result = verify(raw, scope, args.kind, scope_sha256=args.scope_sha256, children=children,
                         children_sha256=pins, account_readback=account_readback,
-                        account_readback_sha256=account_pins, not_before=args.not_before)
+                        account_readback_sha256=account_pins, not_before=args.not_before,
+                        keyword_review=review, keyword_review_sha256=review_pin)
     except (OSError, KeyError, TypeError, ValueError, csv.Error, RecursionError) as error:
         result = {"status": "HOLD", "reason": str(error), "native_scope_verified": False,
                   "import_readiness": "HOLD", "apply_authorized": False}
