@@ -1,3 +1,7 @@
+## Four commercial office drafts verified in isolation · 3 December 2026
+
+[Four office purchase guides](audit/commercial-office-pilot-2026-12-03.md) passed native import, anonymous exclusion and scoped rollback with exact registered resale links. Selected receipts now cover 193 of 300 editorial briefs, with 21 documented holds. Commercial lead handling and hosted acceptance remain open.
+
 ## Four first-30 resale enquiry link corrections verified in isolation · 3 December 2026
 
 [Four corrected private drafts](audit/first30-ready-resale-link-corrections-2026-12-03.md) passed exact native import, rendered-link checks and scoped rollback. A separate regression verified the five original contact-version records. The editorial coverage remains 189 of 300. The four corrected revisions await review and hosted acceptance.
