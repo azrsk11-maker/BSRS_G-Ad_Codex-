@@ -179,6 +179,53 @@ class PausedChildPreflightTest(TestCase):
                              "keyword_and_creative_approval_verified", "apply_authorized"):
                     self.assertFalse(result[flag])
 
+    def test_account_wide_cli_binds_two_exact_readbacks_without_granting_approval(self):
+        scope, rows = self.fixture("groups")
+        documents = {"groups": {"inventory": "fixture"}, "roster": {"campaigns": "fixture"}}
+        with TemporaryDirectory() as name:
+            root = Path(name)
+            data = (self.encode("groups", rows), json.dumps(scope).encode(),
+                    *(json.dumps(document).encode() for document in documents.values()))
+            cli_pairs = []
+            for index, value in enumerate(data):
+                path = root / str(index)
+                path.write_bytes(value)
+                cli_pairs.append([str(path), sha256(value).hexdigest()])
+            args = ["check_native_paused_children.py", "groups", *cli_pairs[0], *cli_pairs[1],
+                    "--account-groups", *cli_pairs[2], "--campaign-roster", *cli_pairs[3],
+                    "--not-before", WINDOW_START]
+            with patch("sys.argv", args), redirect_stdout(StringIO()) as output, patch.object(
+                    check, "verify_empty_account_parents", return_value={"account_ad_group_count": 39}) as readback:
+                self.assertEqual(check.main(), 0)
+            checked = json.loads(output.getvalue())
+            self.assertEqual(checked["status"], check.NATIVE_MATCHED)
+            self.assertTrue(checked["native_scope_verified"])
+            self.assertEqual(checked["native_account_readback_sha256"],
+                             {"groups": cli_pairs[2][1], "roster": cli_pairs[3][1]})
+            self.assertEqual(checked["import_readiness"], "HOLD")
+            self.assertFalse(checked["provider_preview_verified"])
+            self.assertFalse(checked["apply_authorized"])
+            self.assertEqual(readback.call_args.args, tuple(documents.values()))
+            self.assertEqual(readback.call_args.kwargs["parent_ids"], {self.parent})
+            self.assertEqual(readback.call_args.kwargs["protected_parent_id"], self.parents["AE"])
+            args[args.index("--campaign-roster") + 2] = "f" * 64
+            with patch("sys.argv", args), redirect_stdout(StringIO()) as output:
+                self.assertEqual(check.main(), 1)
+            self.assertIn("SHA-256 mismatch", json.loads(output.getvalue())["reason"])
+
+    def test_account_wide_scope_is_groups_only_and_cannot_be_mixed(self):
+        evidence = {"account_readback": {"groups": {}, "roster": {}},
+                    "account_readback_sha256": {"groups": "b" * 64, "roster": "c" * 64},
+                    "not_before": WINDOW_START, "now": NOW}
+        for kind in ("ads", "keywords"):
+            scope, rows = self.fixture(kind)
+            with self.subTest(kind=kind), self.assertRaisesRegex(ValueError, "only to group creation"):
+                self.verify(kind, scope, rows, **evidence)
+        scope, rows = self.fixture("groups")
+        with self.assertRaisesRegex(ValueError, "Choose scoped or account-wide"):
+            self.verify("groups", scope, rows, **evidence, children={"DE": self.capture("groups", scope)},
+                        children_sha256={"DE": "d" * 64})
+
     def test_group_creation_rejects_existing_name_in_any_known_status(self):
         scope, rows = self.fixture("groups")
         saved_scope, _ = self.fixture("ads")

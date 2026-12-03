@@ -10,6 +10,7 @@ import json
 from pathlib import Path
 import unicodedata
 
+from check_account_group_inventory import verify_empty_account_parents
 from check_ads_settings_readback import CAPTURE_TIME_FORMAT, pinned_capture, read_plan, require
 from check_native_draft_readback import DUBAI, SITE, exact_fields
 from check_offplan_activation_scope import check_market_children, valid_group_id
@@ -130,7 +131,8 @@ def check_native_readbacks(kind, groups, children, pins, not_before, now, accoun
     }
 
 
-def verify(raw, scope, kind, *, scope_sha256, children=None, children_sha256=None, not_before=None, now=None):
+def verify(raw, scope, kind, *, scope_sha256, children=None, children_sha256=None,
+           account_readback=None, account_readback_sha256=None, not_before=None, now=None):
     require(kind in HEADERS and valid_digest(scope_sha256), "Expected a supported entity kind and scope pin")
     require(0 < len(raw) <= MAX_BYTES, "Missing or oversized native CSV")
     plan, applied = read_plan()
@@ -171,12 +173,31 @@ def verify(raw, scope, kind, *, scope_sha256, children=None, children_sha256=Non
               "native_scope_verified": False, "import_readiness": "HOLD",
               "provider_preview_verified": False, "hosted_destinations_verified": False,
               "keyword_and_creative_approval_verified": False, "apply_authorized": False}
-    supplied = (children is not None, children_sha256 is not None, not_before is not None)
-    require(not any(supplied) or all(supplied), "Native child readbacks, SHA-256 pins and a window are required together")
-    if all(supplied):
+    scoped_inputs = (children is not None, children_sha256 is not None)
+    account_inputs = (account_readback is not None, account_readback_sha256 is not None)
+    require(not any(scoped_inputs) or all(scoped_inputs), "Native child readbacks and SHA-256 pins are required together")
+    require(not any(account_inputs) or all(account_inputs), "Account-wide readbacks and SHA-256 pins are required together")
+    require(not (all(scoped_inputs) and all(account_inputs)), "Choose scoped or account-wide readbacks")
+    require((not_before is not None) == (all(scoped_inputs) or all(account_inputs)),
+            "Readbacks require a current verification window")
+    if all(scoped_inputs):
         now = now if now is not None else datetime.now(timezone.utc)
         result.update(check_native_readbacks(kind, allowed.values(), children, children_sha256, not_before,
                                             now, account, parents, protected_groups))
+    if all(account_inputs):
+        require(kind == "groups", "Account-wide empty-parent proof applies only to group creation")
+        evidence_fields = {"groups", "roster"}
+        exact_fields(account_readback, evidence_fields, "Require complete account-wide group and roster readbacks")
+        exact_fields(account_readback_sha256, evidence_fields, "Require both account-wide SHA-256 pins")
+        require(all(valid_digest(pin) for pin in account_readback_sha256.values()), "Invalid account-wide capture pin")
+        now = now if now is not None else datetime.now(timezone.utc)
+        result.update(verify_empty_account_parents(
+            account_readback["groups"], account_readback["roster"], account_id=account,
+            parent_ids={row["campaign_id"] for row in allowed.values()}, protected_parent_id=uae["campaign_id"],
+            protected_group_ids=protected_groups, not_before=not_before, now=now,
+        ))
+        result.update({"status": NATIVE_MATCHED, "native_scope_verified": True,
+                       "native_account_readback_sha256": {key: pin.lower() for key, pin in account_readback_sha256.items()}})
     return result
 
 
@@ -188,6 +209,8 @@ def main():
     parser.add_argument("scope", type=Path)
     parser.add_argument("scope_sha256")
     parser.add_argument("--children", nargs=3, action="append", metavar=("MARKET", "FILE", "SHA256"))
+    parser.add_argument("--account-groups", nargs=2, metavar=("FILE", "SHA256"))
+    parser.add_argument("--campaign-roster", nargs=2, metavar=("FILE", "SHA256"))
     parser.add_argument("--not-before", metavar="YYYY-MM-DD HH:MM:SS UTC")
     args = parser.parse_args()
     try:
@@ -197,14 +220,24 @@ def main():
                 "CSV hash differs from the reviewed bytes")
         scope = pinned_capture(args.scope, args.scope_sha256)
         children = pins = None
+        account_readback = account_pins = None
         if args.children is not None:
             children, pins = {}, {}
             for market, path, pin in args.children:
                 require(market not in pins and valid_digest(pin), "Duplicate child market or invalid capture pin")
                 children[market] = pinned_capture(Path(path), pin)
                 pins[market] = pin
+        require((args.account_groups is None) == (args.campaign_roster is None),
+                "Provide both account-wide group and campaign roster captures")
+        if args.account_groups is not None:
+            account_readback, account_pins = {}, {}
+            for key, (path, pin) in (("groups", args.account_groups), ("roster", args.campaign_roster)):
+                require(valid_digest(pin), "Invalid account-wide capture pin")
+                account_readback[key] = pinned_capture(Path(path), pin)
+                account_pins[key] = pin
         result = verify(raw, scope, args.kind, scope_sha256=args.scope_sha256, children=children,
-                        children_sha256=pins, not_before=args.not_before)
+                        children_sha256=pins, account_readback=account_readback,
+                        account_readback_sha256=account_pins, not_before=args.not_before)
     except (OSError, KeyError, TypeError, ValueError, csv.Error, RecursionError) as error:
         result = {"status": "HOLD", "reason": str(error), "native_scope_verified": False,
                   "import_readiness": "HOLD", "apply_authorized": False}
