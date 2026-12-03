@@ -1,5 +1,11 @@
 # Efficiency audit — 7 November 2026
 
+## Pinned Commercial Node check · 3 December 2026
+
+For a committed review head, run `python -B tools/efficiency/check_pinned_commercial.py <full-commit-id>` with the trusted Node and Python runtimes. The command exports the Commercial Node check's pinned source dependencies, verifies every exported Git blob, runs the complete Node command from the Commercial report workflow and returns a compact TAP receipt. The existing checkout and its configuration stay intact. Use the current checkout's normal test command for uncommitted edits. Full CI still validates the remaining workflow steps.
+
+At `3d5cd4fe4a0a1dfa75a09cef9c71c9a94c47dfd7`, both methods passed all 251 cases in 14 files with the same TAP digest and zero skips. The full tree listed 1,648 tracked blobs totaling 222,975,955 bytes. The pinned export materialized 45 files and 483,402 bytes in 0.404 seconds. The existing checkout and export ran the Node suite in 3.087 and 3.264 seconds respectively in one local comparison. This measures the reduced materialization scope and equal check results.
+
 ## Date-specific keyword fixture trials — 28 November 2026
 
 Two owned Windows Python 3.12.14 trials at `c6425cc0569bd4daab9bcfe0a5aeccca1348f011` preserved discovery of 59 modules and all 792 original case IDs. Each trial rebuilt the preceding history at the tests' fixed review date, compared every stage's pinned saved documents, and supplied detached inputs through the original fixture hooks. Apprenticeship retained its original extension through the base-only hook. Each original class recorded its own ordered cases and verdict. The isolated bytecode directories stayed empty.

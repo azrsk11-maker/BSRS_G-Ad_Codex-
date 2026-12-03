@@ -1,3 +1,7 @@
+## Pinned Commercial Node verification · 3 December 2026
+
+The Commercial Node check can run from a temporary verified slice of a full reviewed Git commit. All 251 tests produced the same ordered result digest as the existing checkout. Selected source materialization fell to 483,402 bytes across 45 files from a tree of 222,975,955 tracked blob bytes. The full CI workflow remains unchanged. [Focused check and measured evidence](../tools/efficiency/README.md#pinned-commercial-node-check--3-december-2026)
+
 ## Reviewed monthly spending opportunities and owner decisions · 3 December 2026
 
 The monthly owner report can now read a separately approved operating packet. It holds learning, nonpositive, overlapping and release-ineligible cases, and reserves the approved media, cash and response headroom in reviewed priority order. Only actual owner-decision entries appear in the decisions section. The output is review-only. Finance inputs, release and staffing evidence, and separate approval for any action remain open. [Operating packet contract](../tools/website-tracking/commercial-system/README.md#reviewed-operating-packet)
