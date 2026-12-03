@@ -1,3 +1,7 @@
+## Three neighbourhood resale drafts · 3 December 2026
+
+[Arabian Ranches, City Walk and Palm Jumeirah](audit/ready-neighbourhood-buyer-guides-013-015-2026-12-03.md) bring isolated coverage to 14 ready-property drafts. All 11 earlier records reproduced exactly. Selected receipts now cover 184 of the 300 editorial briefs, with 21 documented holds. Factual review and hosted acceptance remain open.
+
 ## Six neighbourhood resale buyer drafts · 3 December 2026
 
 [The six neighbourhood guides](audit/ready-neighbourhood-buyer-guides-007-012-2026-12-03.md) extend isolated coverage to 11 ready-property drafts. All five earlier records reproduced exactly. The local WordPress exchange verified anonymous exclusion and rollback. Selected receipts now cover 181 of the 300 editorial briefs, with 21 documented holds.
