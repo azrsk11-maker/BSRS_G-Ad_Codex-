@@ -347,7 +347,7 @@ def verify_postlaunch(documents, pins, ads, now, *, configured_at, live_gtm_vers
     if require_native_budget or SERVING_BUDGET_SEARCH in documents:
         verify_budget_search(documents.get(SERVING_BUDGET_SEARCH), pins.get(SERVING_BUDGET_SEARCH), budgets,
                              enabled_ids={pools[country]["id"] for country in selected})
-    return {"supported_route": route, "genuine_paid_receipt_matched": True}
+    return {"supported_route": route, "paid_receipt_projection_matched": True}
 
 
 def measurement_documents(ads, *, release=R7_RELEASE, fixture=False):
@@ -454,9 +454,13 @@ def postlaunch_section(documents, pins, names, ads, *, not_before, now, fixture,
                                            release=release, fixture=fixture),
         prerequisite=ads is not None,
     )
-    if fixture and result["status"] == "MATCHED":
+    if result["status"] != "MATCHED":
+        return result
+    if fixture:
         return {"status": "SYNTHETIC_FIXTURE_ONLY", "genuine_paid_receipt_matched": False}
-    return result
+    # The pinned projection is replayable. Its provenance label cannot authenticate the original Ads result.
+    return {"status": "AWAITING_ORIGINAL_PROVIDER_ATTRIBUTION", **result["evidence"],
+            "genuine_paid_receipt_matched": False}
 
 
 def empty_report():

@@ -1,3 +1,7 @@
+## Original Ads evidence for the first genuine transaction · 3 December 2026
+
+The combined business report now preserves a matched paid projection and keeps the genuine receipt unconfirmed until a supported original Ads source can be reviewed. A coherent synthetic business packet previously returned `MATCHED` without those original provider bytes. Contradictory projections still hold, fixture-only outcomes retain their status and prelaunch measurement remains separate. No conversion action, approval, campaign or live measurement changed. [Postlaunch instructions](../tools/offplan-lead-first/README.md#current-off-plan-release-review)
+
 ## Real Estate account automation readback · 3 December 2026
 
 The read-only recommendation subscription replay validates the exact v26 Search request, all result pages, Real Estate customer identity and action-time freshness. It identifies enabled subscriptions and leaves the full automation review open until the advertiser and relevant authorized manager surfaces are observed. The reported synthetic checks cover hidden later pages, filtered requests, stale evidence and unknown statuses. No authenticated inventory or account change occurred. [Readback instructions](../tools/offplan-lead-first/README.md#account-automation-readback)

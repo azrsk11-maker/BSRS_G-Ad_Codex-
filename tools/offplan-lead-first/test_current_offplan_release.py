@@ -392,7 +392,7 @@ class CurrentOffplanReleaseTests(TestCase):
             report = self.report(approved)
             self.assertEqual(report["prelaunch"]["inherited_ad_assets"]["status"], "MATCHED")
             self.assertEqual(report["prelaunch"]["owner_staff_market_and_review"]["status"], "MATCHED")
-            self.assertEqual(report["postlaunch"]["status"], "MATCHED")
+            self.assertEqual(report["postlaunch"]["status"], "AWAITING_ORIGINAL_PROVIDER_ATTRIBUTION")
 
             missing = {key: document for key, document in docs.items() if key != asset_document}
             approved, _ = self.make_review(missing, scope="business", release=release)
@@ -692,7 +692,8 @@ class CurrentOffplanReleaseTests(TestCase):
                 with patch.object(hosted_review, "GTM_CAPTURE_SHA256", capture_pin):
                     report = self.report(pin)
                 self.assertEqual(report["prelaunch"]["measurement_configuration"]["status"], expected)
-                self.assertEqual(report["postlaunch"]["status"], expected)
+                postlaunch = "AWAITING_ORIGINAL_PROVIDER_ATTRIBUTION" if expected == "MATCHED" else expected
+                self.assertEqual(report["postlaunch"]["status"], postlaunch)
                 self.assert_no_authority(report)
 
         unrecognized_capture = self.report(pin)
@@ -720,7 +721,7 @@ class CurrentOffplanReleaseTests(TestCase):
             approved, _ = self.make_review(docs, scope="business", release=release)
             report = self.report(approved)
             self.assertEqual(report["prelaunch"]["measurement_configuration"]["status"], "MATCHED")
-            self.assertEqual(report["postlaunch"]["status"], "MATCHED")
+            self.assertEqual(report["postlaunch"]["status"], "AWAITING_ORIGINAL_PROVIDER_ATTRIBUTION")
 
             missing = {name: value for name, value in docs.items() if name != har_name}
             approved, _ = self.make_review(missing, scope="business", release=release)
@@ -867,7 +868,7 @@ class CurrentOffplanReleaseTests(TestCase):
         configuration = {"configured_at": checker.instant(utc("19:43:00")),
                          "live_gtm_version": checker.FIXTURE_GTM_VERSION}
         self.assertEqual(checker.verify_postlaunch(docs, pins, ads, self.now, **configuration, require_native_budget=True),
-                         {"supported_route": checker.UAE, "genuine_paid_receipt_matched": True})
+                         {"supported_route": checker.UAE, "paid_receipt_projection_matched": True})
         absent = dict(docs)
         del absent[checker.SERVING_BUDGET_SEARCH]
         with self.assertRaisesRegex(ValueError, "ADS_NATIVE_BUDGET_ASSIGNMENTS_INVALID"):
@@ -899,7 +900,11 @@ class CurrentOffplanReleaseTests(TestCase):
         with patch.object(hosted_review, "GTM_CAPTURE_SHA256", capture_pin):
             pin, _ = self.make_review(docs, scope="business", release=release)
             report = self.report(pin)
-            self.assertEqual(report["postlaunch"]["status"], "MATCHED")
+            self.assertEqual(report["prelaunch"]["measurement_configuration"]["status"], "MATCHED")
+            self.assertEqual(report["postlaunch"], {
+                "status": "AWAITING_ORIGINAL_PROVIDER_ATTRIBUTION", "supported_route": checker.UAE,
+                "paid_receipt_projection_matched": True, "genuine_paid_receipt_matched": False,
+            })
             for field, value in (
                 ("account", "000-000-0000"),
                 ("action_id", "1234567890"),
