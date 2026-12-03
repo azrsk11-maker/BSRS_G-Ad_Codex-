@@ -1,3 +1,7 @@
+## Consent-only diagnostics before delivery · 3 December 2026
+
+The release checker now reports exact consent-only tracking diagnostics when a candidate delivery receipt is absent. It checks the same hosted route, approved privacy, provider and Ads action evidence while delivery and paid attribution remain separate release requirements. A synthetic replay verifies that the diagnostic can match with zero submissions or conversions and that a mismatched consent state, conversion request or Misconfigured action holds the applicable result. UAE and India business HARs also require the exact reviewed GTM and Ads tag identities. No live event or change was made. [Diagnostic procedure](../tools/offplan-lead-first/README.md#current-off-plan-release-review)
+
 ## Parallel native CI on the current integration tree · 3 December 2026
 
 Ported the independently measured PR #36 scheduling change into the current feature branch. Both full MariaDB profiles retain the same container controls, tests, deadline and intact ordered output. The sealed scope preserves the newer current-audit inputs and declares the two exact scheduling inverses. All 18 local database-profile checks passed. The previously measured 678-second parallel result binds to PR #36. The current integration still requires its own exact-tree workflow evidence. [Prior parallel CI result](https://github.com/azrsk11-maker/BSRS_G-Ad_Codex-/actions/runs/46286011247)

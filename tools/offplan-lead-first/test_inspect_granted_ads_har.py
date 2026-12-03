@@ -104,6 +104,24 @@ class GrantedAdsHarTests(unittest.TestCase):
                 for raw in (descriptor["gtm_public_id"], descriptor["ads_tag_id"], POLICY, "synthetic-private-consent"):
                     self.assertNotIn(raw, encoded)
 
+    def test_business_v1_requires_exact_tag_ids_even_when_har_and_descriptor_agree(self):
+        for path in (check.UAE, check.INDIA):
+            for gtm_id, ads_id, valid in (
+                (check.GTM_PUBLIC_ID, SYNTHETIC_ADS_TAG_ID, True),
+                ("GTM-WRONG", SYNTHETIC_ADS_TAG_ID, False),
+                (check.GTM_PUBLIC_ID, "AW-8888888888", False),
+            ):
+                with self.subTest(path=path, gtm_id=gtm_id, ads_id=ads_id):
+                    har, descriptor, entries = fixture(path)
+                    descriptor.update(scope="business", gtm_public_id=gtm_id, ads_tag_id=ads_id)
+                    entries[2]["request"]["url"] = check.ADS_SCRIPT_ORIGIN + "/gtm.js?id=" + gtm_id
+                    entries[3]["request"]["url"] = check.ADS_SCRIPT_ORIGIN + "/gtag/js?id=" + ads_id
+                    if valid:
+                        self.assertEqual(self.project(har, descriptor)["status"], "ADS_HAR_NETWORK_FIELDS_EXTRACTED")
+                    else:
+                        with self.assertRaisesRegex(ValueError, "exact business GTM and Ads tag identities"):
+                            self.project(har, descriptor)
+
     def test_regional_english_projects_each_exact_route_and_keeps_fixture_status(self):
         for path in (DE, FR, TW):
             with self.subTest(path=path):

@@ -34,6 +34,7 @@ HOSTED_ROUTE_ORIGINAL_DOCUMENTS = (
     "hosted_native_inventory", "hosted_anonymous_capture", "hosted_route_review", "hosted_route_forward",
 )
 HOSTED_ROUTE_DRAFT_DOCUMENTS = ("hosted_native_draft_batch", "hosted_native_draft_scope")
+HOSTED_DIAGNOSTIC_STATUS = "HOSTED_ROUTE_AND_PRIVACY_MATCHED_DIAGNOSTIC_ONLY"
 MEASUREMENT_DOCUMENTS = ("hosted_measurement_checks", "provider_configuration", "provider_configuration_receipt")
 INDIA_MEASUREMENT_DOCUMENTS = ("india_provider_configuration", "india_provider_configuration_receipt")
 GTM_PUBLICATION_DOCUMENTS = ("gtm_live_export", "gtm_live_observation", "gtm_original_capture")
@@ -369,13 +370,15 @@ def _installed_preimage(cutover, earliest, cutover_at):
     return preimage["observed_at_utc"]
 
 
-def verify_hosted_evidence(documents, pins, ads, *, not_before, now, release=R7_RELEASE, require_original=False):
+def verify_hosted_evidence(documents, pins, ads, *, not_before, now, release=R7_RELEASE, require_original=False,
+                           diagnostics_only=False):
     """Bind authenticated cutover, current delivery and public disclosures to reconciled routes."""
     earliest, latest = _bounds(not_before, now)
     selected = _selected_routes(ads)
     receipt = _document(documents, pins, "hosted_route_receipt")
     cutover = _document(documents, pins, "hosted_cutover")
-    delivery = _document(documents, pins, "candidate_delivery")
+    if not diagnostics_only:
+        delivery = _document(documents, pins, "candidate_delivery")
     receipt_sha256 = pins["hosted_route_receipt"]
     public, native_observed, web_observed = _check_existing_route_receipt(receipt, selected, earliest, latest, release)
     if require_original:
@@ -389,7 +392,7 @@ def verify_hosted_evidence(documents, pins, ads, *, not_before, now, release=R7_
     require(cutover["schema"] == CUTOVER_SCHEMA and cutover["site_origin"] == SITE
             and cutover["scope_sha256"] == ads["scope_sha256"]
             and cutover["hosted_route_receipt_sha256"] == receipt_sha256
-            and cutover["candidate_delivery_sha256"] == pins["candidate_delivery"]
+            and (diagnostics_only or cutover["candidate_delivery_sha256"] == pins["candidate_delivery"])
             and earliest <= cutover_at <= cutover_observed
             and cutover["installed_version"] == release.forward_version
             and cutover["installed_archive_sha256"] == release.forward_sha256
@@ -399,13 +402,17 @@ def verify_hosted_evidence(documents, pins, ads, *, not_before, now, release=R7_
     rollback = _fields(cutover["rollback"], {"version", "archive_sha256", "public_routes"}, "rollback scope")
     require(rollback["version"] == release.recovery_version and rollback["archive_sha256"] == release.recovery_sha256
             and _same_ids(rollback["public_routes"], public), "Direct recovery archive or native rollback scope differs")
-    delivery_observed = _delivery(
-        delivery, selected, public, release=release, scope_sha256=ads["scope_sha256"], route_receipt_sha256=receipt_sha256,
-        cutover_at=cutover_at, cutover_observed=cutover_observed, latest=latest,
-    )
+    if diagnostics_only:
+        pin = cutover["candidate_delivery_sha256"]
+        require(pin is None or digest(pin), "An optional candidate delivery reference must be a SHA-256")
+    else:
+        delivery_observed = _delivery(
+            delivery, selected, public, release=release, scope_sha256=ads["scope_sha256"], route_receipt_sha256=receipt_sha256,
+            cutover_at=cutover_at, cutover_observed=cutover_observed, latest=latest,
+        )
     privacy_observed = _published_privacy(documents, pins, public, ads["scope_sha256"], web_observed, latest, release)
-    return {
-        "status": "HOSTED_EVIDENCE_MATCHED",
+    result = {
+        "status": HOSTED_DIAGNOSTIC_STATUS,
         "public_routes": dict(public),
         "forward_archive_sha256": release.forward_sha256,
         "recovery_archive_sha256": release.recovery_sha256,
@@ -414,9 +421,12 @@ def verify_hosted_evidence(documents, pins, ads, *, not_before, now, release=R7_
         "route_observed_at_utc": web_observed.strftime("%Y-%m-%dT%H:%M:%SZ"),
         "cutover_observed_at_utc": cutover["observed_at_utc"],
         "privacy_observed_at_utc": privacy_observed.strftime("%Y-%m-%dT%H:%M:%SZ"),
-        "delivery_observed_at_utc": delivery_observed.strftime("%Y-%m-%dT%H:%M:%SZ"),
-        "delivery_mode": delivery["mode"],
     }
+    if diagnostics_only:
+        return result
+    return {**result, "status": "HOSTED_EVIDENCE_MATCHED",
+            "delivery_observed_at_utc": delivery_observed.strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "delivery_mode": delivery["mode"]}
 
 
 def _gtm_publication(documents, pins, earliest, latest):
@@ -529,11 +539,12 @@ def _verify_granted_ads_transport(row, path, page_id, configuration, earliest, l
 
 
 def verify_measurement_evidence(documents, pins, ads, hosted, *, not_before, now, release=R7_RELEASE, fixture=False,
-                                require_native_gtm=False):
+                                require_native_gtm=False, diagnostics_only=False):
     """Check deployed privacy without sending conversions and match supported prelaunch configuration."""
     earliest, latest = _bounds(not_before, now)
     selected = _selected_routes(ads)
-    require(isinstance(hosted, dict) and hosted.get("status") == "HOSTED_EVIDENCE_MATCHED"
+    hosted_status = HOSTED_DIAGNOSTIC_STATUS if diagnostics_only else "HOSTED_EVIDENCE_MATCHED"
+    require(isinstance(hosted, dict) and hosted.get("status") == hosted_status
             and hosted.get("forward_archive_sha256") == release.forward_sha256
             and hosted.get("recovery_archive_sha256") == release.recovery_sha256
             and isinstance(hosted.get("public_routes"), dict)
