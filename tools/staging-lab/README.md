@@ -156,6 +156,24 @@ Build the held complete receiver snapshots with `python3 -B tools/website-tracki
 
 Compare a saved read-only provider response with `python3 -B tools/website-tracking/tracking-system/prepare-receiver-project-review.py check-content PROJECT_SNAPSHOTS_DIRECTORY selective-read VERSIONED_CONTENT_EXPORT.json PINNED_PROJECT_ID_SHA256`. The output reports source equality only. Record the requested immutable version separately and reconcile it with the deployment metadata. A content read without a version selects editable HEAD. Its complete inventory needs separate verification before any authorized write. [Versioned content read](https://developers.google.com/apps-script/api/reference/rest/v1/projects/getContent) · [Deployment metadata](https://developers.google.com/apps-script/api/reference/rest/v1/projects.deployments/get) · [HEAD replacement behavior](https://developers.google.com/apps-script/api/reference/rest/v1/projects/updateContent)
 
+### Website-first saved Version 2 receiver binding
+
+Run the offline comparison with the exact held project snapshots and three separately pinned private captures.
+
+```text
+python3 -B tools/website-tracking/tracking-system/check-website-receiver-binding.py PROJECT_SNAPSHOTS_DIRECTORY EXPECTATION.json EXPECTATION_SHA256 APPS_CAPTURE.json APPS_SHA256 WORDPRESS_CAPTURE.json WORDPRESS_SHA256
+```
+
+| Private input schema | Required fields beyond `schema` |
+| --- | --- |
+| `bsre.offplan.website-receiver-binding-expectation.v1` | `project_id_sha256`, `deployment_id_sha256`, `execute_as`, `access`, from the independently reviewed existing Marketing receiver scope. |
+| `bsre.offplan.apps-script-receiver-binding-capture.v1` | `deployment` and `content`. Each contains the actual `request` with only `method` and `url`, `http_status`, UTC RFC3339 `observed_at_utc`, and the original JSON `response` object. |
+| `bsre.offplan.wordpress-effective-receiver-capture.v1` | `site_origin` for Real Estate, `setting` set to `BSRE_LEAD_RECEIVER_URL`, its effective value hashed as `receiver_url_sha256`, and UTC RFC3339 `observed_at_utc`. |
+
+Prepare the readbacks separately through authorized read-only access. The deployment GET must select the reviewed project and deployment. The Content GET must include exactly `?versionNumber=2` because the response supplies project identity and files. The WordPress receipt hashes the exact effective HTTPS `/exec` value as UTF-8 without a trailing newline. Keep original observations and externally supplied pins private. Omit credentials, request headers, webhook values and lead data from the WordPress receipt. [Apps Script configuration and entry-point schema](https://developers.google.com/apps-script/api/reference/rest/v1/projects.deployments) · [Content request and response schema](https://developers.google.com/apps-script/api/reference/rest/v1/projects/getContent)
+
+A matching result checks consistency across the saved inputs. It leaves evidence provenance, current hosted state and authorization unverified. Confirm the actual WordPress serving context, authenticated Marketing ownership and executor identity, current deployment and exact trigger and configuration before an authorized action. The comparison makes no provider calls and sends no enquiry.
+
 For each of the five roles, the client obtains a session-bound proof and submits a synthetic enquiry. The harness discards the acknowledgement only after WordPress has accepted and linked the receipt. A blank reloaded form then recovers the reference through the status handler. Assertions require one intake and receiver call per role, one durable row and email copy per request, and no measurement event during recovery. The proof is the only browser-session storage entry in these journeys.
 
 Independent review identified two client defects that are covered by separate focused regressions. Recovery now precedes form validation, with native validation still required for new submissions. Rejection clears the old proof before a new attempt. The candidate directs submit events through its JavaScript handler so the blank recovery path is reachable without re-entering enquiry details.
