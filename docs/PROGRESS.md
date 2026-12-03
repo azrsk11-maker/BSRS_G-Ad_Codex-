@@ -1,3 +1,7 @@
+## Six more buyer comparison and verification guides · 3 December 2026
+
+[Six private drafts](audit/comparison-next-six-2026-12-03.md) extend the isolated comparison exchange to ten guides and reproduce all four earlier receipt subjects. The twelve comparison routes now have ten isolated drafts and two documented evidence holds. Selected receipts cover 219 of 300 editorial briefs. Factual, trademark and hosted review remain open.
+
 ## First six buyer comparison briefs · 3 December 2026
 
 [Four comparison drafts and two evidence holds](audit/comparison-first-six-2026-12-03.md) have exact registered routes and dispositions. WordPress verified isolated import and rollback, and rejected a resale CTA for the off-plan comparison schema. Selected receipts now cover 213 of 300 editorial briefs, with 23 documented holds. Live publication remains subject to factual review and hosted acceptance.
