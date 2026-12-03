@@ -555,3 +555,14 @@ python3 -B check_offplan_url_options.py CAPTURE.json CAPTURE_SHA256 \
 Use [the v1 capture fields](check_offplan_url_options.py) and the same action-time window as the paused destination check. Start the URL-option readback after the staged destinations have been observed. Use the staged destination receipt with the current window and timestamps. In the customer options record the separately observed account auto-tagging boolean, blank tracking template and blank suffix. Use exact ID-keyed maps for campaigns, groups and reviewed ads, with the source relationship and type fields, blank template and suffix and empty custom parameters. Record AI Max off and group and ad types `SEARCH_STANDARD` and `RESPONSIVE_SEARCH_AD`.
 
 Each group needs a complete all-status positive-keyword view, including the observed group and campaign IDs, total and criterion IDs. Its filter selects only `KEYWORD` and `negative=false` within the group. Record literal empty desktop and mobile URL arrays, blank template and suffix and empty custom parameters for each non-removed row. Missing or configured fields hold this no-override configuration for review. The command performs no account write. Separately review inherited sitelinks at account, campaign and group levels, the account's dynamic sitelink setting, actual hosted redirects, and telemetry acceptance. [Sitelink inheritance](https://support.google.com/google-ads/answer/2375416) · [Dynamic sitelinks](https://support.google.com/google-ads/answer/6058574)
+
+### Replay the original UAE URL-option Search evidence
+
+Use `official_ads_url_inventory.py --request` to render five read-only Google Ads Search requests for the advertiser, UAE Buyers campaign, ad groups, ads and positive criteria. Acquire each complete response using an authorized connection. Preserve original request and response pages, total counts and field masks. Keep credentials out of the private capture. [Google Ads Search](https://developers.google.com/google-ads/api/rest/common/search)
+
+```sh
+python3 -B official_ads_url_inventory.py CAPTURE.json CAPTURE_SHA256 \
+  --not-before "YYYY-MM-DD HH:MM:SS UTC"
+```
+
+The replay validates the scope, freshness, pagination and selected fields before projecting the source rows for review. It retains mobile and desktop URLs, templates, suffixes, custom parameters and the protected resale rows. Exact selected URL fields can use ProtoJSON defaults when the provider omits them. The current staged-destination and URL-option checks still require their own action-window receipts. [ProtoJSON defaults](https://protobuf.dev/programming-guides/json/)
