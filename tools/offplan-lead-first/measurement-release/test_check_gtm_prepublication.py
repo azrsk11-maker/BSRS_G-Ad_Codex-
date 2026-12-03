@@ -16,6 +16,7 @@ class PrepublicationTests(unittest.TestCase):
         self.paths = {name: root / name for name in ("live", "draft", "observation", "capture", "archive")}
         self.live = synthetic_export(draft=False)
         self.draft = synthetic_export(draft=True)
+        self.draft["exportTime"] = "2000-01-01 00:02:00"
         self.now = datetime(2000, 1, 1, 0, 5, tzinfo=timezone.utc)
         self.not_before = "2000-01-01T00:00:00Z"
         identity = {"account_id": ACCOUNT_ID, "container_id": CONTAINER_ID, "public_id": verifier.PUBLIC_ID}
@@ -53,6 +54,8 @@ class PrepublicationTests(unittest.TestCase):
         self.assertEqual(report["status"], "MATCHED_PREPUBLICATION_INPUTS")
         self.assertEqual(report["rollback"]["tags"], 0)
         self.assertEqual(report["draft"]["tags"], 1)
+        self.assertEqual(report["rollback"]["exported_at_utc"], self.not_before)
+        self.assertEqual(report["draft"]["exported_at_utc"], self.observation["observed_at_utc"])
         for key in ("provider_state_independently_checked", "provider_conversion_verified", "publication_authorized"):
             self.assertIs(report[key], False)
 
@@ -66,6 +69,19 @@ class PrepublicationTests(unittest.TestCase):
         for value in ("1999-12-31T23:59:59Z", "2000-01-01T00:05:01Z", "2000-01-1T00:00:00Z"):
             with self.subTest(value=value), patch.dict(self.observation, {"observed_at_utc": value}):
                 with self.assertRaisesRegex(VerificationError, "invalid GTM|outside the action window"):
+                    self.reconcile()
+
+    def test_fresh_observation_cannot_repin_exports_outside_its_window(self):
+        for name, export in (("rollback", self.live), ("draft", self.draft)):
+            for value in ("1999-12-31 23:59:59", "2000-01-01 00:02:01"):
+                with self.subTest(name=name, value=value), patch.dict(export, {"exportTime": value}):
+                    with self.assertRaisesRegex(VerificationError, f"{name} export is outside the action window"):
+                        self.reconcile()
+
+    def test_native_export_time_requires_canonical_utc_representation(self):
+        for value in ("2000-01-1 00:01:00", "2000-01-01 04:01:00+04:00"):
+            with self.subTest(value=value), patch.dict(self.draft, {"exportTime": value}):
+                with self.assertRaisesRegex(VerificationError, "invalid GTM .*time"):
                     self.reconcile()
 
     def test_edited_archive_and_export_fail(self):
