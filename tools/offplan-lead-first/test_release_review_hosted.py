@@ -249,7 +249,7 @@ def hosted(documents, pins, ads, *, release=R7_RELEASE, require_original=False):
 
 
 def original_route_documents(receipt, release):
-    assert receipt["public_routes"] == {UAE: 26751}
+    public = receipt["public_routes"]
     assets = {"lead.js": "b" * 64, "assets.css": "c" * 64}
     public_assets = {f"{review.SITE}{review.hosted_routes.ASSETS}{name}?ver={release.forward_version}": pin
                      for name, pin in assets.items()}
@@ -257,21 +257,23 @@ def original_route_documents(receipt, release):
         page(26750, "enquire", "publish", bsre_parent_meta=["1"]),
         page(26751, "off-plan", "publish", post_parent=26750, page_uri="enquire/off-plan",
              public_permalink=review.SITE + UAE, bsre_service_meta=["off-plan"]),
-        page(26865, review.INDIA.strip("/"), "draft"),
+        page(26865, IN.strip("/"), "publish", public_permalink=review.SITE + IN)
+        if IN in public else page(26865, IN.strip("/"), "draft"),
     ])
-    routes = {path: observation(path, path == UAE) for path in review.LOCALES}
-    routes[UAE].update(asset_urls=sorted(public_assets), asset_sha256_by_url=public_assets)
+    routes = {path: observation(path, path in public) for path in review.LOCALES}
+    for path in public:
+        routes[path].update(asset_urls=sorted(public_assets), asset_sha256_by_url=public_assets)
     schema = review.hosted_routes.CAPTURE_SCHEMA
     if release in STRICT_RELEASES:
         schema = review.hosted_routes.PHONE_CAPTURE_SCHEMA
-        for row in routes.values():
-            row["phone_fields_by_form"] = []
-        routes[UAE]["phone_fields_by_form"] = [[{"pattern": review.hosted_routes.CORRECTED_PHONE_PATTERN,
-                                                "required": True, "usable": True}]]
+        for path, row in routes.items():
+            row["phone_fields_by_form"] = [[{"pattern": review.hosted_routes.CORRECTED_PHONE_PATTERN,
+                                             "required": True, "usable": True}]] if path in public else []
     web = {"schema": schema, "site_origin": review.SITE,
            "captured_at_utc": receipt["web_capture_utc"], "view": dict(review.VIEW), "routes": routes}
     route_review = {"schema": review.hosted_routes.REVIEW_SCHEMA, "site_origin": review.SITE,
-                    "forward_archive_sha256": release.forward_sha256, "public_routes": {UAE: sorted(public_assets)}}
+                    "forward_archive_sha256": release.forward_sha256,
+                    "public_routes": {path: sorted(public_assets) for path in public}}
     values = (native, web, route_review, b"synthetic archive")
     return dict(zip(review.HOSTED_ROUTE_ORIGINAL_DOCUMENTS, values, strict=True)), assets
 
@@ -284,6 +286,56 @@ def original_route_fixture():
     names = review.HOSTED_ROUTE_ORIGINAL_DOCUMENTS
     pins.update({name: sha256(name.encode()).hexdigest() for name in names[:-1]})
     pins[names[-1]] = release.forward_sha256
+    return documents, pins, ads, assets
+
+
+def website_only_fixture(*paid):
+    release = WITHDRAWAL_REVIEW_RELEASE
+    documents, pins, ads = fixture(*paid, release=release)
+    website_only = [path for path in COUNTRY_PATHS if path not in paid]
+    published, _, _ = fixture(*paid, *website_only, release=release)
+    documents.update({name: published[name] for name in review.HOSTED_DOCUMENTS})
+    receipt = documents["hosted_route_receipt"]
+    public = receipt["public_routes"]
+    sources, assets = original_route_documents(receipt, release)
+    documents.update(sources)
+    names = review.HOSTED_ROUTE_ORIGINAL_DOCUMENTS + review.HOSTED_ROUTE_DRAFT_DOCUMENTS
+    pins.update({name: sha256(name.encode()).hexdigest() for name in names})
+    pins["hosted_route_forward"] = release.forward_sha256
+
+    inventory = documents["hosted_native_inventory"]
+    prior = [row if row["id"] != 26865 else page(26865, IN.strip("/"), "draft") for row in inventory["pages"]]
+    drafts = [page(public[path], path.strip("/"), "draft") for path in COUNTRY_PATHS]
+    batch_name, scope_name = review.HOSTED_ROUTE_DRAFT_DOCUMENTS
+    documents[scope_name] = COUNTRY_SCOPE
+    documents[batch_name] = review.hosted_routes.batch.review(
+        capture("2026-11-29 19:36:00 UTC", prior), "d" * 64,
+        capture("2026-11-29 19:37:00 UTC", prior + drafts), "e" * 64,
+        now=review.hosted_routes.timestamp(inventory["captured_at_utc"]),
+        draft_scope=documents[scope_name], draft_scope_sha256=pins[scope_name],
+    )
+    pages = inventory["pages"] + [page(public[path], path.strip("/"), "publish", public_permalink=review.SITE + path)
+                                  for path in COUNTRY_PATHS]
+    inventory = capture(inventory["captured_at_utc"], pages)
+    inventory["options"]["bsre_offplan_country_page_ids_v1"] = {path: public[path] for path in COUNTRY_PATHS}
+    documents["hosted_native_inventory"] = inventory
+
+    native_name = review.WEBSITE_ONLY_DOCUMENT
+    pins[native_name] = sha256(native_name.encode()).hexdigest()
+    documents[native_name] = {
+        **observed(review.WEBSITE_ONLY_PROVENANCE, 44, "b"),
+        "schema": review.WEBSITE_ONLY_SCHEMA, "site_origin": review.SITE, "scope_sha256": ads["scope_sha256"],
+        "forward_archive_sha256": release.forward_sha256, "hosted_route_receipt_sha256": pins["hosted_route_receipt"],
+        "hosted_route_review_sha256": pins["hosted_route_review"],
+        "routes": {path: public[path] for path in website_only},
+        "country_advertising_bindings": {path: public[path] for path in paid
+                                         if path in review.regional_measurement_documents(release)},
+    }
+    for path in website_only:
+        documents["hosted_measurement_checks"]["routes"][path] = {
+            "page_id": public[path], "granted_ads_transport": None, **dict.fromkeys(review.BROWSER_CHECKS, True),
+            "withdrawal_retired_runtime": False, **dict.fromkeys(review.NO_EVENT_COUNTERS | review.WEBSITE_ONLY_COUNTERS, 0),
+        }
     return documents, pins, ads, assets
 
 
@@ -315,6 +367,97 @@ def gtm_publication_fixture(observed_at, *, published=True):
 
 
 class HostedReviewTests(unittest.TestCase):
+    def test_replays_eight_published_pages_and_limits_transport_to_approved_paid_routes(self):
+        release = WITHDRAWAL_REVIEW_RELEASE
+        paid = (UAE, IN, *REGIONAL_ADVERTISING_POLICIES, review.GERMAN_ADVERTISING_ROUTE)
+        for selected in (paid, (UAE, IN, FR)):
+            documents, pins, ads, assets = website_only_fixture(*selected)
+            with self.subTest(selected=selected), patch.object(review.hosted_routes, "read_release_assets",
+                                                                return_value=(release.forward_version, assets)) as load:
+                result = hosted(documents, pins, ads, release=release)
+                self.assertEqual(result["status"], "HOSTED_EVIDENCE_MATCHED")
+                self.assertEqual(len(result["public_routes"]), 8)
+                self.assertEqual(result["website_only_routes"].keys(), set(COUNTRY_PATHS) - set(selected))
+                load.assert_called_once_with(documents["hosted_route_forward"], release.forward_sha256)
+                with self.assertRaisesRegex(ValueError, "must use the verified website-only readback"):
+                    review.verify_measurement_evidence(
+                        documents, pins | {review.WEBSITE_ONLY_DOCUMENT: "0" * 64}, ads, result,
+                        not_before=EARLIEST, now=NOW, release=release, fixture=True,
+                    )
+                result = review.verify_measurement_evidence(documents, pins, ads, result, not_before=EARLIEST,
+                                                            now=NOW, release=release, fixture=True)
+                self.assertEqual(result["status"], "PRELAUNCH_CONFIGURATION_MATCHED")
+                self.assertEqual(result["configured_routes"].keys(), set(selected))
+                self.assertEqual(result["provider_binding_holds"], [])
+
+    def test_website_only_readback_holds_missing_source_mismatched_identity_and_unreviewed_binding(self):
+        release = WITHDRAWAL_REVIEW_RELEASE
+        name = review.WEBSITE_ONLY_DOCUMENT
+        for case, error in (
+            ("missing", "Pinned hosted_website_only"),
+            ("pin", "exact reviewed and published"),
+            ("identity", "exact reviewed and published"),
+            ("country_binding", "bindings must match"),
+            ("stale", "outside the current review window"),
+            ("rollback", "native rollback scope differs"),
+            ("extra_route", "public and held routes do not match"),
+            ("missing_route", "public and held routes do not match"),
+            ("original_scope", "Published native form, canonical, language"),
+        ):
+            documents, pins, ads, assets = website_only_fixture(UAE, IN, FR)
+            path = review.GERMAN_ADVERTISING_ROUTE
+            native = documents[name]
+            if case == "missing":
+                del documents[name]
+            elif case == "pin":
+                native["hosted_route_review_sha256"] = "0" * 64
+            elif case == "identity":
+                native["routes"][path] += 1
+            elif case == "country_binding":
+                native["country_advertising_bindings"][path] = native["routes"][path]
+            elif case == "stale":
+                native["observed_at_utc"] = "2026-11-29T19:43:59Z"
+            elif case == "rollback":
+                del documents["hosted_cutover"]["rollback"]["public_routes"][path]
+            elif case == "extra_route":
+                documents["hosted_route_receipt"]["public_routes"]["/off-plan-dubai-hi-in/"] = 50000
+            elif case == "missing_route":
+                del documents["hosted_route_receipt"]["public_routes"][FR]
+            elif case == "original_scope":
+                documents["hosted_anonymous_capture"]["routes"][path]["http_status"] = 404
+            with self.subTest(case=case), patch.object(review.hosted_routes, "read_release_assets",
+                                                       return_value=(release.forward_version, assets)):
+                with self.assertRaisesRegex(ValueError, error):
+                    hosted(documents, pins, ads, release=release)
+
+    def test_website_only_browser_evidence_requires_no_runtime_and_follows_native_readback(self):
+        release = WITHDRAWAL_REVIEW_RELEASE
+        for case, error in (
+            ("omitted", "measurement route scope"),
+            ("optional_choice_controls", "no-conversion evidence"),
+            ("optional_runtime_frames", "no-conversion evidence"),
+            ("optional_provider_requests", "no-conversion evidence"),
+            ("conversion", "no-conversion evidence"),
+            ("grant", "cannot have granted Ads transport"),
+            ("timing", "outside the current review window"),
+        ):
+            documents, pins, ads, assets = website_only_fixture(UAE, IN, FR)
+            path = review.GERMAN_ADVERTISING_ROUTE
+            checks = documents["hosted_measurement_checks"]
+            if case == "omitted":
+                del checks["routes"][path]
+            elif case == "timing":
+                documents[review.WEBSITE_ONLY_DOCUMENT]["observed_at_utc"] = "2026-11-29T19:46:00Z"
+            elif case == "grant":
+                checks["routes"][path]["granted_ads_transport"] = {}
+            else:
+                field = "default_conversion_commands" if case == "conversion" else case
+                checks["routes"][path][field] = 1
+            with self.subTest(case=case), patch.object(review.hosted_routes, "read_release_assets",
+                                                       return_value=(release.forward_version, assets)):
+                with self.assertRaisesRegex(ValueError, error):
+                    measurement(documents, pins, ads, release=release)
+
     def test_replays_original_hosted_routes_at_the_historical_capture_time(self):
         documents, pins, ads, assets = original_route_fixture()
         release = WITHDRAWAL_REVIEW_RELEASE
