@@ -1,3 +1,7 @@
+## All 30 international buyer drafts verified in isolation · 3 December 2026
+
+[The final six guides](audit/final-international-buyer-guides-2026-12-03.md) complete isolated draft coverage of the 30 international briefs. The cumulative import and rollback verified 210 native blocks, 43 export items and exact reproduction of the 24 prior records. Selected receipts now cover 150 of the 300 editorial briefs, with 21 documented holds. Editorial approval and hosted publication remain open.
+
 ## Six China, Singapore and US buyer guides · 3 December 2026
 
 [The China, Singapore and US guides](audit/china-singapore-us-buyer-guides-2026-12-03.md) add six private drafts and 42 native blocks. The isolated exchange reproduced all 18 earlier guides and verified 24 total drafts, anonymous exclusion and rollback. Selected receipts now cover 144 of the 300 editorial briefs, with 21 documented holds. Jurisdiction review and hosted acceptance remain open.
