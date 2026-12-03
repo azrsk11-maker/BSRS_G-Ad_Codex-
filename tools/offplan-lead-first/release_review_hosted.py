@@ -13,6 +13,7 @@ from urllib.parse import urlsplit
 from check_ads_settings_readback import read_plan, require
 import check_hosted_native_routes as hosted_routes
 from check_hosted_native_routes import LOCALES, OTHER_GATES, SITE, UAE, INDIA, VIEW, digest
+from check_native_draft_readback import COUNTRY_SLUGS
 from check_uae_activation_scope import timestamp as hosted_timestamp
 from localized_privacy_evidence import LOCALIZED_PRIVACY_ROUTES, verify_localized_privacy
 from privacy_evidence_markup import verify_form_link, verify_notice
@@ -35,6 +36,10 @@ HOSTED_ROUTE_ORIGINAL_DOCUMENTS = (
     "hosted_native_inventory", "hosted_anonymous_capture", "hosted_route_review", "hosted_route_forward",
 )
 HOSTED_ROUTE_DRAFT_DOCUMENTS = ("hosted_native_draft_batch", "hosted_native_draft_scope")
+WEBSITE_ONLY_DOCUMENT = "hosted_website_only"
+WEBSITE_ONLY_SCHEMA = "bsre.offplan.hosted-website-only-evidence.v1"
+WEBSITE_ONLY_PROVENANCE = "AUTHENTICATED_WORDPRESS_COUNTRY_BINDING_READBACK"
+WEBSITE_ONLY_PATHS = {f"/{slug}/" for slug in COUNTRY_SLUGS}
 HOSTED_DIAGNOSTIC_STATUS = "HOSTED_ROUTE_AND_PRIVACY_MATCHED_DIAGNOSTIC_ONLY"
 MEASUREMENT_DOCUMENTS = ("hosted_measurement_checks", "provider_configuration", "provider_configuration_receipt")
 INDIA_MEASUREMENT_DOCUMENTS = ("india_provider_configuration", "india_provider_configuration_receipt")
@@ -104,6 +109,7 @@ BROWSER_CHECKS = {
     "default_denial_observed", "withdrawal_retired_runtime", "published_disclosure_link_verified",
     "personalization_denied", "private_payload_excluded", "checked_without_click_id",
 }
+WEBSITE_ONLY_COUNTERS = {"optional_choice_controls", "optional_runtime_frames", "optional_provider_requests"}
 GRANTED_ADS_PROVENANCE = "INDEPENDENT_HOSTED_BROWSER_ADS_TRANSPORT_READBACK"
 ADS_ONLY_CONSENT = {
     "ad_storage": "granted", "ad_user_data": "granted",
@@ -186,7 +192,7 @@ def _same_ids(actual, expected):
     return isinstance(actual, dict) and actual == expected and all(type(page_id) is int for page_id in actual.values())
 
 
-def _check_existing_route_receipt(receipt, selected, earliest, latest, release):
+def _check_existing_route_receipt(receipt, selected, earliest, latest, release, *, allow_website_only=False):
     phone_fields = {"phone_pattern_verified"} if release in STRICT_RELEASES else set()
     _fields(receipt, {"status", "scope", "forward_archive_sha256", "version", "native_capture_utc",
                       "web_capture_utc", "public_routes", "held_routes"} | OTHER_GATES.keys() | phone_fields,
@@ -200,7 +206,9 @@ def _check_existing_route_receipt(receipt, selected, earliest, latest, release):
     require(all(receipt[key] is True for key in phone_fields),
             "Verify the exact phone pattern on each public route")
     public = receipt["public_routes"]
-    require(isinstance(public, dict) and public.keys() == selected.keys() | {UAE}
+    paid_and_canonical = selected.keys() | {UAE}
+    allow_extra = WEBSITE_ONLY_PATHS if allow_website_only and release == WITHDRAWAL_REVIEW_RELEASE else set()
+    require(isinstance(public, dict) and paid_and_canonical <= public.keys() <= paid_and_canonical | allow_extra
             and all(type(value) is int and value > 0 for value in public.values())
             and len(set(public.values())) == len(public) and public[UAE] == CANONICAL_PAGE_ID
             and (INDIA not in public or public[INDIA] == INDIA_PAGE_ID)
@@ -232,6 +240,26 @@ def _replay_route_receipt(documents, pins, receipt, web_observed, release):
         draft_scope=draft_inputs.get(scope_name), draft_scope_sha256=pins.get(scope_name), now=web_observed,
     )
     require(replayed == receipt, "Hosted route receipt differs from the verified original evidence")
+
+
+def _website_only_evidence(documents, pins, website_only, public, selected, scope, release, earliest, latest):
+    data = _document(documents, pins, WEBSITE_ONLY_DOCUMENT)
+    _, _, review_name, _ = HOSTED_ROUTE_ORIGINAL_DOCUMENTS
+    _observation(data, {
+        "schema", "site_origin", "scope_sha256", "forward_archive_sha256", "hosted_route_receipt_sha256",
+        "hosted_route_review_sha256", "routes", "country_advertising_bindings",
+    }, WEBSITE_ONLY_PROVENANCE, earliest, latest)
+    require(data["schema"] == WEBSITE_ONLY_SCHEMA and data["site_origin"] == SITE
+            and data["scope_sha256"] == scope and data["forward_archive_sha256"] == release.forward_sha256
+            and data["hosted_route_receipt_sha256"] == pins["hosted_route_receipt"]
+            and data["hosted_route_review_sha256"] == pins[review_name]
+            and _same_ids(data["routes"], website_only),
+            "Website-only readback must identify the exact reviewed and published country pages")
+    # These aliases get their own Ads binding and cannot enable Analytics in this archive.
+    bindings = {path: public[path] for path in selected.keys() & regional_measurement_documents(release).keys()}
+    require(_same_ids(data["country_advertising_bindings"], bindings),
+            "Native country advertising bindings must match the selected paid aliases exactly")
+    return data["observed_at_utc"]
 
 
 def _delivery(delivery, selected, public, *, release, scope_sha256, route_receipt_sha256, cutover_at,
@@ -381,8 +409,13 @@ def verify_hosted_evidence(documents, pins, ads, *, not_before, now, release=R7_
     if not diagnostics_only:
         delivery = _document(documents, pins, "candidate_delivery")
     receipt_sha256 = pins["hosted_route_receipt"]
-    public, native_observed, web_observed = _check_existing_route_receipt(receipt, selected, earliest, latest, release)
-    if require_original:
+    public, native_observed, web_observed = _check_existing_route_receipt(
+        receipt, selected, earliest, latest, release, allow_website_only=True,
+    )
+    website_only = {path: public[path] for path in public.keys() - selected.keys() - {UAE}}
+    require(website_only or (WEBSITE_ONLY_DOCUMENT not in documents and WEBSITE_ONLY_DOCUMENT not in pins),
+            "Website-only evidence is outside the current published scope")
+    if require_original or website_only:
         _replay_route_receipt(documents, pins, receipt, web_observed, release)
     cutover_observed = _observation(cutover, {
         "schema", "site_origin", "scope_sha256", "hosted_route_receipt_sha256", "installed_version",
@@ -423,6 +456,12 @@ def verify_hosted_evidence(documents, pins, ads, *, not_before, now, release=R7_
         "cutover_observed_at_utc": cutover["observed_at_utc"],
         "privacy_observed_at_utc": privacy_observed.strftime("%Y-%m-%dT%H:%M:%SZ"),
     }
+    if website_only:
+        result["website_only_routes"] = website_only
+        result["website_only_observed_at_utc"] = _website_only_evidence(
+            documents, pins, website_only, public, selected, ads["scope_sha256"], release, privacy_observed, latest,
+        )
+        result["website_only_evidence_sha256"] = pins[WEBSITE_ONLY_DOCUMENT]
     if diagnostics_only:
         return result
     return {**result, "status": "HOSTED_EVIDENCE_MATCHED",
@@ -548,8 +587,14 @@ def verify_measurement_evidence(documents, pins, ads, hosted, *, not_before, now
     require(isinstance(hosted, dict) and hosted.get("status") == hosted_status
             and hosted.get("forward_archive_sha256") == release.forward_sha256
             and hosted.get("recovery_archive_sha256") == release.recovery_sha256
-            and isinstance(hosted.get("public_routes"), dict)
-            and hosted["public_routes"].keys() == selected.keys() | {UAE},
+            and isinstance(hosted.get("public_routes"), dict),
+            "Current matched hosted evidence is required before checking provider configuration")
+    public = hosted["public_routes"]
+    website_only = hosted.get("website_only_routes", {})
+    require(isinstance(website_only, dict) and not website_only.keys() & selected.keys()
+            and (not website_only or (release == WITHDRAWAL_REVIEW_RELEASE and website_only.keys() <= WEBSITE_ONLY_PATHS))
+            and public.keys() == selected.keys() | website_only.keys() | {UAE}
+            and all(public[path] == page_id for path, page_id in website_only.items()),
             "Current matched hosted evidence is required before checking provider configuration")
     _document(documents, pins, "hosted_route_receipt")
     _document(documents, pins, "published_privacy")
@@ -567,6 +612,13 @@ def verify_measurement_evidence(documents, pins, ads, hosted, *, not_before, now
         require(type(page_id) is int and page_id == INDIA_PAGE_ID,
                 "Expected the exact hosted India English page binding")
     privacy_at = max(earliest, _utc(hosted.get("privacy_observed_at_utc")))
+    if website_only:
+        site_only_readback = _document(documents, pins, WEBSITE_ONLY_DOCUMENT)
+        require(hosted.get("website_only_evidence_sha256") == pins[WEBSITE_ONLY_DOCUMENT]
+                and hosted.get("website_only_observed_at_utc") == site_only_readback.get("observed_at_utc")
+                and _same_ids(site_only_readback.get("routes"), website_only),
+                "Current measurement checks must use the verified website-only readback")
+        privacy_at = max(privacy_at, _utc(site_only_readback["observed_at_utc"]))
     observed = _observation(checks, fields, "INDEPENDENT_HOSTED_BROWSER_MEASUREMENT_READBACK", privacy_at, latest)
     require(checks["schema"] == MEASUREMENT_SCHEMA and checks["site_origin"] == SITE
             and checks["account_id"] == ads.get("account_id") and checks["scope_sha256"] == ads["scope_sha256"]
@@ -576,19 +628,22 @@ def verify_measurement_evidence(documents, pins, ads, hosted, *, not_before, now
             and checks["provider_configuration_sha256"] == (pins["provider_configuration"] if UAE in selected else None)
             and (INDIA not in selected or checks["india_provider_configuration_sha256"] == pins["india_provider_configuration"]),
             "Hosted consent and privacy observations must match the selected paused scope")
-    _fields(checks["routes"], selected.keys(), "measurement route scope")
+    _fields(checks["routes"], selected.keys() | website_only.keys(), "measurement route scope")
     for path, row in checks["routes"].items():
-        _fields(row, {"page_id", "granted_ads_transport"} | NO_EVENT_COUNTERS | BROWSER_CHECKS,
+        site_only_fields = WEBSITE_ONLY_COUNTERS if path in website_only else set()
+        _fields(row, {"page_id", "granted_ads_transport"} | NO_EVENT_COUNTERS | BROWSER_CHECKS | site_only_fields,
                 "hosted measurement observation")
         applicable = BROWSER_CHECKS
-        if release == WITHDRAWAL_REVIEW_RELEASE and path in LOCALIZED_PRIVACY_ROUTES:
-            if LOCALIZED_PRIVACY_ROUTES[path].variant == "INTAKE_ONLY":
-                require(row["withdrawal_retired_runtime"] is False, "An intake-only route has no Ads runtime to retire")
-                applicable = BROWSER_CHECKS - {"withdrawal_retired_runtime"}
-        require(type(row["page_id"]) is int and row["page_id"] == hosted["public_routes"][path]
-                and all(type(row[key]) is int and row[key] == 0 for key in NO_EVENT_COUNTERS)
+        notice = LOCALIZED_PRIVACY_ROUTES.get(path)
+        if path in website_only or (release == WITHDRAWAL_REVIEW_RELEASE and notice and notice.variant == "INTAKE_ONLY"):
+            require(row["withdrawal_retired_runtime"] is False, "An intake-only route has no Ads runtime to retire")
+            applicable = BROWSER_CHECKS - {"withdrawal_retired_runtime"}
+        if path in website_only:
+            require(row["granted_ads_transport"] is None, "A website-only route cannot have granted Ads transport")
+        require(type(row["page_id"]) is int and row["page_id"] == public[path]
+                and all(type(row[key]) is int and row[key] == 0 for key in NO_EVENT_COUNTERS | site_only_fields)
                 and all(row[key] is True for key in applicable),
-                "Hosted default denial, withdrawal and privacy require observed no-conversion evidence on every selected route")
+                "Hosted default denial, withdrawal and privacy require observed no-conversion evidence on every checked route")
     configured = {}
     cutover_at = max(earliest, _utc(hosted.get("cutover_observed_at_utc")))
     gtm_publication = None
@@ -604,7 +659,8 @@ def verify_measurement_evidence(documents, pins, ads, hosted, *, not_before, now
             )
     evidence_digests = {checks["source_evidence_sha256"]}
     replayed_grants = {}
-    for path, row in checks["routes"].items():
+    for path in selected:
+        row = checks["routes"][path]
         configuration = configured.get(path, {})
         if release == WITHDRAWAL_REVIEW_RELEASE and not configuration:
             require(row["granted_ads_transport"] is None, "Unsupported successor route must remain held")
