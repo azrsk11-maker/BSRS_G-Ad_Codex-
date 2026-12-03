@@ -15,6 +15,8 @@ on:
       - 'tools/website-tracking/tracking-system/build-reload-guard-candidate.mjs'
       - 'tools/website-tracking/tracking-system/build-receipt-client-candidate.mjs'
       - 'tools/website-tracking/tracking-system/build-receipt-status-candidate.mjs'
+      - 'tools/website-tracking/tracking-system/build-regional-receipt-client-candidate.mjs'
+      - 'tools/website-tracking/tracking-system/build-regional-receipt-client-candidate.test.mjs'
       - 'tools/website-tracking/tracking-system/build-uae-receipt-mount-candidate.mjs'
       - 'tools/website-tracking/tracking-system/build-uae-receipt-mount-candidate.test.mjs'
       - 'tools/website-tracking/tracking-system/lead-retry-fixture.test.mjs'
@@ -54,6 +56,8 @@ jobs:
         run: php bsre-uae-receipt-recovery.test.php
       - name: Verify regional receipt scope
         run: php regional-receipt-recovery.test.php
+      - name: Verify regional client input guard
+        run: node --test --test-name-pattern='^rejects an unsupported locale or unpinned input without the private archive$' build-regional-receipt-client-candidate.test.mjs
       - name: Verify mount digest guards with public inputs
         run: |
           node --test --test-name-pattern='^rejects arbitrary source bytes without a private archive$' build-uae-receipt-mount-candidate.test.mjs
