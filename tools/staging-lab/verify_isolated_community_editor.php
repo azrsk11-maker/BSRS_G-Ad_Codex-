@@ -80,7 +80,7 @@ function verifyDraftExchange(string $xml, array $guides, array $hierarchy): void
 
 function scopeBody(string $root, string $relative, string $pin, ?string $briefId): string {
     $directory = $briefId === null
-        ? '(?!(?i:(?:PROJECT|OFF-PLAN|DEVELOPER|INTERNATIONAL|FINANCE)-[0-9]{3})/DRAFT\.)[a-zA-Z0-9-]+/(?:COMMUNITY-[0-9]{3}/)?'
+        ? '(?!(?i:(?:PROJECT|OFF-PLAN|DEVELOPER|INTERNATIONAL|FINANCE|READY)-[0-9]{3})/DRAFT\.)[a-zA-Z0-9-]+/(?:COMMUNITY-[0-9]{3}/)?'
         : '(?:[a-zA-Z0-9-]+/)?' . preg_quote($briefId, '~') . '/';
     verify((bool) preg_match('~^' . $directory . 'DRAFT\.private\.html$~D', $relative), 'Invalid guide body path.');
     $path = realpath($root . DIRECTORY_SEPARATOR . $relative);
@@ -132,6 +132,7 @@ $guideScopes = [
     'bsre-isolated-developer-editor-v1' => ['developers', '/^DEVELOPER-(?!000)[0-9]{3}$/D', 'Developer'],
     'bsre-isolated-international-editor-v1' => ['international', '/^INTERNATIONAL-(?!000)[0-9]{3}$/D', 'International'],
     'bsre-isolated-finance-editor-v1' => ['investment', '/^FINANCE-[0-9]{3}$/D', 'Finance'],
+    'bsre-isolated-ready-editor-v1' => ['property', '/^READY-[0-9]{3}$/D', 'Ready'],
 ];
 verify(is_array($manifest) && count($manifest) === 2 &&
     is_string($manifest['schema'] ?? null) && isset($guideScopes[$manifest['schema']]) &&
@@ -141,8 +142,8 @@ verify(is_array($manifest) && count($manifest) === 2 &&
 [$parentSlug, $briefPattern, $guideLabel] = $guideScopes[$manifest['schema']];
 $isCommunity = $parentSlug === 'communities';
 $isInternational = $parentSlug === 'international';
-$isFinance = $manifest['schema'] === 'bsre-isolated-finance-editor-v1';
-$financeRoutes = [
+$resaleOnly = in_array($manifest['schema'], ['bsre-isolated-finance-editor-v1', 'bsre-isolated-ready-editor-v1'], true);
+$registeredResaleRoutes = [
     'FINANCE-001' => '/investment/dubai-resident-mortgage-eligibility-questions/',
     'FINANCE-002' => '/investment/dubai-nonresident-mortgage-requirements/',
     'FINANCE-003' => '/investment/dubai-mortgage-affordability-methodology/',
@@ -163,8 +164,13 @@ $financeRoutes = [
     'FINANCE-018' => '/investment/dubai-property-investment-consultation/',
     'FINANCE-019' => '/investment/dubai-property-viewing-and-appointment-guide/',
     'FINANCE-020' => '/investment/dubai-property-inheritance-and-ownership-questions/',
+    'READY-016' => '/property/dubai-vacant-versus-tenanted-purchase/',
+    'READY-017' => '/property/dubai-tenanted-property-buyer-checklist/',
+    'READY-018' => '/property/dubai-resale-viewing-checklist/',
+    'READY-019' => '/property/dubai-resale-transfer-and-cost-checklist/',
+    'READY-020' => '/property/dubai-ready-property-availability-checks/',
 ];
-$enquiryStage = $isFinance ? 'resale' : 'off-plan';
+$enquiryStage = $resaleOnly ? 'resale' : 'off-plan';
 $slugPattern = '[a-z0-9]+(?:-[a-z0-9]+)*';
 $routePattern = $isInternational ? "~^/international/($slugPattern)/($slugPattern)/$~D"
     : '~^/' . $parentSlug . '/[a-z0-9-]+/$~D';
@@ -178,8 +184,8 @@ foreach ($manifest['subjects'] as $id => $row) {
         is_string($row['body_path'] ?? null) && is_string($row['body_sha256'] ?? null) &&
         is_array($row['links'] ?? null) && array_is_list($row['links']) && $row['links'] !== [],
         'Invalid guide subject or route.');
-    verify(!$isFinance || ($financeRoutes[$id] ?? null) === $row['route'],
-        'Finance subject does not match its registered route.');
+    verify(!$resaleOnly || ($registeredResaleRoutes[$id] ?? null) === $row['route'],
+        "$guideLabel subject does not match its registered route.");
     verify($isCommunity || $row['links'] === ["https://blackswanrealestate.ae/enquire/$enquiryStage/"],
         "$guideLabel drafts must have the exact reviewed $enquiryStage enquiry link.");
     verify(!isset($routes[$row['route']]), 'Guide routes must be unique.');
@@ -210,7 +216,7 @@ foreach ($manifest['subjects'] as $id => $row) {
         // WordPress Importer deduplicates equal titles and dates across parents.
         $row['exchange_title'] = trim($row['route'], '/');
     }
-    if ($isInternational || $isFinance) {
+    if ($isInternational || $resaleOnly) {
         verifySingleEnquiryLink($body, $row['links'][0], $guideLabel, $enquiryStage);
     }
     $guides[$id] = $row + ['body' => $body, 'stage_ctas' => count($ctas), 'parent_path' => $parentPath];
