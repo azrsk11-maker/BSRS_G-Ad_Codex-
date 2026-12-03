@@ -143,6 +143,12 @@ $isCommunity = $parentSlug === 'communities';
 $isInternational = $parentSlug === 'international';
 $isFinance = $manifest['schema'] === 'bsre-isolated-finance-editor-v1';
 $financeRoutes = [
+    'FINANCE-001' => '/investment/dubai-resident-mortgage-eligibility-questions/',
+    'FINANCE-002' => '/investment/dubai-nonresident-mortgage-requirements/',
+    'FINANCE-003' => '/investment/dubai-mortgage-affordability-methodology/',
+    'FINANCE-004' => '/investment/dubai-mortgage-rate-and-fee-comparison/',
+    'FINANCE-005' => '/investment/dubai-mortgage-preapproval-preparation/',
+    'FINANCE-006' => '/investment/dubai-cash-versus-mortgage-purchase-costs/',
     'FINANCE-007' => '/investment/dubai-dld-and-total-buying-cost-guide/',
     'FINANCE-009' => '/investment/dubai-resale-transfer-procedure/',
     'FINANCE-010' => '/investment/dubai-noc-and-title-deed-verification-questions/',
