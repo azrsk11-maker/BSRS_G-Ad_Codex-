@@ -1,0 +1,103 @@
+<?php
+/** Parse exact private guides with the stock WordPress block parser. */
+if ($argc !== 3) {
+    throw new RuntimeException('Pass the isolated WordPress wp-includes directory and the private scope JSON.');
+}
+$includes = $argv[1];
+require $includes . '/version.php';
+foreach (['block', 'frame'] as $component) {
+    require $includes . "/class-wp-block-parser-$component.php";
+}
+require $includes . '/class-wp-block-parser.php';
+
+$scopePath = realpath($argv[2]);
+if ($scopePath === false || !is_file($scopePath)) {
+    throw new RuntimeException('The private scope file is required.');
+}
+$scopeRaw = file_get_contents($scopePath);
+$scope = json_decode($scopeRaw, true, 20, JSON_THROW_ON_ERROR);
+if (!is_array($scope) || array_is_list($scope) || !$scope) {
+    throw new RuntimeException('Expected at least one explicitly selected guide.');
+}
+$allowedEnquiryLinks = [
+    'https://blackswanrealestate.ae/enquire/resale/',
+    'https://blackswanrealestate.ae/enquire/off-plan/',
+];
+$publishers = [
+    'dp.ae', 'www.dp.ae', 'dubaiholding.com', 'www.dubaiholding.com',
+    'dubaiholdingrealestate.com', 'www.dubaiholdingrealestate.com', 'dubaiholdingcommunities.ae',
+    'www.dubaiholdingcommunities.ae', 'emaar.com', 'www.emaar.com', 'properties.emaar.com',
+    'ecm.ae', 'www.ecm.ae', 'communities.emaar.com', 'uae.emaar.com',
+    'nakheel.com', 'www.nakheel.com', 'dubaisouth.ae', 'www.dubaisouth.ae',
+];
+$result = [];
+foreach ($scope as $id => $guide) {
+    $existingEnquiryLinks = $guide['enquiry_links'] ?? null;
+    if (!preg_match('/^COMMUNITY-[0-9]{3}$/D', $id)
+        || !is_string($guide['route'] ?? null) || !preg_match('~^/communities/[a-z0-9-]+/$~D', $guide['route'])
+        || !$existingEnquiryLinks || !is_array($existingEnquiryLinks) || !array_is_list($existingEnquiryLinks)
+        || array_filter($existingEnquiryLinks, static fn ($url) => !in_array($url, $allowedEnquiryLinks, true))
+        || count($existingEnquiryLinks) !== count(array_unique($existingEnquiryLinks))) {
+        throw new RuntimeException('Unexpected private guide identity, route or CTA scope.');
+    }
+    $route = $guide['route'];
+    $path = dirname($scopePath) . '/' . $id;
+    $draft = file_get_contents($path . '/DRAFT.private.html');
+    $sources = file_get_contents($path . '/SOURCES.md');
+    if ($draft === false || !$sources || !str_contains($sources, $id) || !str_contains($sources, $route)) {
+        throw new RuntimeException("Missing source record for $id");
+    }
+    if (preg_match('/<\s*(script|iframe|form|style|img|h1|input|button)\b|\bon\w+=/i', $draft)) {
+        throw new RuntimeException("Unexpected active or non-editorial markup for $id");
+    }
+    $blocks = 0;
+    $headings = [];
+    foreach ((new WP_Block_Parser())->parse($draft) as $block) {
+        if ($block['blockName'] === null && trim($block['innerHTML']) === '') {
+            continue;
+        }
+        if ($block['innerBlocks'] !== [] || !in_array($block['blockName'], ['core/paragraph', 'core/heading'], true)) {
+            throw new RuntimeException("Unexpected or unparsed block for $id");
+        }
+        if ($block['blockName'] === 'core/heading') {
+            $level = $block['attrs']['level'] ?? 2;
+            if (!in_array($level, [2, 3], true) || !preg_match('/^\s*<h' . $level . '\b/i', $block['innerHTML'])) {
+                throw new RuntimeException("Native heading differs from its markup for $id");
+            }
+            $headings[] = $level;
+        }
+        $blocks++;
+    }
+    preg_match_all('/href="([^"]+)"/', $draft, $matches);
+    $links = array_unique(array_map(static function ($url) {
+        $url = html_entity_decode($url, ENT_QUOTES | ENT_HTML5);
+        return str_starts_with($url, '/enquire/') ? 'https://blackswanrealestate.ae' . $url : $url;
+    }, $matches[1]));
+    $external = [];
+    foreach (array_diff($links, $existingEnquiryLinks) as $link) {
+        $host = parse_url($link, PHP_URL_HOST);
+        if (!str_starts_with($link, 'https://') || !in_array($host, $publishers, true)
+            || parse_url($link, PHP_URL_USER) !== null || !str_contains($sources, $link)) {
+            throw new RuntimeException("Link outside the exact publisher source record for $id");
+        }
+        $external[] = $host;
+    }
+    preg_match_all('~https://[^\s)<>]+~', $sources, $referenceMatches);
+    $primaryReferences = array_values(array_unique(array_filter($referenceMatches[0], static fn ($url) =>
+        in_array(parse_url($url, PHP_URL_HOST), $publishers, true)
+    )));
+    $words = str_word_count(strip_tags($draft));
+    if (count($headings) < 3 || $words < 250 || !$primaryReferences || array_diff($existingEnquiryLinks, $links)) {
+        throw new RuntimeException("Incomplete guide, route references or expected enquiry links for $id");
+    }
+    $result[$id] = ['route' => $route, 'draft_sha256' => hash('sha256', $draft),
+        'source_record_sha256' => hash('sha256', $sources), 'native_blocks' => $blocks, 'words' => $words,
+        'heading_levels' => $headings, 'primary_source_urls' => count($primaryReferences),
+        'publisher_links_in_body' => count($external),
+        'verified_existing_enquiry_links' => count($existingEnquiryLinks)];
+}
+echo json_encode(['status' => 'MATCHED_PRIVATE_NATIVE_GUIDES', 'wordpress' => $wp_version,
+    'parser_sha256' => hash_file('sha256', $includes . '/class-wp-block-parser.php'),
+    'scope_sha256' => hash('sha256', $scopeRaw),
+    'native_blocks' => array_sum(array_column($result, 'native_blocks')), 'guides' => $result,
+    'wordpress_writes' => 0, 'provider_requests' => 0], JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR) . PHP_EOL;
