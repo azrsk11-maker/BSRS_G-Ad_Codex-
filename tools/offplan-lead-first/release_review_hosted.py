@@ -192,7 +192,7 @@ def _same_ids(actual, expected):
     return isinstance(actual, dict) and actual == expected and all(type(page_id) is int for page_id in actual.values())
 
 
-def _check_existing_route_receipt(receipt, selected, earliest, latest, release):
+def _check_existing_route_receipt(receipt, selected, earliest, latest, release, *, allow_website_only=False):
     phone_fields = {"phone_pattern_verified"} if release in STRICT_RELEASES else set()
     _fields(receipt, {"status", "scope", "forward_archive_sha256", "version", "native_capture_utc",
                       "web_capture_utc", "public_routes", "held_routes"} | OTHER_GATES.keys() | phone_fields,
@@ -207,7 +207,7 @@ def _check_existing_route_receipt(receipt, selected, earliest, latest, release):
             "Verify the exact phone pattern on each public route")
     public = receipt["public_routes"]
     paid_and_canonical = selected.keys() | {UAE}
-    allow_extra = WEBSITE_ONLY_PATHS if release == WITHDRAWAL_REVIEW_RELEASE else set()
+    allow_extra = WEBSITE_ONLY_PATHS if allow_website_only and release == WITHDRAWAL_REVIEW_RELEASE else set()
     require(isinstance(public, dict) and paid_and_canonical <= public.keys() <= paid_and_canonical | allow_extra
             and all(type(value) is int and value > 0 for value in public.values())
             and len(set(public.values())) == len(public) and public[UAE] == CANONICAL_PAGE_ID
@@ -409,7 +409,9 @@ def verify_hosted_evidence(documents, pins, ads, *, not_before, now, release=R7_
     if not diagnostics_only:
         delivery = _document(documents, pins, "candidate_delivery")
     receipt_sha256 = pins["hosted_route_receipt"]
-    public, native_observed, web_observed = _check_existing_route_receipt(receipt, selected, earliest, latest, release)
+    public, native_observed, web_observed = _check_existing_route_receipt(
+        receipt, selected, earliest, latest, release, allow_website_only=True,
+    )
     website_only = {path: public[path] for path in public.keys() - selected.keys() - {UAE}}
     require(website_only or (WEBSITE_ONLY_DOCUMENT not in documents and WEBSITE_ONLY_DOCUMENT not in pins),
             "Website-only evidence is outside the current published scope")
