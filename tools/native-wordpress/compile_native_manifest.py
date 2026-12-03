@@ -42,7 +42,8 @@ def compile_manifest(registry, allocation):
         if item.get("visibility") != "UNLISTED_NOINDEX_PUBLIC_URL":
             raise ValueError("Unexpected page visibility")
         if any(item.get(k) is not None for k in
-               ("actual_url", "google_campaign_id", "cms_content_or_native_route_id", "page_version")):
+               ("actual_url", "google_campaign_id", "cms_content_or_native_route_id", "page_version",
+                "hostinger_site_id", "permission_evidence")):
             raise ValueError("Existing deployments need explicit reconciliation; this compiler handles planned slots only")
         if item.get("budget_approved") is not False or item.get("release_approved") is not False:
             raise ValueError("Planning compilation cannot confer or consume release/budget approval")
@@ -85,17 +86,25 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--registry", type=Path, required=True)
     parser.add_argument("--allocation", type=Path, required=True)
-    parser.add_argument("--output", type=Path, required=True)
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--output", type=Path, help="write the compiled planning manifest")
+    mode.add_argument("--verify", type=Path, help="compare the saved manifest without writing files")
     args = parser.parse_args()
     try:
-        inputs = [args.registry.resolve(), args.allocation.resolve()]
-        output = args.output.resolve()
-        if output in inputs or (output.exists() and any(output.samefile(path) for path in inputs)):
-            raise ValueError("Output must not overwrite either authoritative input")
+        if args.output is not None:
+            inputs = [args.registry.resolve(), args.allocation.resolve()]
+            output = args.output.resolve()
+            if output in inputs or (output.exists() and any(output.samefile(path) for path in inputs)):
+                raise ValueError("Output must not overwrite either authoritative input")
         manifest = compile_manifest(json.loads(args.registry.read_text(encoding="utf-8")),
                                     json.loads(args.allocation.read_text(encoding="utf-8")))
-        args.output.parent.mkdir(parents=True, exist_ok=True)
-        args.output.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+        manifest_text = json.dumps(manifest, indent=2) + "\n"
+        if args.verify is not None:
+            if args.verify.read_text(encoding="utf-8") != manifest_text:
+                raise ValueError("Saved native manifest differs from the current planning inputs")
+        else:
+            args.output.parent.mkdir(parents=True, exist_ok=True)
+            args.output.write_text(manifest_text, encoding="utf-8")
         print(json.dumps({"status": "PLAN_ONLY", "pages": manifest["page_count"],
                           "families": len(manifest["family_counts"]), "apply_supported": False}))
         return 0
