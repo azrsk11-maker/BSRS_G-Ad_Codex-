@@ -1,3 +1,9 @@
+## Country-specific off-plan receipt recovery review · 3 December 2026
+
+The untouched French route reproduced a duplicate when an enquiry was resubmitted from a fresh page after the first response was lost. The held regional sidecar binds the proof to the existing country session and exact route, and checks stored capture ownership before a receiver status lookup. The normal version-1 intake and UAE canonical recovery are unchanged. Regional browser and hosted acceptance remain separate. [Regional receipt contract](../tools/staging-lab/README.md#regional-receipt-status)
+
+The native French fixture recovered the original pending receipt through one signed status lookup. A German endpoint using its own valid CSRF and the same tab cookie rejected the French proof before contacting the receiver. The regional mount composes on the exact UAE review and limits the two localized clients and CSP additions to opt-in French and Traditional Chinese pages. The held rollback restores the UAE-mounted PHP preimages without replacing the shared sidecar. Independent and hosted review remain required.
+
 ## UAE buyer contact window review · 3 December 2026
 
 The signed-off staffing hours and held Ads schedule are unchanged. The official covered marketing-call window ends at 18:00 Dubai time. The five-market review quantifies the late-enquiry cases against the 30-minute target and leaves the callback and channel classification for qualified review. The review tool binds the existing five paused pools to the held schedule and grants no Ads authority. [Contact-window assessment](audit/OFFPLAN_CONTACT_WINDOW_2026-12-03.md)

@@ -7,6 +7,7 @@ on:
       - 'tools/staging-lab/fixtures/bsre-enquiries/assets/lead.js'
       - 'tools/staging-lab/fixtures/bsre-enquiries/includes/parent-isolation.php'
       - 'tools/staging-lab/fixtures/bsre-enquiries/includes/presentation.php'
+      - 'tools/staging-lab/fixtures/bsre-enquiries/includes/protocol.php'
       - 'tools/staging-lab/fixtures/receiver-v2/Code.gs'
       - 'tools/staging-lab/receiver-lab.mjs'
       - 'tools/website-tracking/tracking-system/bsre-uae-receipt-recovery.php'
@@ -14,6 +15,10 @@ on:
       - 'tools/website-tracking/tracking-system/build-reload-guard-candidate.mjs'
       - 'tools/website-tracking/tracking-system/build-receipt-client-candidate.mjs'
       - 'tools/website-tracking/tracking-system/build-receipt-status-candidate.mjs'
+      - 'tools/website-tracking/tracking-system/build-regional-receipt-client-candidate.mjs'
+      - 'tools/website-tracking/tracking-system/build-regional-receipt-client-candidate.test.mjs'
+      - 'tools/website-tracking/tracking-system/build-regional-receipt-mount-candidate.mjs'
+      - 'tools/website-tracking/tracking-system/build-regional-receipt-mount-candidate.test.mjs'
       - 'tools/website-tracking/tracking-system/build-uae-receipt-mount-candidate.mjs'
       - 'tools/website-tracking/tracking-system/build-uae-receipt-mount-candidate.test.mjs'
       - 'tools/website-tracking/tracking-system/lead-retry-fixture.test.mjs'
@@ -24,6 +29,11 @@ on:
       - 'tools/website-tracking/tracking-system/receipt-status.php'
       - 'tools/website-tracking/tracking-system/receipt-status.test.php'
       - 'tools/website-tracking/tracking-system/receipt-status-candidate.test.mjs'
+      - 'tools/website-tracking/tracking-system/regional-receipt-recovery-wordpress.php'
+      - 'tools/website-tracking/tracking-system/regional-receipt-recovery.test.php'
+      - 'tools/website-tracking/tracking-system/bsre-regional-receipt-recovery.php'
+      - 'tools/website-tracking/tracking-system/bsre-regional-receipt-recovery.test.php'
+      - 'tools/website-tracking/tracking-system/prepare-regional-receipt-review.py'
 permissions:
   contents: read
 concurrency:
@@ -49,6 +59,14 @@ jobs:
           php receipt-status.test.php
       - name: Verify opt-in MU loader
         run: php bsre-uae-receipt-recovery.test.php
+      - name: Verify regional receipt scope
+        run: |
+          php regional-receipt-recovery.test.php
+          php bsre-regional-receipt-recovery.test.php
+      - name: Verify regional client input guard
+        run: |
+          node --test --test-name-pattern='^rejects an unsupported locale or unpinned input without the private archive$' build-regional-receipt-client-candidate.test.mjs
+          node --test --test-name-pattern='^rejects unpinned regional mount inputs without private files$' build-regional-receipt-mount-candidate.test.mjs
       - name: Verify mount digest guards with public inputs
         run: |
           node --test --test-name-pattern='^rejects arbitrary source bytes without a private archive$' build-uae-receipt-mount-candidate.test.mjs
