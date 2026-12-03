@@ -17,12 +17,15 @@ PARENT = "includes/parent-isolation.php"
 PRESENTATION = "includes/presentation.php"
 CLIENT = "assets/lead.js"
 RECOVERY_CLIENT = "assets/lead-receipt-recovery.js"
+LOADER = "bsre-uae-receipt-recovery.php"
+LOADER_SHA = "a698467a3fe8c6717b2ad32140f3d3f3bb6ab90c595a6b7febaec29782fb37a9"
 SIDECAR = {
     "receipt-recovery.php": "b6ef6dacbb35823b4a2c52040b190d5ce8e57fbab355ba4a48d3c411fbd07ddd",
     "receipt-status.php": "dc4d07d6adc573c0a6a88013cb91cdb3babdd06ad3a3cb3a6da9761b013496e1",
     "receipt-recovery-wordpress.php": "de72e87d9dce89e9511607cb3447fbc9216ceafe33b011f7b2ffd58ab02518f4",
 }
 MOUNT = "review/wordpress-plugin/"
+SIDECAR_ROOT = "review/wordpress-sidecar/"
 STATUS = "review/receiver/Code.gs"
 DERIVED = {
     MOUNT + PARENT: "263752bf8a79e8c317a9af3a8cb5b1dd4c70480225e8c3619143ef6ce4b4a3a2",
@@ -85,8 +88,9 @@ def build(stock_zip, receiver_path):
     }
     if {name: digest(content) for name, content in outputs.items()} != DERIVED:
         raise ValueError("Review output differs from the tested recovery candidates")
+    outputs[SIDECAR_ROOT + LOADER] = read_pinned(HERE / LOADER, LOADER_SHA)
     for name, pin in SIDECAR.items():
-        outputs["review/wordpress-sidecar/" + name] = read_pinned(HERE / name, pin)
+        outputs[SIDECAR_ROOT + "bsre-uae-receipt-recovery/" + name] = read_pinned(HERE / name, pin)
     rollback = {
         "rollback/wordpress-plugin/" + PARENT: parent,
         "rollback/wordpress-plugin/" + PRESENTATION: presentation,
@@ -94,7 +98,7 @@ def build(stock_zip, receiver_path):
     }
     outputs.update(rollback)
     manifest = {
-        "schema": "bsre.offplan.uae-receipt-recovery-review.v1",
+        "schema": "bsre.offplan.uae-receipt-recovery-review.v2",
         "installable": False,
         "deployment_authorized": False,
         "scope": "/enquire/off-plan/",
@@ -102,6 +106,7 @@ def build(stock_zip, receiver_path):
         "files": {name: digest(content) for name, content in outputs.items()},
         "wordpress_rollback": {
             "disable_mount": "BSRE_UAE_RECEIPT_RECOVERY_REVIEW_ENABLED",
+            "deactivated_loader": LOADER,
             "restore_members": [PARENT, PRESENTATION],
             "remove_new_member": RECOVERY_CLIENT,
         },

@@ -9,6 +9,8 @@ on:
       - 'tools/staging-lab/fixtures/bsre-enquiries/includes/presentation.php'
       - 'tools/staging-lab/fixtures/receiver-v2/Code.gs'
       - 'tools/staging-lab/receiver-lab.mjs'
+      - 'tools/website-tracking/tracking-system/bsre-uae-receipt-recovery.php'
+      - 'tools/website-tracking/tracking-system/bsre-uae-receipt-recovery.test.php'
       - 'tools/website-tracking/tracking-system/build-reload-guard-candidate.mjs'
       - 'tools/website-tracking/tracking-system/build-receipt-client-candidate.mjs'
       - 'tools/website-tracking/tracking-system/build-receipt-status-candidate.mjs'
@@ -45,6 +47,8 @@ jobs:
           php -l receipt-recovery-wordpress.php
           php receipt-recovery.test.php
           php receipt-status.test.php
+      - name: Verify opt-in MU loader
+        run: php bsre-uae-receipt-recovery.test.php
       - name: Verify mount digest guards with public inputs
         run: |
           node --test --test-name-pattern='^rejects arbitrary source bytes without a private archive$' build-uae-receipt-mount-candidate.test.mjs
