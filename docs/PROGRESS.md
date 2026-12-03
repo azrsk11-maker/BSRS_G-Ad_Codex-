@@ -1,3 +1,7 @@
+## Seven contact-corrected community drafts · 4 December 2026 Dubai
+
+Seven existing community drafts passed isolated WordPress export, import and scoped rollback with their exact reviewed bytes. The importer preserved 78 rendered links, including 13 enquiry anchors, and kept both unrelated controls. All seven routes remained hidden from anonymous queries. The new profile refuses a crossed body, incomplete package or Business Bay's existing alias before WordPress starts. Four previously tested ready-property drafts also passed regression, including exact line-ending preservation. The combined editorial evidence now records 253 isolated imports and rollbacks across the original 300 briefs. No website publication, tracking or Ads setting changed.
+
 ## Isolated native editor rehearsal · 3 December 2026
 
 [The stock WordPress rehearsal](audit/community-isolated-editor-2026-12-03.md) verified 13 exact draft bodies and routes, 29 links, no anonymous exposure and scoped rollback. Both pre-existing fixture controls survived and the run used no external transport. The private guides await hosted mapping, factual review and publication approval.
