@@ -35,7 +35,7 @@ $publishers = [
 $result = [];
 foreach ($scope as $id => $guide) {
     $existingEnquiryLinks = $guide['enquiry_links'] ?? null;
-    if (!preg_match('/^(COMMUNITY|PROJECT|OFF-PLAN|DEVELOPER|INTERNATIONAL|FINANCE|READY|COMMERCIAL)-[0-9]{3}$/D', $id, $identity)) {
+    if (!preg_match('/^(COMMUNITY|PROJECT|OFF-PLAN|DEVELOPER|INTERNATIONAL|FINANCE|READY|COMMERCIAL|COMPARISON-EVENT)-[0-9]{3}$/D', $id, $identity)) {
         throw new RuntimeException('Unexpected private guide identity, route or CTA scope.');
     }
     $parentPattern = match ($identity[1]) {
@@ -45,6 +45,7 @@ foreach ($scope as $id => $guide) {
         'DEVELOPER' => 'developers',
         'INTERNATIONAL' => 'international/[a-z0-9-]+',
         'READY', 'COMMERCIAL' => 'property',
+        'COMPARISON-EVENT' => 'compare',
     };
     $exactEnquiry = match ($identity[1]) {
         'COMMUNITY' => null,
@@ -242,6 +243,9 @@ foreach ($scope as $id => $guide) {
         'COMMERCIAL-018' => [...$publishers, 'www.dm.gov.ae', 'www.tax.gov.ae'],
         'COMMERCIAL-019' => [...$publishers, 'dda.gov.ae', 'www.dm.gov.ae', 'www.dubaidet.gov.ae'],
         'COMMERCIAL-020' => [...$publishers, 'dlp.dubai.gov.ae'],
+        'COMPARISON-EVENT-002' => [...$publishers, 'www.damacgroup.com'],
+        'COMPARISON-EVENT-003' => [...$publishers, 'www.binghatti.com', 'feeds.nasdaqdubai.com'],
+        'COMPARISON-EVENT-006' => [...$publishers, 'www.select-group.ae'],
         default => $publishers,
     };
     $primaryReferences = array_values(array_unique(array_filter($referenceMatches[0], static fn ($url) =>

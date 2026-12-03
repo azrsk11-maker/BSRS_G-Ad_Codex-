@@ -1,3 +1,7 @@
+## First six buyer comparison briefs · 3 December 2026
+
+[Four comparison drafts and two evidence holds](audit/comparison-first-six-2026-12-03.md) have exact registered routes and dispositions. WordPress verified isolated import and rollback, and rejected a resale CTA for the off-plan comparison schema. Selected receipts now cover 213 of 300 editorial briefs, with 23 documented holds. Live publication remains subject to factual review and hosted acceptance.
+
 ## All 20 commercial briefs verified in isolation · 3 December 2026
 
 [Six final commercial guides](audit/commercial-final-015-020-2026-12-03.md) complete the commercial draft cohort. All 14 earlier receipt records reproduced exactly. Selected isolated receipts now cover 209 of the 300 editorial briefs, with 21 documented holds. Factual sign-off and hosted commercial enquiry acceptance remain open.
