@@ -1,3 +1,7 @@
+## Original hosted route evidence replay · 3 December 2026
+
+Business prelaunch and archived paid reviews replay the original WordPress inventory, anonymous route capture and reviewer scope against the exact pinned forward ZIP. Staged IDs and any scoped draft batch retain their own source pins. The resulting route receipt must match in full, including the native path and IDs, served assets and required phone rule for the newer releases. Existing approval, live provider and staffing gates still apply. [Private collection and replay procedure](../tools/offplan-lead-first/README.md#current-off-plan-release-review)
+
 ## Recheck the original Ads release evidence · 3 December 2026
 
 The combined release verifier checks complete campaign budget Search pages for all five exact budget resources in both business review windows. It compares the paused and serving evidence to the summary and holds on missing or contradictory provider rows. Authority reviews hold when their recorded time predates a staged, destination or staffed schedule receipt they bind. The native action health check also holds on the retained no-tag-ping Details diagnostic. These checks grant no publication, configuration or spend authority. [Budget capture contract](../tools/offplan-lead-first/README.md#current-off-plan-release-review)

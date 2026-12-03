@@ -3,6 +3,7 @@
 from argparse import ArgumentParser
 from datetime import datetime, timezone
 from hashlib import sha256
+from io import BytesIO
 import json
 from pathlib import Path
 import re
@@ -56,11 +57,11 @@ def uses_phone_capture(archive_sha256, version=None):
     return reviewed_version is not None
 
 
-def load_release_assets(path, expected):
-    with path.open("rb") as stream:
-        require(digest(expected) and sha256(stream.read()).hexdigest() == expected, "Forward archive hash differs")
-        stream.seek(0)
-        with ZipFile(stream) as archive:
+def read_release_assets(raw, expected):
+    require(isinstance(raw, bytes) and digest(expected) and sha256(raw).hexdigest() == expected,
+            "Forward archive hash differs")
+    try:
+        with ZipFile(BytesIO(raw)) as archive:
             names = archive.namelist()
             require(len(names) == len(set(names)), "Forward archive contains duplicate paths")
             prefix = "bsre-enquiries/"
@@ -70,7 +71,13 @@ def load_release_assets(path, expected):
             uses_phone_capture(expected, versions[0])
             assets = {name[len(prefix + "assets/"):]: sha256(archive.read(name)).hexdigest()
                       for name in names if name.startswith(prefix + "assets/") and not name.endswith("/")}
+    except BadZipFile as error:
+        raise ValueError("Forward archive cannot be read") from error
     return versions[0], assets
+
+
+def load_release_assets(path, expected):
+    return read_release_assets(path.read_bytes(), expected)
 
 
 def ids_from_batch(staged, captured, *, draft_scope=None, draft_scope_sha256=None):

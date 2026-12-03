@@ -15,7 +15,10 @@ from release_review_common import (
     STRICT_RELEASES, WITHDRAWAL_REVIEW_RELEASE,
 )
 import release_review_hosted as review
+from test_hosted_native_routes import observation
 from test_localized_privacy_evidence import localized_privacy_fixture
+from test_native_draft_batch import COUNTRY_PATHS, COUNTRY_SCOPE, capture
+from test_native_draft_readback import page
 
 sys.path.insert(0, str(Path(__file__).with_name("measurement-release")))
 try:
@@ -240,8 +243,48 @@ def fixture(*selected, release=R7_RELEASE):
     return documents, pins, ads
 
 
-def hosted(documents, pins, ads, *, release=R7_RELEASE):
-    return review.verify_hosted_evidence(documents, pins, ads, not_before=EARLIEST, now=NOW, release=release)
+def hosted(documents, pins, ads, *, release=R7_RELEASE, require_original=False):
+    return review.verify_hosted_evidence(documents, pins, ads, not_before=EARLIEST, now=NOW, release=release,
+                                         require_original=require_original)
+
+
+def original_route_documents(receipt, release):
+    assert receipt["public_routes"] == {UAE: 26751}
+    assets = {"lead.js": "b" * 64, "assets.css": "c" * 64}
+    public_assets = {f"{review.SITE}{review.hosted_routes.ASSETS}{name}?ver={release.forward_version}": pin
+                     for name, pin in assets.items()}
+    native = capture(receipt["native_capture_utc"], [
+        page(26750, "enquire", "publish", bsre_parent_meta=["1"]),
+        page(26751, "off-plan", "publish", post_parent=26750, page_uri="enquire/off-plan",
+             public_permalink=review.SITE + UAE, bsre_service_meta=["off-plan"]),
+        page(26865, review.INDIA.strip("/"), "draft"),
+    ])
+    routes = {path: observation(path, path == UAE) for path in review.LOCALES}
+    routes[UAE].update(asset_urls=sorted(public_assets), asset_sha256_by_url=public_assets)
+    schema = review.hosted_routes.CAPTURE_SCHEMA
+    if release in STRICT_RELEASES:
+        schema = review.hosted_routes.PHONE_CAPTURE_SCHEMA
+        for row in routes.values():
+            row["phone_fields_by_form"] = []
+        routes[UAE]["phone_fields_by_form"] = [[{"pattern": review.hosted_routes.CORRECTED_PHONE_PATTERN,
+                                                "required": True, "usable": True}]]
+    web = {"schema": schema, "site_origin": review.SITE,
+           "captured_at_utc": receipt["web_capture_utc"], "view": dict(review.VIEW), "routes": routes}
+    route_review = {"schema": review.hosted_routes.REVIEW_SCHEMA, "site_origin": review.SITE,
+                    "forward_archive_sha256": release.forward_sha256, "public_routes": {UAE: sorted(public_assets)}}
+    values = (native, web, route_review, b"synthetic archive")
+    return dict(zip(review.HOSTED_ROUTE_ORIGINAL_DOCUMENTS, values, strict=True)), assets
+
+
+def original_route_fixture():
+    release = WITHDRAWAL_REVIEW_RELEASE
+    documents, pins, ads = fixture(UAE, release=release)
+    sources, assets = original_route_documents(documents["hosted_route_receipt"], release)
+    documents.update(sources)
+    names = review.HOSTED_ROUTE_ORIGINAL_DOCUMENTS
+    pins.update({name: sha256(name.encode()).hexdigest() for name in names[:-1]})
+    pins[names[-1]] = release.forward_sha256
+    return documents, pins, ads, assets
 
 
 def measurement(documents, pins, ads, *, release=R7_RELEASE, fixture=True):
@@ -272,6 +315,72 @@ def gtm_publication_fixture(observed_at, *, published=True):
 
 
 class HostedReviewTests(unittest.TestCase):
+    def test_replays_original_hosted_routes_at_the_historical_capture_time(self):
+        documents, pins, ads, assets = original_route_fixture()
+        release = WITHDRAWAL_REVIEW_RELEASE
+        with patch.object(review.hosted_routes, "read_release_assets", return_value=(release.forward_version, assets)) as load:
+            result = hosted(documents, pins, ads, release=release, require_original=True)
+        self.assertEqual(result["status"], "HOSTED_EVIDENCE_MATCHED")
+        self.assertEqual(result["public_routes"], {UAE: 26751})
+        load.assert_called_once_with(documents["hosted_route_forward"], release.forward_sha256)
+
+    def test_original_hosted_route_sources_require_distinct_current_pins_and_exact_archive(self):
+        inventory, web, _, _ = review.HOSTED_ROUTE_ORIGINAL_DOCUMENTS
+        for name in review.HOSTED_ROUTE_ORIGINAL_DOCUMENTS:
+            documents, pins, ads, _ = original_route_fixture()
+            docs_without_source = {key: value for key, value in documents.items() if key != name}
+            with self.subTest(missing=name), self.assertRaisesRegex(ValueError, f"Pinned {name}"):
+                hosted(docs_without_source, pins, ads, release=WITHDRAWAL_REVIEW_RELEASE, require_original=True)
+        documents, pins, ads, _ = original_route_fixture()
+        with self.assertRaisesRegex(ValueError, "sources must be distinct"):
+            hosted(documents, pins | {web: pins[inventory]}, ads, release=WITHDRAWAL_REVIEW_RELEASE, require_original=True)
+        with self.assertRaisesRegex(ValueError, "Forward archive hash differs"):
+            hosted(documents, pins, ads, release=WITHDRAWAL_REVIEW_RELEASE, require_original=True)
+
+    def test_replay_holds_changed_receipt_phone_field_and_served_assets(self):
+        release = WITHDRAWAL_REVIEW_RELEASE
+        for case, error in (("receipt", "receipt differs from the verified original"),
+                            ("phone", "corrected pattern"), ("asset", "asset bytes differ")):
+            documents, pins, ads, assets = original_route_fixture()
+            route = documents["hosted_anonymous_capture"]["routes"][UAE]
+            if case == "receipt":
+                documents["hosted_route_receipt"]["native_capture_utc"] = "2026-11-29 19:41:00 UTC"
+            elif case == "phone":
+                route["phone_fields_by_form"][0][0]["required"] = False
+            else:
+                url = next(iter(route["asset_sha256_by_url"]))
+                route["asset_sha256_by_url"][url] = "0" * 64
+            with self.subTest(case=case), patch.object(review.hosted_routes, "read_release_assets",
+                                                       return_value=(release.forward_version, assets)):
+                self.assertEqual(hosted(documents, pins, ads, release=release)["status"], "HOSTED_EVIDENCE_MATCHED")
+                with self.assertRaisesRegex(ValueError, error):
+                    hosted(documents, pins, ads, release=release, require_original=True)
+
+    def test_replays_pinned_native_draft_scope_and_holds_incomplete_bindings(self):
+        documents, pins, ads, assets = original_route_fixture()
+        release = WITHDRAWAL_REVIEW_RELEASE
+        native = documents["hosted_native_inventory"]
+        drafts = [page(page_id, path.strip("/"), "draft") for page_id, path in enumerate(COUNTRY_PATHS, 32000)]
+        batch_name, scope_name = review.HOSTED_ROUTE_DRAFT_DOCUMENTS
+        pins.update({batch_name: "a" * 64, scope_name: "b" * 64})
+        documents[scope_name] = COUNTRY_SCOPE
+        documents[batch_name] = review.hosted_routes.batch.review(
+            capture("2026-11-29 19:36:00 UTC", native["pages"]), "d" * 64,
+            capture("2026-11-29 19:37:00 UTC", native["pages"] + drafts), "e" * 64,
+            now=review.hosted_routes.timestamp(documents["hosted_anonymous_capture"]["captured_at_utc"]),
+            draft_scope=documents[scope_name], draft_scope_sha256=pins[scope_name],
+        )
+        documents["hosted_native_inventory"] = capture(native["captured_at_utc"], native["pages"] + drafts)
+        with patch.object(review.hosted_routes, "read_release_assets", return_value=(release.forward_version, assets)):
+            self.assertEqual(hosted(documents, pins, ads, release=release, require_original=True)["status"],
+                             "HOSTED_EVIDENCE_MATCHED")
+            for name in review.HOSTED_ROUTE_DRAFT_DOCUMENTS:
+                docs_without_source = {key: value for key, value in documents.items() if key != name}
+                with self.subTest(missing=name), self.assertRaisesRegex(ValueError, f"Pinned {name}"):
+                    hosted(docs_without_source, pins, ads, release=release, require_original=True)
+            with self.assertRaisesRegex(ValueError, "does not match the pinned draft scope"):
+                hosted(documents, pins | {scope_name: "0" * 64}, ads, release=release, require_original=True)
+
     def test_german_forward_matches_distinct_localized_provider_and_transport(self):
         from check_current_offplan_release import measurement_documents
 

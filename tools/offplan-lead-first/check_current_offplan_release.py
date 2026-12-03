@@ -28,7 +28,8 @@ from release_review_discovery import DISCOVERY_DOCUMENT, verify_discovery_eviden
 from release_review_ga4_imports import DOCUMENT as GA4_IMPORT_DOCUMENT, verify_ga4_imports
 from release_review_hosted import (
     CANONICAL_PAGE_ID, EXCLUDED_TEST_TRANSACTION_SHA256, GERMAN_MEASUREMENT_DOCUMENTS, GTM_PUBLICATION_DOCUMENTS,
-    HOSTED_DOCUMENTS, INDIA_MEASUREMENT_DOCUMENTS, INDIA_PAGE_ID, MAX_GTM_JSON_BYTES, MEASUREMENT_DOCUMENTS,
+    HOSTED_DOCUMENTS, HOSTED_ROUTE_DRAFT_DOCUMENTS, HOSTED_ROUTE_ORIGINAL_DOCUMENTS,
+    INDIA_MEASUREMENT_DOCUMENTS, INDIA_PAGE_ID, MAX_GTM_JSON_BYTES, MEASUREMENT_DOCUMENTS,
     REGIONAL_MEASUREMENT_DOCUMENTS, regional_measurement_documents, verify_hosted_evidence, verify_measurement_evidence,
 )
 from release_review_negatives import DOCUMENT as NEGATIVE_INVENTORY_DOCUMENT, verify_effective_negatives
@@ -71,7 +72,7 @@ KEYWORD_URL_DOCUMENTS = ("ads_url_options_capture", "ads_keyword_review")
 FIXTURE_GTM_VERSION = "2"
 DOCUMENTS = (
     {TECHNICAL_DOCUMENT, PROVIDER_HEALTH_DOCUMENT, DISCOVERY_DOCUMENT, *NATIVE_HEALTH_DOCUMENTS} |
-    set(ADS_DOCUMENTS) | set(HOSTED_DOCUMENTS) |
+    set(ADS_DOCUMENTS) | set(HOSTED_DOCUMENTS) | set(HOSTED_ROUTE_ORIGINAL_DOCUMENTS) | set(HOSTED_ROUTE_DRAFT_DOCUMENTS) |
     set(MEASUREMENT_DOCUMENTS) | set(INDIA_MEASUREMENT_DOCUMENTS) | set(GERMAN_MEASUREMENT_DOCUMENTS) |
     {name for route_documents in REGIONAL_MEASUREMENT_DOCUMENTS.values() for name in route_documents} |
     set(AUTHORITY_DOCUMENTS) |
@@ -115,11 +116,16 @@ def finite_float(raw):
     return value
 
 
-def read_pinned(path, pin, *, max_bytes=MAX_DOCUMENT_BYTES):
+def read_pinned_bytes(path, pin, *, max_bytes=MAX_DOCUMENT_BYTES):
     require(digest(pin) and path.is_file() and not path.is_symlink())
     with path.open("rb") as stream:
         raw = stream.read(max_bytes + 1)
     require(len(raw) <= max_bytes and sha256(raw).hexdigest() == pin)
+    return raw
+
+
+def read_pinned(path, pin, *, max_bytes=MAX_DOCUMENT_BYTES):
+    raw = read_pinned_bytes(path, pin, max_bytes=max_bytes)
     return json.loads(raw.decode("utf-8"), object_pairs_hook=checked_pairs,
                       parse_constant=reject_nonfinite, parse_float=finite_float)
 
@@ -160,7 +166,10 @@ def read_documents(directory, pins):
     for name, pin in pins.items():
         try:
             limit = MAX_GTM_JSON_BYTES if name in GTM_PUBLICATION_DOCUMENTS else MAX_DOCUMENT_BYTES
-            documents[name] = read_pinned(directory / (name + ".json"), pin, max_bytes=limit)
+            if name == "hosted_route_forward":
+                documents[name] = read_pinned_bytes(directory / "hosted_route_forward.zip", pin, max_bytes=limit)
+            else:
+                documents[name] = read_pinned(directory / (name + ".json"), pin, max_bytes=limit)
         except (OSError, *INVALID):
             failures[name] = "MISSING_CHANGED_OR_UNREADABLE"
     return documents, failures
@@ -347,7 +356,10 @@ def verify_archived_postlaunch(documents, pins, ads, *, not_before, now, route, 
     verify_keyword_urls(documents, pins, not_before=not_before, now=serving_window, release=release)
     verify_conversion_goals(documents, pins, ads, not_before=not_before, now=serving_window)
     verify_ga4_imports(documents, pins, ads, not_before=not_before, now=serving_window)
-    hosted = verify_hosted_evidence(documents, pins, ads, not_before=not_before, now=serving_window, release=release)
+    hosted = verify_hosted_evidence(
+        documents, pins, ads, not_before=not_before, now=serving_window, release=release,
+        require_original=not fixture,
+    )
     verify_discovery_evidence(documents, pins, ads, hosted, not_before=not_before, now=serving_window, release=release)
     configuration = verify_measurement_evidence(
         documents, pins, ads, hosted, not_before=not_before, now=serving_window, release=release, fixture=fixture,
@@ -365,7 +377,8 @@ def verify_archived_postlaunch(documents, pins, ads, *, not_before, now, route, 
 def postlaunch_section(documents, pins, names, ads, *, not_before, now, fixture, route, release=R7_RELEASE):
     needed = (*names, SERVING_BUDGET_DOCUMENT, *ADS_DOCUMENTS, *KEYWORD_URL_DOCUMENTS, NEGATIVE_INVENTORY_DOCUMENT,
               *(() if fixture else (PAUSED_BUDGET_SEARCH, SERVING_BUDGET_SEARCH)),
-              CONVERSION_GOAL_DOCUMENT, GA4_IMPORT_DOCUMENT, *HOSTED_DOCUMENTS, DISCOVERY_DOCUMENT,
+              CONVERSION_GOAL_DOCUMENT, GA4_IMPORT_DOCUMENT, *HOSTED_DOCUMENTS,
+              *(() if fixture else HOSTED_ROUTE_ORIGINAL_DOCUMENTS), DISCOVERY_DOCUMENT,
               *measurement_documents(ads, release=release, fixture=fixture),
               *(() if fixture or release in STRICT_RELEASES else GTM_PUBLICATION_DOCUMENTS),
               PROVIDER_HEALTH_DOCUMENT, *(() if fixture else NATIVE_HEALTH_DOCUMENTS))
@@ -419,8 +432,9 @@ def check_release(manifest_path, approved_review_sha256, *, now=None):
         lambda: verify_conversion_goals(documents, pins, ads, **time_window), prerequisite=ads is not None)
     gates["ga4_imports"] = section(documents, (GA4_IMPORT_DOCUMENT,),
         lambda: verify_ga4_imports(documents, pins, ads, **time_window), prerequisite=ads is not None)
-    gates["hosted_routes"] = section(documents, HOSTED_DOCUMENTS,
-        lambda: verify_hosted_evidence(documents, pins, ads, **time_window, release=release),
+    hosted_documents = HOSTED_DOCUMENTS + (() if fixture else HOSTED_ROUTE_ORIGINAL_DOCUMENTS)
+    gates["hosted_routes"] = section(documents, hosted_documents,
+        lambda: verify_hosted_evidence(documents, pins, ads, **time_window, release=release, require_original=not fixture),
         prerequisite=ads is not None)
     hosted = gates["hosted_routes"].get("evidence")
     gates["public_discovery"] = section(documents, (DISCOVERY_DOCUMENT,),
