@@ -20,47 +20,83 @@ function exact(string $path, string $pin): string {
     return $raw;
 }
 
-function verifyDraftExchange(string $xml, array $guides, string $parentSlug): void {
+function verifyDraftExchange(string $xml, array $guides, array $hierarchy): void {
     verify(!str_contains($xml, '<!DOCTYPE'), 'WXR document types are outside this exchange.');
     $parsed = simplexml_load_string($xml, SimpleXMLElement::class, LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING);
-    verify($parsed instanceof SimpleXMLElement && count($parsed->channel->item) === count($guides) + 1,
+    verify($parsed instanceof SimpleXMLElement && $parsed->getName() === 'rss' && count($parsed->channel) === 1 &&
+        count($parsed->channel->item) === count($guides) + count($hierarchy),
         'WXR item count differs from the private manifest.');
     $author = $parsed->channel->children('wp', true)->author;
     verify(count($author) === 1 && (string) $author->author_login === 'isolated-reviews' &&
         (string) $author->author_email === 'reviewer@bsre-guide-review.invalid', 'Unexpected WXR author.');
 
-    $parent = 0;
-    $seen = [];
+    $hierarchyBySlug = [];
+    foreach ($hierarchy as $path => $parentPath) {
+        $hierarchyBySlug[basename($path)] = $path;
+    }
+    $drafts = $parents = $ids = [];
     foreach ($parsed->channel->item as $item) {
         $fields = $item->children('wp', true);
-        verify((string) $fields->post_type === 'page' && (string) $fields->status === 'draft' &&
+        $content = $item->children('content', true)->encoded;
+        verify(count($fields->post_type) === 1 && count($fields->status) === 1 &&
+            count($fields->post_id) === 1 && count($fields->post_name) === 1 &&
+            count($fields->post_parent) === 1 && count($content) === 1 &&
+            (string) $fields->post_type === 'page' && (string) $fields->status === 'draft' &&
             count($fields->comment) === 0 && count($item->category) === 0, 'WXR contains content other than review drafts.');
-        $body = (string) $item->children('content', true)->encoded;
-        if ((string) $fields->post_name === $parentSlug) {
-            verify($parent === 0 && $body === '' && (int) $fields->post_parent === 0 &&
-                count($fields->postmeta) === 0, 'Invalid review hierarchy root.');
-            $parent = (int) $fields->post_id;
+        $id = (string) $fields->post_id;
+        $parentId = (string) $fields->post_parent;
+        $slug = (string) $fields->post_name;
+        verify((int) $id > 0 && (string) (int) $id === $id && (int) $parentId >= 0 &&
+            (string) (int) $parentId === $parentId && !isset($ids[$id]), 'Invalid or repeated WXR draft ID.');
+        $ids[$id] = true;
+        if (count($fields->postmeta) === 0) {
+            $path = $hierarchyBySlug[$slug] ?? null;
+            verify($path !== null && (string) $content === '' && !isset($parents[$path]) &&
+                (array_key_first($hierarchy) !== 'international' ||
+                    (count($item->title) === 1 && (string) $item->title === $slug)),
+                'Invalid or repeated WXR hierarchy draft.');
+            $parents[$path] = ['id' => $id, 'parent_id' => $parentId];
             continue;
         }
         $brief = (string) $fields->postmeta->meta_value;
-        verify($parent > 0 && (int) $fields->post_parent === $parent && count($fields->postmeta) === 1 &&
-            (string) $fields->postmeta->meta_key === 'bsre_brief_id' && isset($guides[$brief]) && !isset($seen[$brief]) &&
-            (string) $fields->post_name === basename($guides[$brief]['route']) && $body === $guides[$brief]['body'],
+        verify(count($fields->postmeta) === 1 && count($fields->postmeta->meta_key) === 1 &&
+            count($fields->postmeta->meta_value) === 1 && (string) $fields->postmeta->meta_key === 'bsre_brief_id' &&
+            isset($guides[$brief]) && !isset($drafts[$brief]) &&
+            $slug === basename($guides[$brief]['route']) && (string) $content === $guides[$brief]['body'] &&
+            (!isset($guides[$brief]['exchange_title']) || (count($item->title) === 1 &&
+                (string) $item->title === $guides[$brief]['exchange_title'])),
             'WXR draft metadata or bytes differ from the exact review input.');
-        $seen[$brief] = true;
+        $drafts[$brief] = $parentId;
     }
-    verify(count($seen) === count($guides), 'WXR is missing reviewed drafts.');
+    verify(count($parents) === count($hierarchy) && count($drafts) === count($guides), 'WXR is missing reviewed drafts.');
+    foreach ($hierarchy as $path => $parentPath) {
+        verify($parents[$path]['parent_id'] === ($parentPath === '' ? '0' : $parents[$parentPath]['id']),
+            'WXR parent hierarchy differs from the reviewed routes.');
+    }
+    foreach ($drafts as $brief => $parentId) {
+        verify($parentId === $parents[$guides[$brief]['parent_path']]['id'], 'WXR guide parent differs from the reviewed route.');
+    }
 }
 
 function scopeBody(string $root, string $relative, string $pin, ?string $briefId): string {
     $directory = $briefId === null
-        ? '(?!(?i:(?:PROJECT|OFF-PLAN|DEVELOPER)-[0-9]{3})/DRAFT\.)[a-zA-Z0-9-]+/(?:COMMUNITY-[0-9]{3}/)?'
+        ? '(?!(?i:(?:PROJECT|OFF-PLAN|DEVELOPER|INTERNATIONAL)-[0-9]{3})/DRAFT\.)[a-zA-Z0-9-]+/(?:COMMUNITY-[0-9]{3}/)?'
         : '(?:[a-zA-Z0-9-]+/)?' . preg_quote($briefId, '~') . '/';
     verify((bool) preg_match('~^' . $directory . 'DRAFT\.private\.html$~D', $relative), 'Invalid guide body path.');
     $path = realpath($root . DIRECTORY_SEPARATOR . $relative);
     verify($path !== false && is_file($path) && str_starts_with($path, $root . DIRECTORY_SEPARATOR),
         'Guide body is outside the private input directory.');
     return exact($path, $pin);
+}
+
+function verifyInternationalLink(string $body, string $expected): void {
+    $document = new DOMDocument();
+    verify($document->loadHTML('<!doctype html><html><head><meta charset="UTF-8"></head><body>' .
+        $body . '</body></html>', LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING),
+        'Invalid international guide markup.');
+    $anchors = $document->getElementsByTagName('a');
+    verify($anchors->length === 1 && $anchors->item(0)->getAttribute('href') === $expected,
+        'International body must contain the exact reviewed off-plan enquiry anchor.');
 }
 
 $scratch = realpath($scratch);
@@ -94,6 +130,7 @@ $guideScopes = [
     'bsre-isolated-project-editor-v1' => ['projects', '/^PROJECT-(?!000)[0-9]{3}$/D', 'Project'],
     'bsre-isolated-off-plan-editor-v1' => ['investment', '/^OFF-PLAN-(?!000)[0-9]{3}$/D', 'Off-plan'],
     'bsre-isolated-developer-editor-v1' => ['developers', '/^DEVELOPER-(?!000)[0-9]{3}$/D', 'Developer'],
+    'bsre-isolated-international-editor-v1' => ['international', '/^INTERNATIONAL-(?!000)[0-9]{3}$/D', 'International'],
 ];
 verify(is_array($manifest) && count($manifest) === 2 &&
     is_string($manifest['schema'] ?? null) && isset($guideScopes[$manifest['schema']]) &&
@@ -102,13 +139,17 @@ verify(is_array($manifest) && count($manifest) === 2 &&
 
 [$parentSlug, $briefPattern, $guideLabel] = $guideScopes[$manifest['schema']];
 $isCommunity = $parentSlug === 'communities';
-$routePattern = '~^/' . $parentSlug . '/[a-z0-9-]+/$~D';
+$isInternational = $parentSlug === 'international';
+$slugPattern = '[a-z0-9]+(?:-[a-z0-9]+)*';
+$routePattern = $isInternational ? "~^/international/($slugPattern)/($slugPattern)/$~D"
+    : '~^/' . $parentSlug . '/[a-z0-9-]+/$~D';
 $stageCtas = ['/enquire/resale/', '/enquire/off-plan/'];
 $allowedPublishers = ['nshama.ae', 'nshamacommunity.ae', 'rta.ae'];
 $guides = $routes = [];
+$hierarchy = [$parentSlug => ''];
 foreach ($manifest['subjects'] as $id => $row) {
     verify((bool) preg_match($briefPattern, $id) && is_array($row) && count($row) === 4 &&
-        is_string($row['route'] ?? null) && preg_match($routePattern, $row['route']) &&
+        is_string($row['route'] ?? null) && preg_match($routePattern, $row['route'], $segments) &&
         is_string($row['body_path'] ?? null) && is_string($row['body_sha256'] ?? null) &&
         is_array($row['links'] ?? null) && array_is_list($row['links']) && $row['links'] !== [],
         'Invalid guide subject or route.');
@@ -133,10 +174,20 @@ foreach ($manifest['subjects'] as $id => $row) {
     $body = scopeBody($input, $row['body_path'], $row['body_sha256'], $isCommunity ? null : $id);
     verify(!preg_match('/<\s*(script|iframe|form|img|style|input|button)\b|\bon\w+=/i', $body),
         'Unexpected active or non-editorial markup.');
-    $guides[$id] = $row + ['body' => $body, 'stage_ctas' => count($ctas)];
+    $parentPath = $parentSlug;
+    if ($isInternational) {
+        [, $country, $slug] = $segments;
+        verify(count(array_unique([$parentSlug, $country, $slug])) === 3, 'International guide route repeats a hierarchy segment.');
+        verifyInternationalLink($body, $row['links'][0]);
+        $parentPath .= '/' . $country;
+        $hierarchy[$parentPath] = $parentSlug;
+        // WordPress Importer deduplicates equal titles and dates across parents.
+        $row['exchange_title'] = trim($row['route'], '/');
+    }
+    $guides[$id] = $row + ['body' => $body, 'stage_ctas' => count($ctas), 'parent_path' => $parentPath];
 }
 if ($mode === 'wxr-import') {
-    verifyDraftExchange($reviewExchange, $guides, $parentSlug);
+    verifyDraftExchange($reviewExchange, $guides, $hierarchy);
 }
 
 define('ABSPATH', rtrim($core, '/\\') . '/');
@@ -186,9 +237,9 @@ verify($wp_version === '7.1.5' && file_exists(DB_PATH) && !is_multisite() && !is
 update_option('blogname', 'Isolated buyer guide review');
 update_option('blog_public', '0');
 
-function insertDraft(string $slug, int $parent, string $body, int $author = 0): WP_Post {
+function insertDraft(string $slug, int $parent, string $body, int $author = 0, ?string $title = null): WP_Post {
     $id = wp_insert_post(wp_slash([
-        'post_title' => $slug, 'post_name' => $slug, 'post_type' => 'page',
+        'post_title' => $title ?? $slug, 'post_name' => $slug, 'post_type' => 'page',
         'post_status' => 'draft', 'post_parent' => $parent, 'post_content' => $body, 'post_author' => $author,
     ]), true);
     verify(is_int($id) && $id > 0, 'Draft storage failed in the isolated fixture.');
@@ -206,8 +257,23 @@ if ($mode !== 'editor') {
     verify(is_int($reviewer) && $reviewer > 0, 'Unable to create fictional author for draft exchange.');
 }
 
-// The target control occupies the source parent ID to exercise native parent remapping.
-$parent = $mode === 'wxr-import' ? null : insertDraft($parentSlug, 0, '', $reviewer);
+function fixtureHierarchy(array $hierarchy, int $reviewer, bool $imported): array {
+    $parents = [];
+    foreach ($hierarchy as $path => $parentPath) {
+        $parentId = $parentPath === '' ? 0 : $parents[$parentPath]->ID;
+        $post = $imported ? get_page_by_path($path) : insertDraft(basename($path), $parentId, '', $reviewer);
+        verify($post instanceof WP_Post && $post->post_status === 'draft' && $post->post_parent === $parentId &&
+            (int) $post->post_author === $reviewer && $post->post_content === '' && get_page_uri($post->ID) === $path &&
+            (!$imported || $parentPath !== '' || $post->ID !== 1), 'Draft hierarchy does not match the reviewed scope.');
+        $anonymous = new WP_Query(['pagename' => $path]);
+        verify(!$anonymous->have_posts() && !is_user_logged_in(), 'Anonymous query exposed a hierarchy draft.');
+        $parents[$path] = $post;
+    }
+    return $parents;
+}
+
+// The target control occupies the source root ID to exercise native parent remapping.
+$parents = $mode === 'wxr-import' ? [] : fixtureHierarchy($hierarchy, $reviewer, false);
 $control = insertDraft('unrelated-fixture-control', 0, '<p>Unrelated fixture draft.</p>');
 $controlBytes = $control->post_content;
 if ($mode === 'wxr-import') {
@@ -227,9 +293,7 @@ if ($mode === 'wxr-import') {
     $importer->import($bundle, ['rewrite_urls' => false]);
     ob_end_clean();
     wp_set_current_user(0);
-    $parent = get_page_by_path($parentSlug);
-    verify($parent instanceof WP_Post && $parent->post_status === 'draft' && $parent->post_parent === 0 &&
-        (int) $parent->post_author === $reviewer && $parent->ID !== 1, 'Importer failed to remap the draft parent.');
+    $parents = fixtureHierarchy($hierarchy, $reviewer, true);
     verify(count(get_users()) === 1 && get_posts(['post_type' => 'attachment', 'post_status' => 'any']) === [],
         'Import created other authors or attachments.');
     $archiveHash = $argv[9];
@@ -237,16 +301,18 @@ if ($mode === 'wxr-import') {
 $subjects = $owned = [];
 foreach ($guides as $guideId => $row) {
     $slug = basename($row['route']);
+    $parent = $parents[$row['parent_path']];
     $existing = get_page_by_path(trim($row['route'], '/'));
     if ($mode === 'wxr-import') {
         verify($existing instanceof WP_Post && $existing->post_status === 'draft' &&
             $existing->post_content === $row['body'] && (int) $existing->post_author === $reviewer &&
-            $existing->post_parent === $parent->ID && get_post_meta($existing->ID, 'bsre_brief_id', true) === $guideId,
+            $existing->post_parent === $parent->ID && get_post_meta($existing->ID, 'bsre_brief_id', true) === $guideId &&
+            (!isset($row['exchange_title']) || $existing->post_title === $row['exchange_title']),
             'Imported post bytes, status, parent, author or brief ID changed.');
         $post = $existing;
     } else {
         verify($existing === null, 'Local guide route is already occupied.');
-        $post = insertDraft($slug, $parent->ID, $row['body'], $reviewer);
+        $post = insertDraft($slug, $parent->ID, $row['body'], $reviewer, $row['exchange_title'] ?? null);
         if ($mode === 'wxr-export') {
             verify((bool) add_post_meta($post->ID, 'bsre_brief_id', $guideId, true), 'Could not bind export brief ID.');
         }
@@ -263,7 +329,7 @@ foreach ($guides as $guideId => $row) {
     verify($links === $row['links'], 'Rendered guide links differ from exact reviewed hrefs.');
     $anonymous = new WP_Query(['pagename' => trim($row['route'], '/')]);
     verify(!$anonymous->have_posts() && !is_user_logged_in(), 'Anonymous query exposed a local draft.');
-    $owned[$post->ID] = $row['route'];
+    $owned[$post->ID] = ['route' => $row['route'], 'parent_id' => $parent->ID];
     $subjects[$guideId] = ['route' => $row['route'], 'body_sha256' => $row['body_sha256'],
         'rendered_links' => count($links), 'rendered_stage_ctas' => $row['stage_ctas']];
 }
@@ -276,26 +342,33 @@ if ($mode === 'wxr-export') {
     ob_start();
     export_wp(['content' => 'page', 'status' => 'draft', 'author' => $reviewer]);
     $xml = ob_get_clean();
-    verifyDraftExchange($xml, $guides, $parentSlug);
+    verifyDraftExchange($xml, $guides, $hierarchy);
     $output = fopen($bundle, 'xb');
     verify($output !== false && fwrite($output, $xml) === strlen($xml) && fclose($output), 'WXR write failed.');
     $archiveHash = hash('sha256', $xml);
 }
 
-foreach ($owned as $draftId => $route) {
+foreach ($owned as $draftId => $draftScope) {
+    $route = $draftScope['route'];
     $draft = get_post($draftId);
-    verify($draft instanceof WP_Post && $draft->post_status === 'draft' && $draft->post_parent === $parent->ID &&
+    verify($draft instanceof WP_Post && $draft->post_status === 'draft' && $draft->post_parent === $draftScope['parent_id'] &&
         '/' . get_page_uri($draftId) . '/' === $route, 'Rollback scope changed before deleting draft.');
     verify(wp_delete_post($draftId, true) instanceof WP_Post && get_post($draftId) === null &&
         get_page_by_path(trim($route, '/')) === null, 'Isolated draft rollback failed.');
 }
 $retained = get_posts(['post_type' => 'page', 'post_status' => 'any', 'numberposts' => -1, 'fields' => 'ids']);
 sort($retained);
-$expectedRetained = [$parent->ID, $control->ID];
+$expectedRetained = [...array_column($parents, 'ID'), $control->ID];
 sort($expectedRetained);
 verify($retained === $expectedRetained && get_post($control->ID)->post_content === $controlBytes &&
-    get_post_status($parent->ID) === 'draft' && get_post_status($control->ID) === 'draft' &&
+    get_post_status($control->ID) === 'draft' &&
     $GLOBALS['bsre_transport_attempts'] === 0, 'Rollback affected fixture controls or tried a transport.');
+foreach ($parents as $path => $post) {
+    $retainedParent = get_post($post->ID);
+    verify($retainedParent instanceof WP_Post && $retainedParent->post_status === 'draft' && $retainedParent->post_content === '' &&
+        $retainedParent->post_parent === $post->post_parent && get_page_uri($post->ID) === $path,
+        'Rollback affected a hierarchy control.');
+}
 
 echo json_encode([
     'status' => 'MATCHED_ISOLATED_GUIDE_DRAFTS_AND_ROLLBACK', 'mode' => $mode, 'wxr_sha256' => $archiveHash,
