@@ -124,6 +124,12 @@ The [review mount](../website-tracking/tracking-system/build-uae-receipt-mount-c
 
 Build the held review directory with `python3 -B tools/website-tracking/tracking-system/prepare-uae-receipt-review.py WORDPRESS_R2.zip RECEIVER_V2.gs REVIEW_DIRECTORY`. Use the same arguments with `--verify` to rederive every file and verify the directory against exact bytes. The directory contains the scoped WordPress replacement members, opt-in sidecar, receiver candidate and restore preimages. Its manifest identifies each component and records deployment as unauthorized. Hosted configuration and deployment version readbacks are still required before an approved cutover or rollback.
 
+### Regional receipt status
+
+The [regional sidecar](../website-tracking/tracking-system/regional-receipt-recovery-wordpress.php) reuses native country-session and path-specific CSRF checks. Although country routes share an intake cookie, each route signs its own recovery proof and verifies stored ownership before any receiver lookup. Intake-only rows use the existing per-route receipt marker. Advertising rows use the stored notice identity. Either can confirm an already linked receipt or link the original durable receipt through the existing signed status capability. Recovery returns only a reference and grants no measurement permission.
+
+This candidate registers routes only in an explicitly enabled review fixture. Its scope excludes the canonical selectors and India English, whose current shared intake route does not record the corresponding alias. A browser rollout needs the exact approved locale assets, native route and CSP verification, and a separate release decision.
+
 For each of the five roles, the client obtains a session-bound proof and submits a synthetic enquiry. The harness discards the acknowledgement only after WordPress has accepted and linked the receipt. A blank reloaded form then recovers the reference through the status handler. Assertions require one intake and receiver call per role, one durable row and email copy per request, and no measurement event during recovery. The proof is the only browser-session storage entry in these journeys.
 
 Independent review identified two client defects that are covered by separate focused regressions. Recovery now precedes form validation, with native validation still required for new submissions. Rejection clears the old proof before a new attempt. The candidate directs submit events through its JavaScript handler so the blank recovery path is reachable without re-entering enquiry details.
