@@ -23,6 +23,17 @@ All monetary amounts are AED. A different currency must not be mixed into these 
 
 Costs that a model expressly excludes must not be assumed zero in a real decision. Comparison sale values and handover dates are visibly labelled assumptions. No tool chooses a property or recommends a financing product.
 
+## Published installment schedule review
+
+The standalone Node reviewer checks a pinned published schedule before any scenario uses it. The Highbury fixture preserves its ten published principal shares and their distinct trigger types. The output holds dates and money amounts because the publication supplies neither a verified unit obligation nor a confirmed trigger date. The existing elapsed-month cash-flow tool remains a separate scenario workflow.
+
+```sh
+node tools/property-decision-tools/review-installment-schedule.cjs tools/property-decision-tools/highbury-published-installments.json 3806fb5709db5b7d237c72e67a25860108767e85a197ad2191a34bd39303464a
+node --test tools/property-decision-tools/review-installment-schedule.test.cjs
+```
+
+Use the authoritative signed unit schedule, amended terms, applicable notices and paid amounts before entering resolved assumptions into a payment scenario. The reviewer has no network or WordPress entry point. [Ellington published schedule](https://thehighbury.ellingtonproperties.ae/)
+
 ## Exact arithmetic and accessible behavior
 
 - Parse decimal strings directly into integer cents or hundredths of a unit. Monetary multiplication, percentages and prorating use `BigInt`; results use deterministic half-up rounding, including losses. No floating-point accumulation of money occurs.
