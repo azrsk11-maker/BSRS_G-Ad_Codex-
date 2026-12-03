@@ -80,7 +80,7 @@ function verifyDraftExchange(string $xml, array $guides, array $hierarchy): void
 
 function scopeBody(string $root, string $relative, string $pin, ?string $briefId): string {
     $directory = $briefId === null
-        ? '(?!(?i:(?:PROJECT|OFF-PLAN|DEVELOPER|INTERNATIONAL)-[0-9]{3})/DRAFT\.)[a-zA-Z0-9-]+/(?:COMMUNITY-[0-9]{3}/)?'
+        ? '(?!(?i:(?:PROJECT|OFF-PLAN|DEVELOPER|INTERNATIONAL|FINANCE)-[0-9]{3})/DRAFT\.)[a-zA-Z0-9-]+/(?:COMMUNITY-[0-9]{3}/)?'
         : '(?:[a-zA-Z0-9-]+/)?' . preg_quote($briefId, '~') . '/';
     verify((bool) preg_match('~^' . $directory . 'DRAFT\.private\.html$~D', $relative), 'Invalid guide body path.');
     $path = realpath($root . DIRECTORY_SEPARATOR . $relative);
@@ -89,14 +89,14 @@ function scopeBody(string $root, string $relative, string $pin, ?string $briefId
     return exact($path, $pin);
 }
 
-function verifyInternationalLink(string $body, string $expected): void {
+function verifySingleEnquiryLink(string $body, string $expected, string $guideLabel, string $stage): void {
     $document = new DOMDocument();
     verify($document->loadHTML('<!doctype html><html><head><meta charset="UTF-8"></head><body>' .
         $body . '</body></html>', LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING),
-        'Invalid international guide markup.');
+        'Invalid ' . strtolower($guideLabel) . ' guide markup.');
     $anchors = $document->getElementsByTagName('a');
     verify($anchors->length === 1 && $anchors->item(0)->getAttribute('href') === $expected,
-        'International body must contain the exact reviewed off-plan enquiry anchor.');
+        "$guideLabel body must contain the exact reviewed $stage enquiry anchor.");
 }
 
 $scratch = realpath($scratch);
@@ -131,6 +131,7 @@ $guideScopes = [
     'bsre-isolated-off-plan-editor-v1' => ['investment', '/^OFF-PLAN-(?!000)[0-9]{3}$/D', 'Off-plan'],
     'bsre-isolated-developer-editor-v1' => ['developers', '/^DEVELOPER-(?!000)[0-9]{3}$/D', 'Developer'],
     'bsre-isolated-international-editor-v1' => ['international', '/^INTERNATIONAL-(?!000)[0-9]{3}$/D', 'International'],
+    'bsre-isolated-finance-editor-v1' => ['investment', '/^FINANCE-[0-9]{3}$/D', 'Finance'],
 ];
 verify(is_array($manifest) && count($manifest) === 2 &&
     is_string($manifest['schema'] ?? null) && isset($guideScopes[$manifest['schema']]) &&
@@ -140,6 +141,16 @@ verify(is_array($manifest) && count($manifest) === 2 &&
 [$parentSlug, $briefPattern, $guideLabel] = $guideScopes[$manifest['schema']];
 $isCommunity = $parentSlug === 'communities';
 $isInternational = $parentSlug === 'international';
+$isFinance = $manifest['schema'] === 'bsre-isolated-finance-editor-v1';
+$financeRoutes = [
+    'FINANCE-007' => '/investment/dubai-dld-and-total-buying-cost-guide/',
+    'FINANCE-009' => '/investment/dubai-resale-transfer-procedure/',
+    'FINANCE-010' => '/investment/dubai-noc-and-title-deed-verification-questions/',
+    'FINANCE-013' => '/investment/dubai-annual-service-charge-guide/',
+    'FINANCE-016' => '/investment/dubai-foreign-property-ownership-guide/',
+    'FINANCE-017' => '/investment/dubai-nonresident-property-document-checklist/',
+];
+$enquiryStage = $isFinance ? 'resale' : 'off-plan';
 $slugPattern = '[a-z0-9]+(?:-[a-z0-9]+)*';
 $routePattern = $isInternational ? "~^/international/($slugPattern)/($slugPattern)/$~D"
     : '~^/' . $parentSlug . '/[a-z0-9-]+/$~D';
@@ -153,8 +164,10 @@ foreach ($manifest['subjects'] as $id => $row) {
         is_string($row['body_path'] ?? null) && is_string($row['body_sha256'] ?? null) &&
         is_array($row['links'] ?? null) && array_is_list($row['links']) && $row['links'] !== [],
         'Invalid guide subject or route.');
-    verify($isCommunity || $row['links'] === ['https://blackswanrealestate.ae/enquire/off-plan/'],
-        "$guideLabel drafts must have the exact reviewed off-plan enquiry link.");
+    verify(!$isFinance || ($financeRoutes[$id] ?? null) === $row['route'],
+        'Finance subject does not match its registered route.');
+    verify($isCommunity || $row['links'] === ["https://blackswanrealestate.ae/enquire/$enquiryStage/"],
+        "$guideLabel drafts must have the exact reviewed $enquiryStage enquiry link.");
     verify(!isset($routes[$row['route']]), 'Guide routes must be unique.');
     $routes[$row['route']] = true;
     $ctas = [];
@@ -178,11 +191,13 @@ foreach ($manifest['subjects'] as $id => $row) {
     if ($isInternational) {
         [, $country, $slug] = $segments;
         verify(count(array_unique([$parentSlug, $country, $slug])) === 3, 'International guide route repeats a hierarchy segment.');
-        verifyInternationalLink($body, $row['links'][0]);
         $parentPath .= '/' . $country;
         $hierarchy[$parentPath] = $parentSlug;
         // WordPress Importer deduplicates equal titles and dates across parents.
         $row['exchange_title'] = trim($row['route'], '/');
+    }
+    if ($isInternational || $isFinance) {
+        verifySingleEnquiryLink($body, $row['links'][0], $guideLabel, $enquiryStage);
     }
     $guides[$id] = $row + ['body' => $body, 'stage_ctas' => count($ctas), 'parent_path' => $parentPath];
 }
