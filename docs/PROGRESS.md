@@ -1,3 +1,7 @@
+## Six mortgage preparation guides · 3 December 2026
+
+[Six mortgage briefs](audit/mortgage-buyer-guides-2026-12-03.md) passed a cumulative isolated exchange of 12 finance drafts, including exact reproduction of six prior drafts and scoped rollback. Selected receipts now cover 162 of the 300 editorial briefs, with 21 documented holds. Qualified review and hosted acceptance remain open.
+
 ## Six finance and resale guides verified in isolation · 3 December 2026
 
 [Six registered finance briefs](audit/finance-resale-draft-pilot-2026-12-03.md) passed native WordPress import, anonymous exclusion and rollback. They retain the registered resale destination. Selected receipts now cover 156 of the 300 editorial briefs, with 21 documented holds. The six private drafts await factual review and hosted acceptance.
