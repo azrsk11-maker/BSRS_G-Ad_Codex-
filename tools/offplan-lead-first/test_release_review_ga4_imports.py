@@ -8,10 +8,17 @@ from ga4_event_rules import requests as event_rule_requests
 from release_review_ads import verify_ads_evidence
 from release_review_ga4_imports import DOCUMENT, SCHEMA, SOURCE, OWNED_PROPERTY_ID, prepare, verify_ga4_imports
 from test_release_review_ads import evidence, pin, utc
-from test_release_review_conversion_goals import page
+from test_release_review_conversion_goals import page as search_page
 
 
 OTHER_OWNER = "customers/9900000000"
+
+
+def page(request, rows):
+    capture = search_page(request, rows)
+    fields = capture["response"]["fieldMask"]
+    capture["response"]["fieldMask"] = fields.replace("googleAnalytics_4Settings", "googleAnalytics4Settings")
+    return capture
 
 
 def ga4_capture_fixture(scope, scope_pin, observed_at_utc):
@@ -84,6 +91,8 @@ class ReleaseGA4ImportsTests(TestCase):
 
     def test_complete_empty_inventory_passes(self):
         self.assertEqual(OWNED_PROPERTY_ID, "559502861")
+        mask = self.capture["requests"]["ga4_import_actions"][0]["response"]["fieldMask"]
+        self.assertIn("conversionAction.googleAnalytics4Settings.eventName", mask.split(","))
         result = self.verify(self.capture)
         self.assertEqual(result["actions_checked"], 0)
         self.assertEqual(result["active_duplicate_imports"], 0)
@@ -99,7 +108,7 @@ class ReleaseGA4ImportsTests(TestCase):
         for kind in ("GENERATE_LEAD", "CUSTOM"):
             with self.subTest(kind=kind):
                 self.set_actions(self.capture, self.action(kind=kind))
-                with self.assertRaises(ValueError):
+                with self.assertRaisesRegex(ValueError, "enabled GA4 import duplicates"):
                     self.verify(self.capture)
 
     def test_inactive_receipt_imports_and_other_ga4_events_pass(self):

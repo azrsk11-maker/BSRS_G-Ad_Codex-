@@ -18,13 +18,23 @@ REQUEST = {
     },
 }
 MASK = "campaign.id,campaign.geoTargetTypeSetting.positiveGeoTargetType"
+GA4_REQUEST = {
+    **REQUEST,
+    "body": {
+        **REQUEST["body"],
+        "query": (
+            "SELECT conversion_action.id, conversion_action.google_analytics_4_settings.property_id "
+            "FROM conversion_action"
+        ),
+    },
+}
 FIRST_ROW = {"campaign": {"id": "101"}}
 SECOND_ROW = {"campaign": {"id": "102"}}
 TOKEN = "synthetic-page-token"
 
 
-def page(response, *, token=None):
-    request = deepcopy(REQUEST)
+def page(response, *, token=None, request=REQUEST):
+    request = deepcopy(request)
     if token is not None:
         request["body"]["pageToken"] = token
     return {"request": request, "http_status": 200, "response": response}
@@ -62,6 +72,31 @@ class AdsSearchPagesTest(unittest.TestCase):
         for mask in ("", "campaign.id", "campaign.id,campaign.name"):
             with self.subTest(mask=mask), self.assertRaisesRegex(ValueError, "field mask"):
                 complete_rows([page({"fieldMask": mask})], REQUEST)
+
+    def test_mask_matches_ga4_digits_in_camel_and_underscore_forms(self):
+        for mask in (
+            "conversionAction.id,conversionAction.googleAnalytics4Settings.propertyId",
+            "conversionAction.googleAnalytics_4Settings.propertyId,conversionAction.id",
+            "conversion_action.id,conversion_action.google_analytics_4_settings.property_id",
+        ):
+            with self.subTest(mask=mask):
+                capture = page({"fieldMask": mask}, request=GA4_REQUEST)
+                self.assertEqual(complete_rows([capture], GA4_REQUEST, require_field_mask=True), [])
+
+    def test_mask_rejects_collisions_after_digit_separator_normalization(self):
+        colliding_request = deepcopy(GA4_REQUEST)
+        colliding_request["body"]["query"] = (
+            "SELECT conversion_action.google_analytics_4_settings.property_id, "
+            "conversion_action.google_analytics4_settings.property_id FROM conversion_action"
+        )
+        mask = (
+            "conversionAction.googleAnalytics4Settings.propertyId,"
+            "conversionAction.googleAnalytics_4Settings.propertyId"
+        )
+        for request in (GA4_REQUEST, colliding_request):
+            with self.subTest(request=request), self.assertRaisesRegex(ValueError, "field mask"):
+                capture = page({"fieldMask": mask}, request=request)
+                complete_rows([capture], request, require_field_mask=True)
 
     def test_missing_total_fails_on_populated_or_multiple_pages(self):
         with self.assertRaisesRegex(ValueError, "missing totalResultsCount"):

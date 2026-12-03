@@ -1,3 +1,7 @@
+## Verify Google Ads Search field masks with digits · 3 December 2026
+
+The Search reader accepts the documented ProtoJSON form of `google_analytics_4_settings` when replaying original GA4 import pages. It still requires the complete selected field list, rejects normalized collisions and verifies page tokens and counts. The pinned requests remain unchanged. The complete owner and import response from the production account still requires authenticated evidence. [ProtoJSON field masks](https://protobuf.dev/programming-guides/json/#non-round-trippable-fieldmasks)
+
 ## Original hosted route evidence replay · 3 December 2026
 
 Business prelaunch and archived paid reviews replay the original WordPress inventory, anonymous route capture and reviewer scope against the exact pinned forward ZIP. Staged IDs and any scoped draft batch retain their own source pins. The resulting route receipt must match in full, including the native path and IDs, served assets and required phone rule for the newer releases. Existing approval, live provider and staffing gates still apply. [Private collection and replay procedure](../tools/offplan-lead-first/README.md#current-off-plan-release-review)
