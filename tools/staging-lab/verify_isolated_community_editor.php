@@ -133,6 +133,7 @@ $guideScopes = [
     'bsre-isolated-international-editor-v1' => ['international', '/^INTERNATIONAL-(?!000)[0-9]{3}$/D', 'International'],
     'bsre-isolated-finance-editor-v1' => ['investment', '/^FINANCE-[0-9]{3}$/D', 'Finance'],
     'bsre-isolated-ready-editor-v1' => ['property', '/^READY-[0-9]{3}$/D', 'Ready'],
+    'bsre-isolated-legacy-ready-editor-v1' => ['property', '/^READY-[0-9]{3}$/D', 'Legacy ready'],
 ];
 verify(is_array($manifest) && count($manifest) === 2 &&
     is_string($manifest['schema'] ?? null) && isset($guideScopes[$manifest['schema']]) &&
@@ -143,6 +144,20 @@ verify(is_array($manifest) && count($manifest) === 2 &&
 $isCommunity = $parentSlug === 'communities';
 $isInternational = $parentSlug === 'international';
 $resaleOnly = in_array($manifest['schema'], ['bsre-isolated-finance-editor-v1', 'bsre-isolated-ready-editor-v1'], true);
+$isLegacyReady = $manifest['schema'] === 'bsre-isolated-legacy-ready-editor-v1';
+// Only the exact first-30 contact-review bodies may retain their historical link lists.
+$legacyReadyBodies = [
+    'READY-001' => ['/property/dubai-ready-property-purchase-guide/',
+        '9d31f8c7653de524046c8e017752eb4118d61a2b4e07ef044a3aee2ea7f134b9'],
+    'READY-002' => ['/property/dubai-marina-ready-apartment-research/',
+        '9438c03d28acae086560ac2cf58ec61f2ac223b9231eaa567e07d668fc0eef40'],
+    'READY-003' => ['/property/downtown-dubai-ready-home-research/',
+        '805f0710f3e9cbbe4a31a5628f9bd32ac215378ab77fd2f9a9800dfeff67862d'],
+    'READY-005' => ['/property/business-bay-resale-apartment-research/',
+        'ebdc6b3327240ad7095f8ac53fc83fc666fd8cacf55b1cb820743fdb9034868a'],
+    'READY-006' => ['/property/jumeirah-village-circle-resale-research/',
+        '616ec78bacc7d48568ad42213bb46c4114349c06333d097cf0df2c0803b8780b'],
+];
 $registeredResaleRoutes = [
     'FINANCE-001' => '/investment/dubai-resident-mortgage-eligibility-questions/',
     'FINANCE-002' => '/investment/dubai-nonresident-mortgage-requirements/',
@@ -195,7 +210,12 @@ foreach ($manifest['subjects'] as $id => $row) {
         'Invalid guide subject or route.');
     verify(!$resaleOnly || ($registeredResaleRoutes[$id] ?? null) === $row['route'],
         "$guideLabel subject does not match its registered route.");
-    verify($isCommunity || $row['links'] === ["https://blackswanrealestate.ae/enquire/$enquiryStage/"],
+    if ($isLegacyReady) {
+        verify(($legacyReadyBodies[$id] ?? null) === [$row['route'], $row['body_sha256']],
+            'Legacy ready subject does not match its registered route and contact body.');
+        verify($row['body_path'] === "$id/DRAFT.private.html", 'Invalid legacy ready body path.');
+    }
+    verify($isCommunity || $isLegacyReady || $row['links'] === ["https://blackswanrealestate.ae/enquire/$enquiryStage/"],
         "$guideLabel drafts must have the exact reviewed $enquiryStage enquiry link.");
     verify(!isset($routes[$row['route']]), 'Guide routes must be unique.');
     $routes[$row['route']] = true;
@@ -208,11 +228,12 @@ foreach ($manifest['subjects'] as $id => $row) {
             $ctas[] = $relative;
             continue;
         }
-        verify($id === 'COMMUNITY-009' && str_starts_with($link, 'https://') &&
+        verify($isLegacyReady || ($id === 'COMMUNITY-009' && str_starts_with($link, 'https://') &&
             in_array(parse_url($link, PHP_URL_HOST), $allowedPublishers, true) &&
-            parse_url($link, PHP_URL_USER) === null, 'Unexpected guide link.');
+            parse_url($link, PHP_URL_USER) === null), 'Unexpected guide link.');
     }
-    verify($ctas !== [] && count($ctas) === count(array_unique($ctas)), 'Unexpected stage enquiry links.');
+    verify(($isLegacyReady || $ctas !== []) && count($ctas) === count(array_unique($ctas)),
+        'Unexpected stage enquiry links.');
     $body = scopeBody($input, $row['body_path'], $row['body_sha256'], $isCommunity ? null : $id);
     verify(!preg_match('/<\s*(script|iframe|form|img|style|input|button)\b|\bon\w+=/i', $body),
         'Unexpected active or non-editorial markup.');
@@ -230,6 +251,7 @@ foreach ($manifest['subjects'] as $id => $row) {
     }
     $guides[$id] = $row + ['body' => $body, 'stage_ctas' => count($ctas), 'parent_path' => $parentPath];
 }
+verify(!$isLegacyReady || count($guides) === count($legacyReadyBodies), 'Incomplete legacy ready review scope.');
 if ($mode === 'wxr-import') {
     verifyDraftExchange($reviewExchange, $guides, $hierarchy);
 }
@@ -386,6 +408,15 @@ if ($mode === 'wxr-export') {
     ob_start();
     export_wp(['content' => 'page', 'status' => 'draft', 'author' => $reviewer]);
     $xml = ob_get_clean();
+    if ($isLegacyReady) {
+        // XML parsers normalize literal carriage returns, including inside CDATA.
+        $xml = preg_replace_callback(
+            '~(<content:encoded><!\[CDATA\[)(.*?)(\]\]></content:encoded>)~s',
+            static fn (array $parts): string => $parts[1] . str_replace("\r", ']]>&#13;<![CDATA[', $parts[2]) . $parts[3],
+            $xml
+        );
+        verify(is_string($xml), 'Could not preserve the legacy WXR content line endings.');
+    }
     verifyDraftExchange($xml, $guides, $hierarchy);
     $output = fopen($bundle, 'xb');
     verify($output !== false && fwrite($output, $xml) === strlen($xml) && fclose($output), 'WXR write failed.');
