@@ -3,6 +3,7 @@ import argparse
 from datetime import date, timedelta, timezone
 import json
 from pathlib import Path
+import re
 
 from release_packet import instant, load_json
 
@@ -10,12 +11,28 @@ DUBAI = timezone(timedelta(hours=4))
 SHIFT_START = 10 * 3600
 SHIFT_SECONDS = 9 * 3600
 TARGET_SECONDS = 30 * 60
+UTC_MILLISECONDS = re.compile(r"(.{19})\.([0-9]{3})Z")
 
 
-def staffed_clock(value):
+def evidence_instant(value):
+    if isinstance(value, str):
+        matched = UTC_MILLISECONDS.fullmatch(value)
+        if matched:
+            second, milliseconds = matched.groups()
+            return instant(second + "Z").replace(microsecond=int(milliseconds) * 1000)
+    return instant(value)
+
+
+def staffed_millisecond_clock(value):
     local = value.astimezone(DUBAI)
     elapsed = local.hour * 3600 + local.minute * 60 + local.second - SHIFT_START
-    return local.toordinal() * SHIFT_SECONDS + min(SHIFT_SECONDS, max(0, elapsed))
+    elapsed_ms = elapsed * 1000 + local.microsecond // 1000
+    shift_ms = SHIFT_SECONDS * 1000
+    return local.toordinal() * shift_ms + min(shift_ms, max(0, elapsed_ms))
+
+
+def rounded_up_seconds(milliseconds):
+    return (milliseconds + 999) // 1000
 
 
 def summarize(data):
@@ -35,18 +52,18 @@ def summarize(data):
         if not isinstance(key, str) or not key or len(key) > 128 or key in keys:
             raise ValueError("Missing or duplicate case key")
         keys.add(key)
-        accepted = instant(case["accepted_at_utc"])
+        accepted = evidence_instant(case["accepted_at_utc"])
         attempt = case["first_attempt_at_utc"]
-        attempted = instant(attempt) if attempt is not None else None
+        attempted = evidence_instant(attempt) if attempt is not None else None
         end = attempted if attempted is not None else as_of
         if not accepted <= end <= as_of:
             raise ValueError("Invalid event order")
-        seconds = staffed_clock(end) - staffed_clock(accepted)
-        late += seconds > TARGET_SECONDS
+        elapsed_ms = staffed_millisecond_clock(end) - staffed_millisecond_clock(accepted)
+        late += elapsed_ms > TARGET_SECONDS * 1000
         if attempted is None:
             missing += 1
         else:
-            delays.append(seconds)
+            delays.append(rounded_up_seconds(elapsed_ms))
     return {
         "peak_first_contact_sample_count": len(delays),
         "peak_first_contact_max_seconds": max(delays, default=None),

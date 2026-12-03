@@ -4,6 +4,7 @@ from collections.abc import Mapping
 import re
 
 from release_packet import instant
+from staff_timing import evidence_instant
 
 
 DESTINATION_SOURCES = {
@@ -29,9 +30,9 @@ def is_opaque_id(value):
     return isinstance(value, str) and OPAQUE_ID.fullmatch(value) is not None
 
 
-def delivery_time(value):
+def delivery_time(value, *, evidence=False):
     try:
-        return instant(value)
+        return (evidence_instant if evidence else instant)(value)
     except ValueError:
         raise ValueError("DAILY_DELIVERY_TIME_INVALID") from None
 
@@ -47,7 +48,7 @@ def accepted_cases(cases, cutoff):
                 "DAILY_DELIVERY_CASE_INVALID")
         accepted_key = case["accepted_event_key"]
         require(accepted_key not in accepted_keys, "DAILY_DELIVERY_ACCEPTED_ID_CONFLICT")
-        accepted_at = delivery_time(case.get("accepted_at_utc"))
+        accepted_at = delivery_time(case.get("accepted_at_utc"), evidence=True)
         require(accepted_at <= cutoff, "DAILY_DELIVERY_CASE_AFTER_CUTOFF")
         accepted_keys.add(accepted_key)
         indexed[key] = (accepted_key, accepted_at, case["is_test"])
@@ -80,7 +81,7 @@ def summarize_delivery(cases, events, as_of_utc):
         require(case_key in indexed_cases, "DAILY_DELIVERY_CASE_UNKNOWN")
         expected_key, accepted_at, _ = indexed_cases[case_key]
         require(accepted_key == expected_key, "DAILY_DELIVERY_ACCEPTED_ID_MISMATCH")
-        require(accepted_at <= delivery_time(event["observed_at_utc"]) <= cutoff,
+        require(accepted_at <= delivery_time(event["observed_at_utc"], evidence=True) <= cutoff,
                 "DAILY_DELIVERY_TIME_OUTSIDE_CASE")
 
         row = tuple(event[field] for field in DELIVERY_FIELDS)
