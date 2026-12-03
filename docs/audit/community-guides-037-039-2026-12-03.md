@@ -1,0 +1,11 @@
+# Tilal Al Ghaf, Dubai Sports City and Motor City buyer drafts
+
+The original and retained 300-brief registers agree on these three native route plans and primary resale enquiries.
+
+| Brief | Registered route | Dated evidence and property checks |
+| --- | --- | --- |
+| COMMUNITY-037 | `/communities/tilal-al-ghaf/` | The developer identifies the named neighbourhoods. Its financial statements report Elan handovers, while its Serenity release records a construction award. Verify possession, operating facilities and access for the exact property before making a current claim. [Tilal Al Ghaf](https://www.tilalalghaf.com/en) · [FY2023 property financial statements](https://www.majidalfuttaim.com/docs/default-source/reports/maf-properties-consolidated-financial-statements-2023_fs.pdf#page=5) · [Serenity construction award](https://www.majidalfuttaim.com/en/media-centre/press-releases/detail/2025/04/majid-al-futtaim-awards-aed-1.57-billion-contract-for-serenity-mansions-construction-to-dutco-construction) |
+| COMMUNITY-038 | `/communities/dubai-sports-city/` | Dubai Sports City provides separate community and project references for Victory Heights and Canal Residence West. Check the tower or plot, ownership and occupancy, current charges and access. [Dubai Sports City living](https://www.dsc.ae/living/) · [Canal Residence West](https://www.dsc.ae/locations/canal-residence-west/) · [DLD Service Charge Index](https://dubailand.gov.ae/en/eservices/service-charge-index-overview/service-charge-index/) |
+| COMMUNITY-039 | `/communities/motor-city/` | The master developer distinguishes Uptown and Green Community, offices, and motorsport facilities. Verify the resident entrance, registered use and exact property costs. [Union Properties Motor City](https://up.ae/community/dubai-motor-city/) · [Union Properties Dubai Autodrome profile](https://up.ae/subsidiaries/) |
+
+The reusable scope command resolved all three paths, and the public reads returned HTTP 404 without redirects at 14:50 UTC on 3 December 2026. Stock WordPress 7.1.5 parsed 27 native blocks and verified the five intended enquiry links. The Dubai Sports City draft uses the resale link only. The preceding cohort reproduced every guide record. Factual sign-off, native page identity, property evidence and approval remain required for publication.

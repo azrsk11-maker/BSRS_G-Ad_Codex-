@@ -100,6 +100,9 @@ foreach ($scope as $id => $guide) {
         'COMMUNITY-035' => [...$publishers, 'www.damacgroup.com', 'preprod.damacproperties.com',
             'www.trumpgolfdubai.com', 'jebelalischool.org'],
         'COMMUNITY-036' => [...$publishers, 'www.difc.com'],
+        'COMMUNITY-037' => [...$publishers, 'www.majidalfuttaim.com', 'www.tilalalghaf.com', 'www.rgsgd.com'],
+        'COMMUNITY-038' => [...$publishers, 'www.dsc.ae'],
+        'COMMUNITY-039' => [...$publishers, 'up.ae'],
         default => $publishers,
     };
     $primaryReferences = array_values(array_unique(array_filter($referenceMatches[0], static fn ($url) =>
