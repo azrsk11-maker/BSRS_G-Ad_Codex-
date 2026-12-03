@@ -12,6 +12,8 @@ The complete raw input tree must contain exactly thirty regular plugin members. 
 
 Keep these ZIPs as review artifacts with their own SHA-256 digests alongside the immutable original pair. The declared versions stay the same because these are comparison variants. Installation requires a separately reviewed release identity, hosted acceptance and authorization.
 
+Use `--buyer-wording` to derive a separate held comparison from the same original ZIPs. It first reproduces the exact earlier Taiwan contact template, then aligns its two enquiry buttons, form heading and property-type label with the held Taiwan ad and landing copy. The English default, intake fields, notice and measurement settings retain their original bindings. Native-language, factual and Taiwan legal review remain open. [Taiwan Ministry of the Interior usage of 預售屋](https://olvr.land.moi.gov.tw/jsp/guide.jsp) · [Taiwan Bureau of Consular Affairs usage of 杜拜](https://www.boca.gov.tw/sp-foof-countrylp-02-1.html)
+
 ## Required inputs
 
 - A Source checkout with the existing pinned frame builder and coupled-package read/validation helpers.

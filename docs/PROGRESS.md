@@ -1,3 +1,7 @@
+## Taiwan Traditional Chinese buyer wording · 3 December 2026
+
+The held 0.2.35 forward and 0.2.36 recovery override aligns four visible labels on the Taiwan Traditional Chinese off-plan template with `預售屋` and `物件類型`. It retains the form and consent contract and the previous dedicated WhatsApp route. Keep the original Taiwan contact overlay available and review the exact updated package before reuse in a combined release stack. Required linguistic, factual and local regulatory approvals remain open. The authenticated Taiwan settings show the intended region and Presence option selected, with the parent paused. [Taiwan government terminology](https://olvr.land.moi.gov.tw/jsp/guide.jsp) · [Taiwan office in Dubai](https://www.boca.gov.tw/sp-foof-countrylp-02-1.html)
+
 ## Taiwan native contact wording · 3 December 2026
 
 The offline composer produces held variants of the exact WordPress forward and scoped recovery archives. Only the Traditional Chinese off-plan template changes. Translated contact labels and language attributes accompany the two fixed WhatsApp page-reference corrections. The recipient, form mapping, signed intake path, assets and canonical and Taiwan English templates are preserved. The original review kit and production remain unchanged. [Taiwan contact review](../tools/offplan-lead-first/measurement-release/README.md#taiwan-contact-copy-review)

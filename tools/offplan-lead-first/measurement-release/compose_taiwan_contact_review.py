@@ -12,6 +12,7 @@ from pack_plugin_review import PLUGIN, archive_bytes, valid_member
 
 TEMPLATE = "templates/source/off-plan.zh-Hant-TW.php"
 TEMPLATE_SHA256 = "c1ef381ae5783c76160fa3b111cc8b5cd6a8b9c3b13023293fd559bf4e01ea10"
+CONTACT_TEMPLATE_SHA256 = "717145a54a5cc192fceb0505804d61985ec730bf128c2162fabd6088dbc50a83"
 BASE_SHA256 = {
     "8d79dc4e8c3a2b831d40ce46690ce2e2339bc1803068d046402153ea203abbea",
     "7613bb086261604dc26f7b2f7197e9ab07411c68a8a012675664011f45152727",
@@ -30,6 +31,11 @@ LABELS = {
     "Call Black Swan": "致電 Black Swan Real Estate",
     "WhatsApp ↗": "WhatsApp 諮詢 ↗",
 }
+BUYER_WORDING = (
+    (">洽詢預售物業購買需求<", ">洽詢杜拜預售屋<", 2),
+    ('class="form-kicker">杜拜預售物業購屋諮詢</p>', 'class="form-kicker">杜拜預售屋諮詢</p>', 1),
+    ('<label for="property_type">物業類型 *</label>', '<label for="property_type">物件類型 *</label>', 1),
+)
 PREFILL = re.compile(r'(href="https://wa\.me/[0-9]+\?text=[^"&]*)%2Fenquire%2Foff-plan%2F(")')
 TAIWAN_REFERENCE = "%2Foff-plan-dubai-zh-hant-tw%2F"
 CANONICAL_INTAKE = 'data-landing-path="/enquire/off-plan/"'
@@ -53,7 +59,16 @@ def rewrite_template(source):
     return text.encode("utf-8")
 
 
-def compose(base):
+def rewrite_buyer_wording(contact_template):
+    text = contact_template.decode("utf-8")
+    for old, new, count in BUYER_WORDING:
+        if text.count(old) != count or new in text:
+            raise ValueError("Taiwan buyer wording differs from the reviewed contact template")
+        text = text.replace(old, new)
+    return text.encode("utf-8")
+
+
+def compose(base, *, buyer_wording=False):
     if digest(base) not in BASE_SHA256:
         raise ValueError("Expected exact 0.2.35 forward or 0.2.36 scoped recovery bytes")
     with ZipFile(BytesIO(base)) as archive:
@@ -66,7 +81,12 @@ def compose(base):
         files = {name: archive.read(entry) for entry, name in names.items()}
     if digest(files[TEMPLATE]) != TEMPLATE_SHA256:
         raise ValueError("The exact Taiwan template differs")
-    files[TEMPLATE] = rewrite_template(files[TEMPLATE])
+    contact_template = rewrite_template(files[TEMPLATE])
+    if buyer_wording:
+        if digest(contact_template) != CONTACT_TEMPLATE_SHA256:
+            raise ValueError("The exact Taiwan contact overlay differs")
+        contact_template = rewrite_buyer_wording(contact_template)
+    files[TEMPLATE] = contact_template
     return archive_bytes(files)
 
 
@@ -75,8 +95,9 @@ def main():
     parser.add_argument("base", type=Path)
     parser.add_argument("candidate", type=Path)
     parser.add_argument("--verify", action="store_true")
+    parser.add_argument("--buyer-wording", action="store_true", help="also apply the held Taiwan buyer wording")
     args = parser.parse_args()
-    candidate = compose(args.base.read_bytes())
+    candidate = compose(args.base.read_bytes(), buyer_wording=args.buyer_wording)
     if args.verify:
         if args.candidate.read_bytes() != candidate:
             raise ValueError("Retained candidate bytes differ")
