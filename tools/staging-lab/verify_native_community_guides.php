@@ -190,6 +190,8 @@ foreach ($scope as $id => $guide) {
         'INTERNATIONAL-011' => [...$publishers, 'dlp.dubai.gov.ae', 'www.gov.uk'],
         'INTERNATIONAL-012' => [...$publishers, 'www.gov.uk', 'www.mashreq.com'],
         'INTERNATIONAL-013' => [...$publishers, 'www.bankofengland.co.uk', 'www.fca.org.uk', 'www.gov.uk'],
+        'INTERNATIONAL-014' => [...$publishers, 'www.mofa.gov.ae'],
+        'INTERNATIONAL-015' => [...$publishers, 'archive.sbp.org.pk', 'www.sbp.org.pk'],
         'INTERNATIONAL-016' => [...$publishers, 'cs.mfa.gov.cn', 'www.mofa.gov.ae'],
         'INTERNATIONAL-017' => [...$publishers, 'www.safe.gov.cn'],
         'INTERNATIONAL-018' => [...$publishers, 'www.moneysense.gov.sg'],
@@ -202,6 +204,9 @@ foreach ($scope as $id => $guide) {
         'INTERNATIONAL-024' => [...$publishers, 'centralbank.ae', 'bruessel.diplo.de',
             'www.gesetze-im-internet.de', 'www.impots.gouv.fr'],
         'INTERNATIONAL-026' => [...$publishers, 'www.irs.gov'],
+        'INTERNATIONAL-027' => [...$publishers, 'mofa.gov.qa', 'services.bahrain.bh', 'www.mofa.gov.ae'],
+        'INTERNATIONAL-028' => [...$publishers, 'rulebook.centralbank.ae', 'www.cbk.gov.kw'],
+        'INTERNATIONAL-029' => [...$publishers, 'pmo.govmu.org', 'www.mra.mu'],
         default => $publishers,
     };
     $primaryReferences = array_values(array_unique(array_filter($referenceMatches[0], static fn ($url) =>
