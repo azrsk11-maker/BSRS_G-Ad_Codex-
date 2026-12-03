@@ -24,7 +24,7 @@ from release_review_conversion_goals import APPROVED_ACTION_NAME
 from release_review_ga4_imports import OWNED_PROPERTY_ID, SELF
 from release_review_negatives import SCHEMA as NEGATIVE_SCHEMA, SOURCE as NEGATIVE_SOURCE
 from release_review_provider_health import DETAIL_DOCUMENT, native_pair_digest
-from test_official_ads_automation_inventory import capture as subscription_capture, subscription
+from test_official_ads_automation_inventory import capture as subscription_capture, manager_capture, manager_link, subscription
 from test_release_review_ads import evidence as staged_evidence, native_budget_fixture, utc
 from test_release_review_assets import inherited_assets_fixture
 from test_release_review_authority import capacity_fixture, fixture as authority_fixture
@@ -325,6 +325,7 @@ class CurrentOffplanReleaseTests(TestCase):
             "settings_capture_sha256": ads["settings_capture_sha256"], "source_evidence_sha256": "e" * 64,
             "observed_at_utc": utc("19:46:00"), "valid_until_utc": utc("19:59:00"),
             "production_synthetic_conversions": 0, "automation": dict(automation_review.AUTOMATION_SAFE_STATE),
+            "reviewed_direct_manager_ids": [],
         }
         inputs.update(hosted, authority=authority, technical_preflight=technical_receipt(release),
                       staffing_capacity=capacity_fixture(authority, self.write("authority", authority)))
@@ -369,6 +370,14 @@ class CurrentOffplanReleaseTests(TestCase):
         approved, _ = self.make_review(inputs, scope="business")
         accepted = self.report(approved)["prelaunch"]["ads_automation"]
         self.assertTrue(accepted["evidence"]["subscription_search_matched"])
+        links = manager_capture(manager_link("1234567890", "1", "ACTIVE"))
+        links["observed_at_utc"] = utc("19:46:00")
+        inputs[checker.MANAGER_LINK_SEARCH] = links
+        approved, _ = self.make_review(inputs, scope="business")
+        self.assertEqual(self.report(approved)["prelaunch"]["ads_automation"]["status"], "HOLD")
+        inputs[checker.AUTOMATION_DOCUMENT]["reviewed_direct_manager_ids"] = ["1234567890"]
+        approved, _ = self.make_review(inputs, scope="business")
+        self.assertEqual(self.report(approved)["prelaunch"]["ads_automation"]["status"], "MATCHED")
         inputs[checker.AUTOMATION_DOCUMENT]["automation"]["manager_automation_with_launch_control"] = 1
         approved, _ = self.make_review(inputs, scope="business")
         self.assertEqual(self.report(approved)["prelaunch"]["ads_automation"]["status"], "HOLD")

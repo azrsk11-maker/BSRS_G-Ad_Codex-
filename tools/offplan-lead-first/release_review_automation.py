@@ -28,6 +28,7 @@ def verify_automation(documents, pins, ads, *, not_before, now):
     require(isinstance(review, dict) and review.keys() == {
         "schema", "method", "account", "scope_sha256", "settings_capture_sha256", "source_evidence_sha256",
         "observed_at_utc", "valid_until_utc", "production_synthetic_conversions", "automation",
+        "reviewed_direct_manager_ids",
     }, "Complete shared account, manager and external-writer review required")
     scope = review["scope_sha256"]
     settings = review["settings_capture_sha256"]
@@ -45,6 +46,10 @@ def verify_automation(documents, pins, ads, *, not_before, now):
     require(type(test_conversions) is int and test_conversions == 0 and isinstance(counts, dict)
             and all(type(value) is int for value in counts.values()) and counts == AUTOMATION_SAFE_STATE,
             "Enabled auto-apply, launch-capable automation or incomplete control review")
+    managers = review["reviewed_direct_manager_ids"]
+    require(isinstance(managers, list) and all(isinstance(value, str) and re.fullmatch(r"[0-9]{10}", value)
+            and value != review["account"].replace("-", "") for value in managers)
+            and len(managers) == len(set(managers)), "Exact distinct reviewed direct manager identities required")
     start = not_before.strftime(CAPTURE_TIME_FORMAT)
     result = {"reviewed_automation_summary_matched": True, "observed_at_utc": review["observed_at_utc"],
               "review_sha256": pins[DOCUMENT]}
@@ -54,5 +59,6 @@ def verify_automation(documents, pins, ads, *, not_before, now):
         result["subscription_search_matched"] = True
     if MANAGER_LINK_SEARCH in pins:
         links = verify_manager_links(documents[MANAGER_LINK_SEARCH], pins[MANAGER_LINK_SEARCH], start, now=now)
+        require(links["active_direct_manager_ids"] == sorted(managers), "Direct manager scope differs from the review")
         result["direct_manager_links_observed"] = links["links_observed"]
     return result
