@@ -12,12 +12,12 @@ Cut004's actual first profile then exposed a metadata-lock assumption in rollbac
 
 The isolated workflow appends this entry after every accepted predecessor in both database profiles, preserves the complete foreign capture inventory including the 1,100-row fixture and keeps networking disabled before WordPress starts. Prepared checks are not acceptance until their actual receipts pass on the exact revision. Production credentials, genuine leads and Google conversion transmission are prohibited.
 
-`current-probe.mjs` prepares a separate synthetic fixture candidate from the exact current packet. The candidate reads the connection, transaction, isolation and read-only facts in one SQL statement per signed CURRENT callback. It preserves the reconnect check, both proof rounds and all 43 native assertions. The builder checks the forward and inverse bytes. Only the synthetic test script and its manifest differ. The fixed lab continues to use its existing reviewed writer until the candidate has separate materializer, audit and native review. Exercise the candidate with `node --test tools/website-tracking/g5-local-history-runtime/tests/current-probe.test.mjs`.
+`current-probe.mjs` prepares a separate synthetic fixture candidate from the exact current packet. The candidate reads the connection, transaction, isolation and read-only facts in one SQL statement per signed CURRENT callback. It preserves the reconnect check, both proof rounds and all 43 native assertions. The builder checks the forward and inverse bytes. Only the synthetic test script and its manifest differ. The opt-in `--synthetic-current-probe` staging writer seals all 25 files, with independent pins for the two changed members. The default lab retains its existing reviewed fixture. Native execution of the candidate requires a fresh disposable image and separate audit evidence. The focused command below exercises the candidate writer plan and the original runtime plan.
 
 Focused host-safe verification:
 
 ```sh
-node --test tools/website-tracking/g5-local-history-runtime/tests/preparation.test.mjs tools/staging-lab/build-local-history-runtime-lab.test.mjs
+node --test tools/website-tracking/g5-local-history-runtime/tests/preparation.test.mjs tools/website-tracking/g5-local-history-runtime/tests/current-probe.test.mjs tools/staging-lab/build-local-history-runtime-lab.test.mjs
 ```
 
 Native PHP and database execution belong to the approved disposable Actions lab. No production deployment, provider acceptance, import eligibility or advertising approval follows from these tests.
