@@ -1,3 +1,7 @@
+## Eight district and developer buyer guides · 3 December 2026
+
+[Dubai district and developer guides](audit/offplan-district-developer-guides-2026-12-03.md) passed verification across 62 native blocks and eight exact enquiry links. The combined private review exchange round-tripped 16 investment drafts. The remaining 14 briefs, factual review and hosted release remain open.
+
 ## Eight off-plan buyer guides · 3 December 2026
 
 [Eight private off-plan buyer guides](audit/off-plan-buyer-guides-first-2026-12-03.md) passed native parsing across 64 blocks and one exact enquiry link per guide. The validator checked all 30 registered investment routes, reproduced 11 prior guide records and refused six mismatched cases. Public release remains open.
