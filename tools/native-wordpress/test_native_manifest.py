@@ -55,6 +55,7 @@ class NativeManifestTests(unittest.TestCase):
     def test_existing_or_approved_state_requires_reconciliation(self):
         for field, value in (("actual_url", "https://blackswanrealestate.ae/existing/"),
                              ("cms_content_or_native_route_id", 100), ("google_campaign_id", "123"),
+                             ("hostinger_site_id", "reviewed-site"), ("permission_evidence", "reviewed"),
                              ("release_approved", True), ("budget_approved", True),
                              ("website_scope", "STANDALONE")):
             registry = copy.deepcopy(self.registry)
@@ -81,6 +82,31 @@ class NativeManifestTests(unittest.TestCase):
                                          str(allocation), "--output", str(output)]), redirect_stdout(io.StringIO()):
                     self.assertEqual(2, main())
                 self.assertEqual(originals, [registry.read_bytes(), allocation.read_bytes()])
+
+    def test_verify_cli_holds_valid_registry_drift_without_writing(self):
+        with tempfile.TemporaryDirectory() as folder:
+            registry = Path(folder) / "registry.json"
+            allocation = Path(folder) / "allocation.json"
+            saved = Path(folder) / "native-manifest.json"
+            registry.write_text(json.dumps(self.registry), encoding="utf-8")
+            allocation.write_text(json.dumps(self.allocation), encoding="utf-8")
+            args = ["compiler", "--registry", str(registry), "--allocation", str(allocation)]
+            with patch("sys.argv", args + ["--output", str(saved)]), redirect_stdout(io.StringIO()):
+                self.assertEqual(0, main())
+
+            def verify(expected_status):
+                paths = (registry, allocation, saved)
+                before = [path.read_bytes() for path in paths]
+                with patch("sys.argv", args + ["--verify", str(saved)]), redirect_stdout(io.StringIO()) as result:
+                    self.assertEqual(expected_status, main())
+                self.assertEqual(before, [path.read_bytes() for path in paths])
+                return json.loads(result.getvalue())
+
+            self.assertEqual("PLAN_ONLY", verify(0)["status"])
+            self.registry[0]["primary_decision"] = "Review scope changed"
+            compile_manifest(self.registry, self.allocation)
+            registry.write_text(json.dumps(self.registry), encoding="utf-8")
+            self.assertEqual("Saved native manifest differs from the current planning inputs", verify(2)["detail"])
 
 
 if __name__ == "__main__":

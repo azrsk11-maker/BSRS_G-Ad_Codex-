@@ -4,10 +4,14 @@ on:
     branches: [main, 'codex/**']
     paths:
       - '.github/workflows/native-portfolio-scale.yml'
+      - 'docs/google-ads/page_family_allocation.json'
+      - 'docs/google-ads/planned_campaign_page_registry.json'
+      - 'tools/native-wordpress/compile_native_manifest.py'
       - 'tools/native-wordpress/native-page-manifest.json'
       - 'tools/native-wordpress/native-draft-writer.php'
       - 'tools/native-wordpress/portfolio-discovery.php'
       - 'tools/native-wordpress/query-exclusions.php'
+      - 'tools/native-wordpress/test_native_manifest.py'
       - 'tools/native-wordpress/tests/native-portfolio-scale-test.php'
       - 'tools/native-wordpress/tests/native-portfolio-visibility-test.php'
       - 'tools/staging-lab/Dockerfile.portfolio-scale'
@@ -32,11 +36,17 @@ jobs:
           REPOSITORY_VISIBILITY: ${{ github.event.repository.visibility }}
         run: |
           test "$REPOSITORY_VISIBILITY" = public
+          python3 -B tools/native-wordpress/test_native_manifest.py
+          python3 -B tools/native-wordpress/compile_native_manifest.py \
+            --registry docs/google-ads/planned_campaign_page_registry.json \
+            --allocation docs/google-ads/page_family_allocation.json \
+            --verify tools/native-wordpress/native-page-manifest.json
           sh -n tools/staging-lab/portfolio-scale.sh
           php -l tools/native-wordpress/tests/native-portfolio-scale-test.php
           php -l tools/native-wordpress/portfolio-discovery.php
           php -l tools/native-wordpress/tests/native-portfolio-visibility-test.php
-          sha256sum tools/native-wordpress/{native-draft-writer.php,native-page-manifest.json,portfolio-discovery.php,query-exclusions.php,tests/native-portfolio-scale-test.php,tests/native-portfolio-visibility-test.php}
+          sha256sum docs/google-ads/{page_family_allocation.json,planned_campaign_page_registry.json} \
+            tools/native-wordpress/{compile_native_manifest.py,native-draft-writer.php,native-page-manifest.json,portfolio-discovery.php,query-exclusions.php,tests/native-portfolio-scale-test.php,tests/native-portfolio-visibility-test.php}
           docker build --file tools/staging-lab/Dockerfile.portfolio-scale --tag bsre-native-portfolio-scale .
       - name: Reconcile the 360 native drafts without network access
         run: |
