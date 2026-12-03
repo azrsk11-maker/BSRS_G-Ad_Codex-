@@ -1,3 +1,7 @@
+## Reviewed receiver intake for daily operations · 3 December 2026
+
+The daily report accepts the receiver’s three receipt columns with a separately evidenced classification for each lead and event pair. It links those cases to the staff journal and delivery evidence without exporting prospect contact columns. TEST and genuine rows remain distinct. Unknown or conflicting identities hold the intake section. Live source coverage and owner classification remain open. [Operator contract](../tools/release-control/README.md#use-a-reviewed-receiver-extract)
+
 ## Reviewed staff journal input for daily operations · 3 December 2026
 
 The daily report can consume owner-reviewed journal projections alongside intake and delivery. Exact receipt identities and explicit decisions keep first attempts, confirmed conversations and resolved corrections distinct. Unreviewed, duplicate or ambiguous rows hold the affected contact section. The aggregate report still excludes TEST activity and preserves the existing contact input. Hosted source custody, actual staff evidence and complete carry-in coverage remain open. [Operator contract](../tools/release-control/README.md#use-a-reviewed-staff-journal)

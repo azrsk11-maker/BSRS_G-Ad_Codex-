@@ -12,6 +12,7 @@ import tempfile
 from contact_outcomes import summarize_contact_events
 from daily_delivery import summarize_delivery
 from release_packet import instant, load_json
+from reviewed_receiver_intake import project_receiver_intake
 from reviewed_staff_contacts import project_staff_contacts
 from staff_timing import DUBAI, TARGET_SECONDS, evidence_instant, rounded_up_seconds
 
@@ -77,6 +78,8 @@ def read_review(path, approved_review_sha256, now_utc):
 
 
 def intake_cases(rows, start, end):
+    if isinstance(rows, dict):
+        rows = project_receiver_intake(rows)
     require(isinstance(rows, list) and len(rows) <= 10_000)
     cases = {}
     accepted_events = set()
