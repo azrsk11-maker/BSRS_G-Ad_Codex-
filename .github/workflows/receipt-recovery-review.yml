@@ -19,6 +19,8 @@ on:
       - 'tools/website-tracking/tracking-system/build-regional-receipt-client-candidate.test.mjs'
       - 'tools/website-tracking/tracking-system/build-regional-receipt-mount-candidate.mjs'
       - 'tools/website-tracking/tracking-system/build-regional-receipt-mount-candidate.test.mjs'
+      - 'tools/website-tracking/tracking-system/build-paid-locale-receipt-mount-candidate.mjs'
+      - 'tools/website-tracking/tracking-system/build-paid-locale-receipt-mount-candidate.test.mjs'
       - 'tools/website-tracking/tracking-system/build-uae-receipt-mount-candidate.mjs'
       - 'tools/website-tracking/tracking-system/build-uae-receipt-mount-candidate.test.mjs'
       - 'tools/website-tracking/tracking-system/lead-retry-fixture.test.mjs'
@@ -34,6 +36,7 @@ on:
       - 'tools/website-tracking/tracking-system/bsre-regional-receipt-recovery.php'
       - 'tools/website-tracking/tracking-system/bsre-regional-receipt-recovery.test.php'
       - 'tools/website-tracking/tracking-system/prepare-regional-receipt-review.py'
+      - 'tools/website-tracking/tracking-system/prepare-paid-locale-receipt-review.py'
 permissions:
   contents: read
 concurrency:
@@ -67,6 +70,7 @@ jobs:
         run: |
           node --test --test-name-pattern='^rejects an unsupported locale or unpinned input without the private archive$' build-regional-receipt-client-candidate.test.mjs
           node --test --test-name-pattern='^rejects unpinned regional mount inputs without private files$' build-regional-receipt-mount-candidate.test.mjs
+          node --test --test-name-pattern='^rejects unpinned paid-locale mount inputs without private files$' build-paid-locale-receipt-mount-candidate.test.mjs
       - name: Verify mount digest guards with public inputs
         run: |
           node --test --test-name-pattern='^rejects arbitrary source bytes without a private archive$' build-uae-receipt-mount-candidate.test.mjs
@@ -93,3 +97,8 @@ jobs:
           fi
           test "$output" = 'Unexpected input bytes for receipt-recovery.php'
           test ! -e "$RUNNER_TEMP/receipt-review"
+          if output=$(python3 -B prepare-paid-locale-receipt-review.py receipt-recovery.php receipt-status.php "$RUNNER_TEMP/paid-receipt-review" 2>&1); then
+            exit 1
+          fi
+          test "$output" = 'Unexpected input bytes for receipt-recovery.php'
+          test ! -e "$RUNNER_TEMP/paid-receipt-review"

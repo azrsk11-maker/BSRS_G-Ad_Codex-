@@ -1,6 +1,25 @@
 import {createHash} from 'node:crypto';
 
+const englishProfile = {
+  source: '2f23fbcf576cda279b6ac7825ca1d34369a26ec27a45eda758654cc094342c72',
+  received: 'Your earlier enquiry was received. Reference: ',
+  complete: 'Enquiry received',
+  unconfirmed: 'We still cannot confirm receipt of your earlier enquiry. Please contact us by phone or WhatsApp to check it before submitting again.',
+  unavailable: 'The form could not prepare a secure enquiry. Please contact us by phone or WhatsApp.',
+};
+
 const profiles = new Map([
+  ['de-DE', {
+    source: 'ce2b24c130fcfe22dac481e10e0facffb4960e092350aa4c561ed38fef01927d',
+    path: '/off-plan-dubai-de-de/',
+    received: 'Ihre frühere Anfrage ist bei uns eingegangen. Referenz: ',
+    complete: 'Anfrage erhalten',
+    unconfirmed: 'Wir können den Eingang Ihrer früheren Anfrage noch nicht bestätigen. Bitte fragen Sie telefonisch oder per WhatsApp nach, bevor Sie eine neue Anfrage senden.',
+    unavailable: 'Das Formular konnte keine sichere Übermittlung vorbereiten. Bitte kontaktieren Sie uns telefonisch oder per WhatsApp.',
+  }],
+  ['en-DE', {...englishProfile, path: '/off-plan-dubai-en-de/'}],
+  ['en-FR', {...englishProfile, path: '/off-plan-dubai-en-fr/'}],
+  ['en-TW', {...englishProfile, path: '/off-plan-dubai-en-tw/'}],
   ['fr-FR', {
     source: 'e2c8f2e2f19b6f5cbb564acb1ed1598160f123b28ed4b1d1ac52137023332ab5',
     path: '/off-plan-dubai-fr-fr/',
@@ -94,7 +113,7 @@ export function buildRegionalReceiptClientCandidate(bytes, locale) {
               clearRegionalPending();
               completed = true;
               button.textContent = ${literal(profile.complete)}; button.dataset.complete = 'true';
-              showStatus(status, ${literal(profile.received)} + result.reference + ${literal(locale === 'fr-FR' ? '.' : '。')}, 'success');
+              showStatus(status, ${literal(profile.received)} + result.reference + ${literal(locale === 'zh-Hant-TW' ? '。' : '.')}, 'success');
             } catch (_) {
               showStatus(status, ${literal(profile.unconfirmed)}, 'error');
             } finally {

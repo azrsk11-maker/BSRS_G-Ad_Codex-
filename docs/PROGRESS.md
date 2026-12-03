@@ -1,3 +1,7 @@
+## Receipt recovery for the German and regional English pages · 3 December 2026
+
+The held extension adds exact child clients and scoped status recovery for German, English Germany, English France and English Taiwan behind a separate opt-in. The original two regional clients and UAE scope remain unchanged. The default reader and Ads-only consent settings are preserved. India English still uses the same signed landing and campaign fields and capture context as UAE. It needs native alias evidence before recovery can distinguish them. [Review and rollback files](../tools/staging-lab/README.md#regional-receipt-status)
+
 ## Country-specific off-plan receipt recovery review · 3 December 2026
 
 The untouched French route reproduced a duplicate when an enquiry was resubmitted from a fresh page after the first response was lost. The held regional sidecar binds the proof to the existing country session and exact route, and checks stored capture ownership before a receiver status lookup. The normal version-1 intake and UAE canonical recovery are unchanged. Regional browser and hosted acceptance remain separate. [Regional receipt contract](../tools/staging-lab/README.md#regional-receipt-status)
