@@ -28,6 +28,23 @@ The custodian reviews the opening snapshot for complete coverage at Dubai midnig
 
 The result reports the opening case count, the number first attempted during the selected day, and the balance at close. It measures the first-attempt queue for earlier enquiries. A full case-disposition backlog, accountable follow-up and measured capacity require their own operating evidence.
 
+### First rollback with an unlinked pending capture
+
+If a receiver commits before WordPress gets its acknowledgement, the first rollback can leave the WordPress capture pending after the Marketing email arrives. Use the original request UUID to locate the receiver row. Search the Marketing inbox for that row's lead and event IDs. Get the scoped records through the existing authorized custody before comparing them. Preserve the original receipt during reconciliation.
+
+```text
+python3 -B tools/release-control/first_rollback_delivery.py SNAPSHOT_JSON SNAPSHOT_SHA256
+```
+
+Use schema `bsre-first-rollback-delivery-v1` with these exact fields. Keep this input private.
+
+- `observed_at_utc` marks the end of the observed range. Timestamps use UTC seconds or UTC milliseconds.
+- `capture` includes `request_id`, `state`, `delivery_pending`, `lead_id` and `event_id`. This check expects `STAGED`, integer `1` and blank receipt IDs.
+- `lead_sheet` contains the scoped rows. Each includes `request_id`, `lead_id`, `event_id` and the literal `accepted_at_utc` stored by the receiver.
+- `marketing_inbox` contains the scoped inbox observations. Each includes `lead_id`, `event_id`, the literal `accepted_at_utc` in the receipt, an opaque `message_ref` and `observed_at_utc`. A sender-side `SENT` state alone supplies no inbox record.
+
+The CLI checks the supplied snapshot's SHA-256 and reports counts and a status. Exit code `0` confirms one matching triple of lead ID, event ID and acceptance time. Exit code `3` holds absent, duplicate or conflicting evidence. Exit code `2` rejects an invalid snapshot. The comparison supplies no authority to re-enter the enquiry, update a capture, enable measurement or release Ads. It verifies the supplied receipts only. Actual coverage and custody belong to the operator.
+
 ## Original four-campaign release packet
 
 The packet below covers the original AED2,000 average daily UAE portfolio. The later AED2,500 off-plan plan uses its separate [Ads account readback](../offplan-lead-first/README.md#read-only-ads-account-settings-verification) and [hosted route checks](../offplan-lead-first/README.md#hosted-native-route-readback).
