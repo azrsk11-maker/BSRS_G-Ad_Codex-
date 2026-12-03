@@ -260,7 +260,9 @@ class AuthorityEvidenceTests(unittest.TestCase):
             (self.documents["ads_staged"], "latest_readback_utc"),
             (self.documents["ads_destinations"], "latest_ad_readback_utc"),
             (self.documents["ads_schedule"]["weekly_detail_evidence"], "captured_at_utc"),
+            (self.ads, "schedule_search_observed_at_utc"),
         )
+        self.ads["schedule_search_observed_at_utc"] = self.authority["observed_at_utc"]
         self.ads["latest_readback_utc"] = "2026-11-30 06:45:00 UTC"
         for receipt, time_key in cases:
             with self.subTest(receipt=time_key):
