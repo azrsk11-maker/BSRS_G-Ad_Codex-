@@ -1,5 +1,5 @@
 <?php
-/** Store, render and undo exact community or project drafts inside a fresh SQLite WordPress fixture. */
+/** Store, render and undo exact buyer guide drafts inside a fresh SQLite WordPress fixture. */
 if (!in_array($argc, [7, 9, 11], true) || PHP_SAPI !== 'cli') {
     throw new RuntimeException('Pass stock core, SQLite driver, private input root, empty scratch, manifest and its SHA-256. See audit handover for optional WXR arguments.');
 }
@@ -52,10 +52,10 @@ function verifyDraftExchange(string $xml, array $guides, string $parentSlug): vo
     verify(count($seen) === count($guides), 'WXR is missing reviewed drafts.');
 }
 
-function scopeBody(string $root, string $relative, string $pin, ?string $projectId): string {
-    $directory = $projectId === null
-        ? '(?!(?i:PROJECT-[0-9]{3})/DRAFT\.)[a-zA-Z0-9-]+/(?:COMMUNITY-[0-9]{3}/)?'
-        : '(?:[a-zA-Z0-9-]+/)?' . preg_quote($projectId, '~') . '/';
+function scopeBody(string $root, string $relative, string $pin, ?string $briefId): string {
+    $directory = $briefId === null
+        ? '(?!(?i:(?:PROJECT|OFF-PLAN)-[0-9]{3})/DRAFT\.)[a-zA-Z0-9-]+/(?:COMMUNITY-[0-9]{3}/)?'
+        : '(?:[a-zA-Z0-9-]+/)?' . preg_quote($briefId, '~') . '/';
     verify((bool) preg_match('~^' . $directory . 'DRAFT\.private\.html$~D', $relative), 'Invalid guide body path.');
     $path = realpath($root . DIRECTORY_SEPARATOR . $relative);
     verify($path !== false && is_file($path) && str_starts_with($path, $root . DIRECTORY_SEPARATOR),
@@ -89,14 +89,18 @@ if ($mode === 'wxr-export') {
     exact($argv[10], 'd1b4d5c516351a5433fd98a58e1ff965c7822048d63de38840b6c7c506f422a6');
 }
 $manifest = json_decode(exact($manifestFile, $manifestPin), true, 20, JSON_THROW_ON_ERROR);
+$guideScopes = [
+    'bsre-isolated-guide-editor-v1' => ['communities', '/^COMMUNITY-[0-9]{3}$/D'],
+    'bsre-isolated-project-editor-v1' => ['projects', '/^PROJECT-(?!000)[0-9]{3}$/D'],
+    'bsre-isolated-off-plan-editor-v1' => ['investment', '/^OFF-PLAN-(?!000)[0-9]{3}$/D'],
+];
 verify(is_array($manifest) && count($manifest) === 2 &&
-    in_array($manifest['schema'] ?? null, ['bsre-isolated-guide-editor-v1', 'bsre-isolated-project-editor-v1'], true) &&
+    is_string($manifest['schema'] ?? null) && isset($guideScopes[$manifest['schema']]) &&
     is_array($manifest['subjects'] ?? null) && count($manifest['subjects']) > 0 &&
     count($manifest['subjects']) <= 300, 'Invalid guide manifest.');
 
-$isProject = $manifest['schema'] === 'bsre-isolated-project-editor-v1';
-$parentSlug = $isProject ? 'projects' : 'communities';
-$briefPattern = $isProject ? '/^PROJECT-(?!000)[0-9]{3}$/D' : '/^COMMUNITY-[0-9]{3}$/D';
+[$parentSlug, $briefPattern] = $guideScopes[$manifest['schema']];
+$isCommunity = $parentSlug === 'communities';
 $routePattern = '~^/' . $parentSlug . '/[a-z0-9-]+/$~D';
 $stageCtas = ['/enquire/resale/', '/enquire/off-plan/'];
 $allowedPublishers = ['nshama.ae', 'nshamacommunity.ae', 'rta.ae'];
@@ -107,8 +111,8 @@ foreach ($manifest['subjects'] as $id => $row) {
         is_string($row['body_path'] ?? null) && is_string($row['body_sha256'] ?? null) &&
         is_array($row['links'] ?? null) && array_is_list($row['links']) && $row['links'] !== [],
         'Invalid guide subject or route.');
-    verify(!$isProject || $row['links'] === ['https://blackswanrealestate.ae/enquire/off-plan/'],
-        'Project drafts must have the exact reviewed off-plan enquiry link.');
+    verify($isCommunity || $row['links'] === ['https://blackswanrealestate.ae/enquire/off-plan/'],
+        ($parentSlug === 'investment' ? 'Off-plan' : 'Project') . ' drafts must have the exact reviewed off-plan enquiry link.');
     verify(!isset($routes[$row['route']]), 'Guide routes must be unique.');
     $routes[$row['route']] = true;
     $ctas = [];
@@ -125,7 +129,7 @@ foreach ($manifest['subjects'] as $id => $row) {
             parse_url($link, PHP_URL_USER) === null, 'Unexpected guide link.');
     }
     verify($ctas !== [] && count($ctas) === count(array_unique($ctas)), 'Unexpected stage enquiry links.');
-    $body = scopeBody($input, $row['body_path'], $row['body_sha256'], $isProject ? $id : null);
+    $body = scopeBody($input, $row['body_path'], $row['body_sha256'], $isCommunity ? null : $id);
     verify(!preg_match('/<\s*(script|iframe|form|img|style|input|button)\b|\bon\w+=/i', $body),
         'Unexpected active or non-editorial markup.');
     $guides[$id] = $row + ['body' => $body, 'stage_ctas' => count($ctas)];
