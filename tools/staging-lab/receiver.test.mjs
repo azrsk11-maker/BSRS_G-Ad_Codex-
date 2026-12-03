@@ -4,6 +4,8 @@ import {lab} from './receiver-lab.mjs';
 import {createHmac} from 'node:crypto';
 import {spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
+import {readFileSync} from 'node:fs';
+import {deriveStaleAttemptReceiver} from './derive-receiver-stale-attempt.mjs';
 
 test('bridge snapshot observes queued and sent records without processing mail',()=>{
   const body=JSON.stringify(lab().payload());
@@ -34,6 +36,64 @@ test('provider exception after potential delivery stays AMBIGUOUS until reconcil
 test('stale SENDING is quarantined and confirmed-not-sent can be retried',()=>{const l=lab(),a=l.post(l.payload());l.rows[1][6]='SENDING';l.rows[1][25]=new Date(Date.now()-901000).toISOString();l.context.processLeadOutbox();assert.equal(l.rows[1][6],'AMBIGUOUS');assert.equal(l.mail.length,0);l.context.reconcileLeadEmail(a.lead_id,'confirmed_not_sent');l.context.processLeadOutbox();assert.equal(l.rows[1][6],'SENT');assert.equal(l.mail.length,1);});
 test('duplicate stored identities require reconciliation rather than overwrite',()=>{const l=lab(),p=l.payload();l.post(p);l.rows.push([...l.rows[1]]);assert.equal(l.post(p).code,'DUPLICATE_ROWS_RECONCILE');assert.equal(l.rows.length,3);});
 test('post-send commit failure is ambiguous and never blindly retried',()=>{const l=lab();l.post(l.payload());const flush=l.context.SpreadsheetApp.flush;let calls=0;l.context.SpreadsheetApp.flush=()=>{if(++calls===2)throw Error('synthetic post-send commit failure');return flush();};l.context.processLeadOutbox();assert.equal(l.rows[1][6],'AMBIGUOUS');assert.equal(l.mail.length,1);l.context.processLeadOutbox();assert.equal(l.mail.length,1);});
+
+const versionTwo = readFileSync(new URL('./fixtures/receiver-v2/Code.gs', import.meta.url));
+
+test('stale attempt candidate refuses a changed receiver source', () => {
+  assert.throws(() => deriveStaleAttemptReceiver(Buffer.concat([versionTwo, Buffer.from('\n')])),
+    /Expected the exact Version 2 receiver/);
+});
+
+test('invalid SENDING timestamps are quarantined while a separate enquiry can be sent', () => {
+  const candidate = deriveStaleAttemptReceiver(versionTwo);
+  for (const timestamp of ['', 'not-a-timestamp', new Date(Date.now() + 3600000).toISOString()]) {
+    const fixture = lab(candidate);
+    const needsReview = fixture.post(fixture.payload());
+    const healthy = fixture.post(fixture.payload());
+    fixture.rows[1][6] = 'SENDING';
+    fixture.rows[1][7] = 1;
+    fixture.rows[1][25] = timestamp;
+
+    fixture.context.processLeadOutbox();
+    assert.equal(fixture.rows[1][6], 'AMBIGUOUS');
+    assert.equal(fixture.rows[1][7], 1);
+    assert.equal(fixture.rows[1][9], 'STALE_SEND_RECONCILE');
+    assert.equal(fixture.rows[2][6], 'SENT');
+    assert.equal(fixture.mail.length, 1);
+    assert.ok(fixture.mail[0].body.startsWith(`Lead ID: ${healthy.lead_id}\n`));
+
+    fixture.context.processLeadOutbox();
+    assert.equal(fixture.mail.length, 1);
+    assert.throws(() => fixture.context.reconcileLeadEmail(needsReview.lead_id, 'uncertain'),
+      /RECONCILIATION_REQUIRED/);
+    fixture.context.reconcileLeadEmail(needsReview.lead_id, 'confirmed_sent');
+    fixture.context.processLeadOutbox();
+    assert.equal(fixture.rows[1][6], 'SENT');
+    assert.equal(fixture.mail.length, 1);
+  }
+});
+
+test('stale attempt recovery keeps recent sends and requires confirmation before requeue', () => {
+  const fixture = lab(deriveStaleAttemptReceiver(versionTwo));
+  const accepted = fixture.post(fixture.payload());
+  fixture.rows[1][6] = 'SENDING';
+  fixture.rows[1][7] = 1;
+  fixture.rows[1][25] = new Date(Date.now() - 60000).toISOString();
+  fixture.context.processLeadOutbox();
+  assert.equal(fixture.rows[1][6], 'SENDING');
+  assert.equal(fixture.mail.length, 0);
+
+  fixture.rows[1][25] = new Date(Date.now() - 901000).toISOString();
+  fixture.context.processLeadOutbox();
+  assert.equal(fixture.rows[1][6], 'AMBIGUOUS');
+  assert.equal(fixture.mail.length, 0);
+  fixture.context.reconcileLeadEmail(accepted.lead_id, 'confirmed_not_sent');
+  fixture.context.processLeadOutbox();
+  fixture.context.processLeadOutbox();
+  assert.equal(fixture.rows[1][6], 'SENT');
+  assert.equal(fixture.rows[1][7], 2);
+  assert.equal(fixture.mail.length, 1);
+});
 
 
 // Synthetic source-derived receiver coverage, not real Sheet/email durability.
