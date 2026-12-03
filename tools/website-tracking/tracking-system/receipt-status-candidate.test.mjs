@@ -31,6 +31,7 @@ test('receiver status candidate pins its source and keeps the original fixture i
   assert.throws(() => buildReceiptStatusCandidate(Buffer.concat([original, Buffer.from('\n')])), /SOURCE_CHANGED/);
   assert.equal(createHash('sha256').update(original).digest('hex'), '6669cb28e5267a49e061427b736cdbdbad87bee6cbb946e99483d9439f61fa38');
   assert.equal(createHash('sha256').update(readFileSync(new URL('../../staging-lab/fixtures/receiver-v2/Code.gs', import.meta.url))).digest('hex'), createHash('sha256').update(original).digest('hex'));
+  assert.equal(createHash('sha256').update(candidate).digest('hex'), '27a0aac2b0af3c65c52748b89f9573c85d6dd457736424cf1142733e83a91b50');
 });
 
 test('derived receiver preserves wire-v1 lead handling, 26 columns and retry identity', () => {
@@ -52,6 +53,48 @@ test('authenticated status returns the existing receipt without writes or privat
     lead_id: accepted.lead_id, event_id: accepted.event_id});
   assert.equal(state(fixture), before);
   assert.equal(fixture.mail.length, 0);
+});
+
+test('lost acknowledgment recovery preserves intake identity through an ambiguous mail attempt', () => {
+  const combined = Buffer.from(buildReceiptStatusCandidate(original, {quarantineInvalidAttempts: true}));
+  for (const timestamp of ['not-a-timestamp', new Date(Date.now() + 3600000).toISOString()]) {
+    const fixture = lab(combined);
+    const request = fixture.payload();
+    fixture.failFlush();
+    assert.equal(fixture.post(request).code, 'ACCEPTANCE_UNCERTAIN_RETRY_SAME_ID');
+    const row = fixture.rows[1];
+    const originalReceipt = {status: 'ACCEPTED', request_id: request.request_id, lead_id: row[1], event_id: row[2]};
+    row[6] = 'SENDING';
+    row[7] = 1;
+    row[25] = timestamp;
+
+    const inFlight = state(fixture);
+    assert.deepEqual(lookup(fixture, request.request_id), originalReceipt);
+    assert.equal(state(fixture), inFlight);
+    fixture.context.processLeadOutbox();
+    fixture.context.processLeadOutbox();
+    assert.equal(fixture.rows[1][6], 'AMBIGUOUS');
+    assert.equal(fixture.rows[1][7], 1);
+    assert.equal(fixture.rows[1][9], 'STALE_SEND_RECONCILE');
+    assert.equal(fixture.mail.length, 0);
+    assert.equal(fixture.rows.length, 2);
+
+    const awaitingReview = state(fixture);
+    assert.deepEqual(lookup(fixture, request.request_id), originalReceipt);
+    assert.equal(state(fixture), awaitingReview);
+    fixture.context.reconcileLeadEmail(originalReceipt.lead_id, 'confirmed_not_sent');
+    assert.equal(fixture.rows[1][6], 'QUEUED');
+    assert.equal(fixture.rows[1][7], 1);
+    assert.equal(fixture.mail.length, 0);
+    fixture.context.processLeadOutbox();
+    fixture.context.processLeadOutbox();
+    assert.equal(fixture.rows[1][6], 'SENT');
+    assert.equal(fixture.rows[1][7], 2);
+    assert.equal(fixture.mail.length, 1);
+    assert.ok(fixture.mail[0].body.startsWith(`Lead ID: ${originalReceipt.lead_id}\nEvent ID: ${originalReceipt.event_id}\n`));
+    assert.deepEqual(lookup(fixture, request.request_id), originalReceipt);
+    assert.equal(fixture.rows.length, 2);
+  }
 });
 
 test('status accepts the receiver normal form for trimmed text and attribution', () => {

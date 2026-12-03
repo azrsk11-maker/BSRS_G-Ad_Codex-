@@ -9,6 +9,7 @@ on:
       - 'tools/staging-lab/fixtures/bsre-enquiries/includes/presentation.php'
       - 'tools/staging-lab/fixtures/receiver-v2/Code.gs'
       - 'tools/staging-lab/receiver-lab.mjs'
+      - 'tools/staging-lab/derive-receiver-stale-attempt.mjs'
       - 'tools/website-tracking/tracking-system/bsre-uae-receipt-recovery.php'
       - 'tools/website-tracking/tracking-system/bsre-uae-receipt-recovery.test.php'
       - 'tools/website-tracking/tracking-system/build-reload-guard-candidate.mjs'
