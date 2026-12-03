@@ -1,3 +1,7 @@
+## International purchase keyword placement checks · 3 December 2026
+
+The paused-child verifier compares the 18 held Exact and Phrase purchase placements for Germany, France and India English with the digest-pinned private route review. The older shape check accepted a substitute literal under a matching group. The source comparison rejects that substitution and reports the verified count, while native group identity, Preview, approval and Apply remain separate. The private replay used synthetic group IDs because those parent campaigns still have no saved ad groups. A fresh read-only Google Ads check still shows the accepted-enquiry action as Misconfigured and no ads running.
+
 ## Website-only independent review evidence · 3 December 2026
 
 The offline PR #93 check verifies the exact original head, base and review opinion, binds reviewer authority by stable account ID and recognizes acknowledgement of the private website package. The separately bracketed native PR read again returned zero reviews on the exact head. Hosted cutover, independent approval and release authorization remain open.
