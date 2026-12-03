@@ -20,6 +20,7 @@ from purchase_keyword_review import verify_reviewed_keywords
 
 
 SCHEMA = "bsre.offplan.native-paused-child-batch-scope.v1"
+RSA_REVIEW_SCHEMA = "bsre.offplan.paused-rsa-copy-review.v1"
 SHAPE_MATCHED = "MATCHED_PAUSED_CHILD_CSV_SHAPE_ONLY"
 NATIVE_MATCHED = "MATCHED_PAUSED_CHILD_CSV_AND_NATIVE_SCOPE"
 CHILD_FIELDS = {"schema", "account_id", "campaign_or_ad_group_changes", "campaign_state", "captured_at_utc",
@@ -86,6 +87,62 @@ def check_creative(row, locale):
                 "RSA copy exceeds its field limit")
 
 
+def reviewed_rsa_assets(assets, *, minimum, maximum, limit, positions):
+    require(isinstance(assets, list) and minimum <= len(assets) <= maximum,
+            "Incorrect number of reviewed RSA assets")
+    texts, has_pins = [], False
+    for asset in assets:
+        exact_fields(asset, {"text", "pinned_field"}, "Expected exact reviewed RSA text and pin")
+        text = single_line(asset["text"])
+        require(units(text) <= limit, "Reviewed RSA copy exceeds its field limit")
+        position = asset["pinned_field"]
+        require(position is None or position in positions, "Invalid reviewed RSA asset position")
+        texts.append(text)
+        has_pins |= position is not None
+    require(len({canonical_text(text) for text in texts}) == len(texts), "Duplicate reviewed RSA asset")
+    return texts, has_pins
+
+
+def verify_reviewed_ads(rows, groups, review, review_sha256, account):
+    exact_fields(review, {"schema", "account_id", "status", "apply_authorized", "ads"},
+                 "Expected an exact held RSA copy review")
+    require(review["schema"] == RSA_REVIEW_SCHEMA and review["account_id"] == account
+            and review["status"] == "HOLD" and review["apply_authorized"] is False,
+            "RSA copy review must be held and belong to the Real Estate account")
+    ads = review["ads"]
+    require(isinstance(ads, list) and len(ads) == len(groups),
+            "Review must cover the complete staged RSA group scope")
+    group_by_locale = {group["locale"]: group for group in groups.values()}
+    csv_by_group = {row["Ad group ID"]: row for row in rows}
+    seen = set()
+    for ad in ads:
+        exact_fields(ad, {"country", "locale", "campaign_id", "ad_group_name", "final_url",
+                          "source_sha256", "headlines", "descriptions"}, "Incomplete reviewed RSA identity or copy")
+        locale = ad["locale"]
+        require(isinstance(locale, str) and locale in group_by_locale and locale not in seen,
+                "Duplicate or unexpected reviewed RSA locale")
+        seen.add(locale)
+        group = group_by_locale[locale]
+        row = csv_by_group[group["ad_group_id"]]
+        require(all(ad[key] == group[key] for key in ("country", "campaign_id", "ad_group_name"))
+                and ad["final_url"] == row["Final URL"] and valid_digest(ad["source_sha256"]),
+                "Reviewed RSA must bind the exact group, destination and source digest")
+        headlines, headline_pins = reviewed_rsa_assets(
+            ad["headlines"], minimum=3, maximum=len(HEADLINES), limit=30,
+            positions=("HEADLINE_1", "HEADLINE_2", "HEADLINE_3"),
+        )
+        descriptions, description_pins = reviewed_rsa_assets(
+            ad["descriptions"], minimum=2, maximum=len(DESCRIPTIONS), limit=90,
+            positions=("DESCRIPTION_1", "DESCRIPTION_2"),
+        )
+        require(not (headline_pins or description_pins),
+                "This paused RSA CSV cannot preserve the reviewed asset pinning")
+        for fields, texts in ((HEADLINES, headlines), (DESCRIPTIONS, descriptions)):
+            require([row[field] for field in fields] == texts + [""] * (len(fields) - len(texts)),
+                    "Paused RSA asset text or order differs from the exact copy review")
+    return {"rsa_copy_matches_review": True, "rsa_review_sha256": review_sha256.lower(), "reviewed_rsa_count": len(ads)}
+
+
 def check_native_readbacks(kind, groups, children, pins, not_before, now, account, parents, protected_groups):
     by_market = defaultdict(list)
     for row in groups:
@@ -134,10 +191,13 @@ def check_native_readbacks(kind, groups, children, pins, not_before, now, accoun
 
 def verify(raw, scope, kind, *, scope_sha256, children=None, children_sha256=None,
            account_readback=None, account_readback_sha256=None, not_before=None, now=None,
-           keyword_review=None, keyword_review_sha256=None):
+           keyword_review=None, keyword_review_sha256=None, rsa_review=None, rsa_review_sha256=None):
     require(kind in HEADERS and valid_digest(scope_sha256), "Expected a supported entity kind and scope pin")
     require((keyword_review is not None) == (keyword_review_sha256 is not None)
             and (keyword_review is None or kind == "keywords"), "Purchase review evidence applies only to keywords")
+    require((rsa_review is not None) == (rsa_review_sha256 is not None)
+            and (rsa_review is None or kind == "ads" and valid_digest(rsa_review_sha256)),
+            "An exact RSA review and its SHA-256 apply only to ads")
     require(0 < len(raw) <= MAX_BYTES, "Missing or oversized native CSV")
     plan, applied = read_plan()
     account = plan["account_id"]
@@ -150,6 +210,7 @@ def verify(raw, scope, kind, *, scope_sha256, children=None, children_sha256=Non
     require(next(reader, None) == list(header), "Unexpected columns or a campaign-only import")
     covered, keywords = set(), set()
     keyword_rows = []
+    rsa_rows = []
     matches = 0
     for cells in reader:
         require(len(cells) == len(header), "Incomplete or extra row columns")
@@ -172,6 +233,8 @@ def verify(raw, scope, kind, *, scope_sha256, children=None, children_sha256=Non
             require(key not in covered, "Duplicate group or responsive search ad row")
             if kind == "ads":
                 check_creative(row, allowed[key]["locale"])
+                if rsa_review is not None:
+                    rsa_rows.append(row)
         covered.add(key)
         matches += 1
     require(covered == allowed.keys(), "The CSV does not cover the complete reviewed group scope")
@@ -207,6 +270,9 @@ def verify(raw, scope, kind, *, scope_sha256, children=None, children_sha256=Non
         ))
         result.update({"status": NATIVE_MATCHED, "native_scope_verified": True,
                        "native_account_readback_sha256": {key: pin.lower() for key, pin in account_readback_sha256.items()}})
+    if rsa_review is not None:
+        require(result["native_scope_verified"], "Exact RSA review requires current native paused group readbacks")
+        result.update(verify_reviewed_ads(rsa_rows, allowed, rsa_review, rsa_review_sha256, account))
     return result
 
 
@@ -222,6 +288,8 @@ def main():
     parser.add_argument("--campaign-roster", nargs=2, metavar=("FILE", "SHA256"))
     parser.add_argument("--purchase-review", nargs=2, metavar=("FILE", "SHA256"),
                         help="compare the 18 paused purchase placements to the exact held review")
+    parser.add_argument("--rsa-review", nargs=2, metavar=("FILE", "SHA256"),
+                        help="check exact RSA group, ordered copy and pin requirements using current group readbacks")
     parser.add_argument("--not-before", metavar="YYYY-MM-DD HH:MM:SS UTC")
     args = parser.parse_args()
     try:
@@ -234,6 +302,11 @@ def main():
         if args.purchase_review is not None:
             review_path, review_pin = args.purchase_review
             review = pinned_capture(Path(review_path), review_pin)
+        rsa_review = rsa_review_pin = None
+        if args.rsa_review is not None:
+            rsa_review_path, rsa_review_pin = args.rsa_review
+            require(valid_digest(rsa_review_pin), "RSA review SHA-256 is invalid")
+            rsa_review = pinned_capture(Path(rsa_review_path), rsa_review_pin)
         children = pins = None
         account_readback = account_pins = None
         if args.children is not None:
@@ -253,7 +326,8 @@ def main():
         result = verify(raw, scope, args.kind, scope_sha256=args.scope_sha256, children=children,
                         children_sha256=pins, account_readback=account_readback,
                         account_readback_sha256=account_pins, not_before=args.not_before,
-                        keyword_review=review, keyword_review_sha256=review_pin)
+                        keyword_review=review, keyword_review_sha256=review_pin,
+                        rsa_review=rsa_review, rsa_review_sha256=rsa_review_pin)
     except (OSError, KeyError, TypeError, ValueError, csv.Error, RecursionError) as error:
         result = {"status": "HOLD", "reason": str(error), "native_scope_verified": False,
                   "import_readiness": "HOLD", "apply_authorized": False}

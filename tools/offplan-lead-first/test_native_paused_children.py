@@ -74,9 +74,130 @@ class PausedChildPreflightTest(TestCase):
                 "view": {"campaign_id": parent, "ad_group_statuses": list(AD_GROUP_STATUSES), "other_filters": []},
                 "view_total": len(ad_groups), "ad_groups": ad_groups}
 
-    def verify_current(self, kind, scope, rows, captures, *, not_before=WINDOW_START, now=NOW):
+    def verify_current(self, kind, scope, rows, captures, *, not_before=WINDOW_START, now=NOW, **evidence):
         return self.verify(kind, scope, rows, children=captures, children_sha256=dict.fromkeys(captures, "b" * 64),
-                           not_before=not_before, now=now)
+                           not_before=not_before, now=now, **evidence)
+
+    def rsa_review(self, scope, rows):
+        review = {"schema": check.RSA_REVIEW_SCHEMA, "account_id": self.account,
+                  "status": "HOLD", "apply_authorized": False, "ads": []}
+        for group, row in zip(scope["groups"], rows):
+            ad = {key: group[key] for key in ("country", "locale", "campaign_id", "ad_group_name")}
+            ad.update(final_url=row["Final URL"], source_sha256="c" * 64)
+            for key, fields in (("headlines", check.HEADLINES), ("descriptions", check.DESCRIPTIONS)):
+                ad[key] = [{"text": row[field], "pinned_field": None} for field in fields if row[field]]
+            review["ads"].append(ad)
+        return review
+
+    def test_exact_rsa_copy_match_preserves_unapproved_status(self):
+        scope, rows = self.fixture("ads")
+        result = self.verify_current(
+            "ads", scope, rows, {"DE": self.capture("ads", scope)}, rsa_review=self.rsa_review(scope, rows),
+            rsa_review_sha256="d" * 64,
+        )
+        self.assertEqual(result["reviewed_rsa_count"], 2)
+        self.assertTrue(result["rsa_copy_matches_review"])
+        self.assertEqual(result["rsa_review_sha256"], "d" * 64)
+        self.assertTrue(result["native_scope_verified"])
+        self.assertEqual(result["import_readiness"], "HOLD")
+        for flag in ("keyword_and_creative_approval_verified", "apply_authorized",
+                     "hosted_destinations_verified", "provider_preview_verified"):
+            self.assertFalse(result[flag])
+
+    def test_exact_rsa_copy_rejects_shape_valid_substitution_reordering_and_crossed_copy(self):
+        scope, rows = self.fixture("ads")
+        rows[1]["Headline 1"] = "Synthetic headline two DE"
+        review = self.rsa_review(scope, rows)
+        captures = {"DE": self.capture("ads", scope)}
+        self.assertEqual(len(rows[0]["Headline 1"]), len("Synthetic headline zzz"))
+        for example in ("same-length headline", "reordered descriptions", "copy from other locale", "extra asset"):
+            with self.subTest(example=example):
+                changed = deepcopy(rows)
+                if example == "same-length headline":
+                    changed[0]["Headline 1"] = "Synthetic headline zzz"
+                elif example == "reordered descriptions":
+                    changed[0]["Description"], changed[0]["Description 2"] = (
+                        changed[0]["Description 2"], changed[0]["Description"])
+                elif example == "copy from other locale":
+                    changed[0]["Headline 1"], changed[1]["Headline 1"] = (
+                        changed[1]["Headline 1"], changed[0]["Headline 1"])
+                else:
+                    changed[0]["Headline 4"] = "Unreviewed fourth headline"
+                historical = self.verify_current("ads", scope, changed, captures)
+                self.assertEqual(historical["status"], check.NATIVE_MATCHED)
+                self.assertNotIn("rsa_copy_matches_review", historical)
+                with self.assertRaisesRegex(ValueError, "asset text or order"):
+                    self.verify_current("ads", scope, changed, captures, rsa_review=review,
+                                        rsa_review_sha256="d" * 64)
+
+    def test_exact_rsa_copy_holds_pin_loss_and_invalid_positions(self):
+        scope, rows = self.fixture("ads")
+        captures = {"DE": self.capture("ads", scope)}
+        for asset_type, pin, reason in (
+            ("headlines", "HEADLINE_1", "cannot preserve"),
+            ("descriptions", "DESCRIPTION_1", "cannot preserve"),
+            ("descriptions", "HEADLINE_1", "Invalid reviewed RSA asset position"),
+            ("headlines", "", "Invalid reviewed RSA asset position"),
+        ):
+            with self.subTest(asset_type=asset_type, pin=pin):
+                review = self.rsa_review(scope, rows)
+                review["ads"][0][asset_type][0]["pinned_field"] = pin
+                with self.assertRaisesRegex(ValueError, reason):
+                    self.verify_current("ads", scope, rows, captures, rsa_review=review,
+                                        rsa_review_sha256="d" * 64)
+
+    def test_exact_rsa_copy_requires_complete_review_and_observed_native_ids(self):
+        scope, rows = self.fixture("ads")
+        review = self.rsa_review(scope, rows)
+        evidence = {"rsa_review": review, "rsa_review_sha256": "d" * 64}
+        with self.assertRaisesRegex(ValueError, "requires current native paused group readbacks"):
+            self.verify("ads", scope, rows, **evidence)
+        empty = dict(self.capture("ads", scope), ad_groups=[], view_total=0)
+        with self.assertRaisesRegex(ValueError, "approved off-plan group is missing"):
+            self.verify_current("ads", scope, rows, {"DE": empty}, **evidence)
+        missing_id = deepcopy(scope)
+        missing_id["groups"][0]["ad_group_id"] = None
+        with self.assertRaisesRegex(ValueError, "saved numeric group ID"):
+            self.verify("ads", missing_id, rows, **evidence)
+        captures = {"DE": self.capture("ads", scope)}
+        for changes, reason in (
+            ({"ads": review["ads"][:1]}, "complete staged RSA group scope"),
+            ({"ads": review["ads"][:1] * 2}, "Duplicate or unexpected reviewed RSA locale"),
+            ({"account_id": "111-111-1111"}, "Real Estate account"),
+            ({"apply_authorized": True}, "must be held"),
+        ):
+            with self.subTest(changes=list(changes)), self.assertRaisesRegex(ValueError, reason):
+                self.verify_current("ads", scope, rows, captures, rsa_review=dict(review, **changes),
+                                    rsa_review_sha256="d" * 64)
+        for changes in ({"ad_group_name": scope["groups"][1]["ad_group_name"]},
+                        {"final_url": rows[1]["Final URL"]}, {"source_sha256": "no digest"}):
+            with self.subTest(changes=list(changes)), self.assertRaisesRegex(ValueError, "bind the exact group"):
+                changed = deepcopy(review)
+                changed["ads"][0].update(changes)
+                self.verify_current("ads", scope, rows, captures, rsa_review=changed, rsa_review_sha256="d" * 64)
+
+    def test_cli_checks_exact_rsa_review_bytes(self):
+        scope, rows = self.fixture("ads")
+        documents = {"batch.csv": self.encode("ads", rows), "scope.json": json.dumps(scope).encode(),
+                     "children.json": json.dumps(self.capture("ads", scope)).encode(),
+                     "rsa-review.json": json.dumps(self.rsa_review(scope, rows)).encode()}
+        with TemporaryDirectory() as root, patch.object(check, "datetime") as clock:
+            clock.now.return_value = NOW
+            for name, data in documents.items():
+                (Path(root) / name).write_bytes(data)
+            batch, saved_scope, capture, review = ([str(Path(root) / name), sha256(data).hexdigest()]
+                                                  for name, data in documents.items())
+            args = ["check", "ads", *batch, *saved_scope, "--children", "DE", *capture,
+                    "--not-before", WINDOW_START, "--rsa-review", *review]
+            with patch("sys.argv", args), redirect_stdout(StringIO()) as output:
+                self.assertEqual(check.main(), 0)
+            self.assertTrue(json.loads(output.getvalue())["rsa_copy_matches_review"])
+            Path(review[0]).write_bytes(documents["rsa-review.json"] + b" ")
+            with patch("sys.argv", args), redirect_stdout(StringIO()) as output:
+                self.assertEqual(check.main(), 1)
+            result = json.loads(output.getvalue())
+            self.assertIn("SHA-256 mismatch", result["reason"])
+            self.assertFalse(result["apply_authorized"])
 
     def test_each_supported_entity_checks_every_explicit_pause(self):
         for kind in check.HEADERS:
