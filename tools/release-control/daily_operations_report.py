@@ -3,13 +3,15 @@
 import argparse
 from datetime import date, datetime, time, timedelta, timezone
 import json
+import os
 from pathlib import Path
 import re
+import sys
 
 from contact_outcomes import summarize_contact_events
 from daily_delivery import summarize_delivery
 from release_packet import instant, load_json
-from staff_timing import DUBAI
+from staff_timing import DUBAI, TARGET_SECONDS
 
 
 REVIEW_SCHEMA = "bsre-daily-lead-operations-review-v1"
@@ -17,6 +19,8 @@ REPORT_SCHEMA = "bsre-daily-lead-operations-report-v1"
 BACKLOG_REVIEW_SCHEMA = "bsre-daily-lead-operations-review-v2"
 BACKLOG_REPORT_SCHEMA = "bsre-daily-lead-operations-report-v2"
 BACKLOG_SECTION = "opening_backlog"
+HANDOVER_SECTION = "private_first_attempt_handover"
+HANDOVER_SCHEMA = "bsre-private-first-attempt-handover-v1"
 SECTIONS = ("intake", "contacts", "delivery")
 REVIEW_FIELDS = {
     "schema", "scope", "approval_ref", "source_ref", "dubai_date",
@@ -88,20 +92,23 @@ def intake_cases(rows, start, end):
     return cases
 
 
-def summarize_opening_backlog(projection, day_cases, start, end, as_of_utc):
+def summarize_opening_backlog(projection, day_cases, start, end, as_of_utc, *, pending_at=None):
     require(exact_fields(projection, {"cases", "contacts"}))
     prior = intake_cases(projection["cases"], None, start)
     day_events = {row["accepted_event_key"] for row in day_cases.values()}
     require(prior.keys().isdisjoint(day_cases))
     require(all(row["accepted_event_key"] not in day_events for row in prior.values()))
-    summary = summarize_contact_events(prior, projection["contacts"], as_of_utc, occurred_in=(start, end))
+    summary = summarize_contact_events(
+        prior, projection["contacts"], as_of_utc, occurred_in=(start, end), pending_at=pending_at,
+    )
     opening = summary["eligible_case_count"]
     remaining = summary["first_attempt_timing"]["missing_first_attempt_count"]
-    return {
+    counts = {
         "opening_cases_awaiting_first_attempt": opening,
         "opening_cases_first_attempted_in_day": opening - remaining,
         "opening_cases_still_awaiting_first_attempt_at_close": remaining,
     }
+    return counts, projection["contacts"], summary.get("pending_for_handover")
 
 
 def contact_sources_conflict(day_contacts, prior_contacts):
@@ -136,10 +143,17 @@ def utc_text(value):
 
 
 def daily_operations_report(review_path, approved_review_sha256, *, intake, contacts=None, delivery=None,
-                            opening_backlog=None, now_utc):
+                            opening_backlog=None, now_utc, include_handover=False):
     """Approval and source completeness are established by the authorized operator."""
     result = empty_result()
     holds = result["holds"]
+    handover = None
+    if include_handover:
+        handover = {
+            "schema": HANDOVER_SCHEMA, "status": "HOLD",
+            "review_sha256": None, "at_utc": None, "cases": None,
+        }
+        result[HANDOVER_SECTION] = handover
     try:
         review, (start, end) = read_review(review_path, approved_review_sha256, now_utc)
     except (OSError, TypeError, ValueError, OverflowError, RecursionError):
@@ -153,6 +167,9 @@ def daily_operations_report(review_path, approved_review_sha256, *, intake, cont
     if include_backlog:
         result["schema"] = BACKLOG_REPORT_SCHEMA
         result["counts"][BACKLOG_SECTION] = None
+    pending_at = end if handover is not None and include_backlog else None
+    if handover is not None:
+        handover.update(review_sha256=approved_review_sha256, at_utc=utc_text(end))
     as_of_utc = review["evidence_as_of_utc"]
     result["review_sha256"] = approved_review_sha256
     result["window"] = {
@@ -166,8 +183,10 @@ def daily_operations_report(review_path, approved_review_sha256, *, intake, cont
         return result
 
     day_contacts = resolve_source("contacts", sources["contacts"], contacts, holds,
-                                  lambda rows: (summarize_contact_events(cases, rows, as_of_utc), rows))
+                                  lambda rows: (summarize_contact_events(cases, rows, as_of_utc,
+                                                                         pending_at=pending_at), rows))
     contact_counts, contact_rows = day_contacts if day_contacts is not None else (None, ())
+    day_queue = contact_counts.pop("pending_for_handover", None) if contact_counts is not None else None
     counts = {
         "intake": {"accepted_enquiries": sum(not row["is_test"] for row in cases.values())},
         "contacts": contact_counts,
@@ -177,15 +196,22 @@ def daily_operations_report(review_path, approved_review_sha256, *, intake, cont
     if include_backlog:
         backlog = resolve_source(
             BACKLOG_SECTION, sources[BACKLOG_SECTION], opening_backlog, holds,
-            lambda projection: (summarize_opening_backlog(projection, cases, start, end, as_of_utc),
-                                projection["contacts"]),
+            lambda projection: summarize_opening_backlog(projection, cases, start, end, as_of_utc,
+                                                           pending_at=pending_at),
         )
-        backlog_counts, backlog_contacts = backlog if backlog is not None else (None, ())
+        backlog_counts, backlog_contacts, backlog_queue = backlog if backlog is not None else (None, (), None)
         counts[BACKLOG_SECTION] = backlog_counts
         if contact_sources_conflict(contact_rows, backlog_contacts):
             for section in ("contacts", BACKLOG_SECTION):
                 counts[section] = None
                 holds[section] = "CROSS_SOURCE_CONTACT_IDENTITY_CONFLICT"
+        elif pending_at is not None and day_queue is not None and backlog_queue is not None:
+            queue = [
+                {"case_key": key, "staffed_seconds_elapsed": elapsed, "overdue": elapsed > TARGET_SECONDS}
+                for _, key, elapsed in sorted(day_queue + backlog_queue)
+            ]
+            handover.update(status="SYNTHETIC_FIXTURE_ONLY" if review["scope"] == "fixture" else "REVIEWED_OFFLINE",
+                            cases=queue)
     if review["scope"] == "fixture":
         result.update(status="SYNTHETIC_FIXTURE_ONLY", fixture_counts=counts)
     else:
@@ -202,14 +228,27 @@ def main():
     parser.add_argument("--contacts", type=Path)
     parser.add_argument("--delivery", type=Path)
     parser.add_argument("--opening-backlog", type=Path)
+    parser.add_argument("--private-handover-output", type=Path, help="Create a new private first-attempt queue file")
     parser.add_argument("--now-utc", required=True)
     args = parser.parse_args()
     report = daily_operations_report(
         args.review, args.approved_review_sha256, intake=args.intake, contacts=args.contacts,
         delivery=args.delivery, opening_backlog=args.opening_backlog, now_utc=args.now_utc,
+        include_handover=args.private_handover_output is not None,
     )
+    held = bool(report["holds"])
+    if args.private_handover_output is not None:
+        handover = report.pop(HANDOVER_SECTION)
+        held |= handover["status"] == "HOLD"
+        try:
+            writable = os.open(args.private_handover_output, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+            with os.fdopen(writable, "w", encoding="utf-8", newline="\n") as output:
+                output.write(json.dumps(handover, sort_keys=True) + "\n")
+        except OSError:
+            print("PRIVATE_HANDOVER_OUTPUT_UNAVAILABLE", file=sys.stderr)
+            return 2
     print(json.dumps(report, sort_keys=True))
-    return 3 if report["holds"] else 0
+    return 3 if held else 0
 
 
 if __name__ == "__main__":

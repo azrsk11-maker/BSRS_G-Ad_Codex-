@@ -1,3 +1,7 @@
+## Private first-attempt handover · 3 December 2026
+
+Daily reporting can now save a private queue joining the reviewed opening backlog and that day’s intake. Staff can identify each unattempted case at Dubai-day close and whether it exceeded the 30-minute staffed target. The aggregate report retains its current format. The queue holds on incomplete or conflicting contact evidence. The first operating handover and measured 345-enquiry staffing capacity still require actual staff evidence. [Operator workflow](../tools/release-control/README.md#private-queue-at-the-dubai-day-close)
+
 ## Replay of original Ads transport evidence · 3 December 2026
 
 Prelaunch checks, consent-only diagnostics and archived paid reviews now replay each applicable route’s original sanitized browser capture. The checker holds missing, cached or mismatched captures and still requires separate browser observations for consent, overrides and event counters. Synthetic tests exercise the replay and its failure cases. Live browser capture remains pending. [Evidence procedure](../tools/offplan-lead-first/README.md#current-off-plan-release-review)

@@ -28,6 +28,14 @@ The custodian reviews the opening snapshot for complete coverage at Dubai midnig
 
 The result reports the opening case count, the number first attempted during the selected day, and the balance at close. It measures the first-attempt queue for earlier enquiries. A full case-disposition backlog, accountable follow-up and measured capacity require their own operating evidence.
 
+## Private queue at the Dubai-day close
+
+Add `--private-handover-output PRIVATE_DIRECTORY/first-attempt.json` to a version 2 run to create a separate staff handover. Use a new file in an access-controlled directory outside the repository. The normal stdout report continues to emit aggregates. The command exits 2 if it cannot create the private file and exits 3 when the queue or another requested report section is held.
+
+The queue lists opaque case keys for both the opening backlog and the selected day’s intake, oldest first. Each row gives staffed seconds elapsed and whether that exceeds the 30-minute target. Only evidenced human attempts before Dubai-day close clear cases. Attempts after that boundary may still appear in the aggregate report through its review cutoff. TEST cases are excluded, and inbound conversations, browser clicks and automated acknowledgments leave cases in the queue.
+
+The private file records the review digest and exact exclusive close in `at_utc`. When intake, contact or opening evidence is incomplete or conflicts, `cases` is null. An empty reviewed list means zero pending cases in those complete sources at close. Delivery has its own evidence and holds. This queue does not establish current status after the cutoff or track contact disposition after the first attempt.
+
 ## Original four-campaign release packet
 
 The packet below covers the original AED2,000 average daily UAE portfolio. The later AED2,500 off-plan plan uses its separate [Ads account readback](../offplan-lead-first/README.md#read-only-ads-account-settings-verification) and [hosted route checks](../offplan-lead-first/README.md#hosted-native-route-readback).
