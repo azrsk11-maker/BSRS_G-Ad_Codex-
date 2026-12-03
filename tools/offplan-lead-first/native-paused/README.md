@@ -64,3 +64,16 @@ Repeat `--children MARKET FILE SHA256` for each other selected market. Save the 
 Keep the original complete staged child files alongside the receipt. A new serving or rollback check requires the staged capture digest and the same unreviewed group identities and statuses. Rebuild a dated receipt that lacks the digests using its retained original captures before verifying a new transition.
 
 The verifier compares the complete account roster, the five fixed budget amounts, visible Search settings and exact enabled group scope. Its enabled daily total describes the configured amounts of the enabled parents. Action-time approvals, budget resource identities, ad and keyword review, native page and tracking acceptance, staff capacity, and actual serving use separate evidence.
+
+For budget restoration, add all six options below to the `rollback` command. Use the original staged receipt and Settings capture from the same activation scope, even when `--prior` names its serving receipt. Save the original Search pages and assignment summary for each stage in the [business review format](../README.md#current-off-plan-release-review). Each Search must follow its corresponding Settings capture. The staged Search must precede the next stage and the rollback Search must read back all five original resources after the rollback Settings capture. Both Searches must show the five assigned parents paused with no additional attachments.
+
+```text
+--staged-receipt STAGED_RECEIPT.json SHA256
+--staged-settings STAGED_SETTINGS.json SHA256
+--staged-budget-assignments STAGED_BUDGETS.json SHA256
+--staged-budget-search STAGED_SEARCH.json SHA256
+--rollback-budget-assignments ROLLBACK_BUDGETS.json SHA256
+--rollback-budget-search ROLLBACK_SEARCH.json SHA256
+```
+
+With no budget inputs, exit 0 and `scope_match: true` confirm campaign and ad-group containment, with `budget_restoration.status` set to `AWAITING_NATIVE_BUDGET_READBACK`. Verify budget restoration only when that field reads `MATCHED_OFFPLAN_ROLLBACK_BUDGET_RESTORATION`. An incomplete or conflicting proof exits 1 and sets the field to `HOLD`, retaining the campaign and ad-group result. Use the [ad destination verifier](../README.md#configured-ad-destination-readback) for the individual rollback ad statuses.

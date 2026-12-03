@@ -1,6 +1,11 @@
 """Check the staged Ads join using the existing synthetic receipt producers."""
 
 from copy import deepcopy
+import json
+from pathlib import Path
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
 from unittest import TestCase
 
 import check_offplan_ad_destinations as destinations
@@ -133,6 +138,133 @@ def repin_account_captures(documents):
     documents["ads_budget_assignments"]["settings_capture_sha256"] = settings_pin
     documents["ads_campaign_details"]["settings_capture_sha256"] = settings_pin
     return {name: pin(document) for name, document in documents.items()}
+
+
+class RollbackBudgetProofTests(TestCase):
+    def setUp(self):
+        self.check = activation_fixture.check
+        countries = ("AE", "DE")
+        staged = evidence(*countries)
+        fixture = activation_fixture.OffplanActivationScopeTest()
+        fixture.setUp()
+        self.current, self.children, self.scope = inputs = fixture.fixture("rollback", *countries)
+        self.reference = staged["ads_account_reference"]
+        self.prior = fixture.verify("serving", fixture.fixture("serving", *countries), prior=staged["ads_staged"])
+        self.rollback = fixture.verify("rollback", inputs, prior=self.prior)
+        staged_budgets = staged["ads_budget_assignments"]
+        rollback_budgets = dict(deepcopy(staged_budgets), observed_at_utc=utc("19:07:30"),
+                                settings_capture_sha256=pin(self.current))
+        self.documents = {
+            "staged_receipt": staged["ads_staged"], "staged_settings": staged["ads_account_settings"],
+            "staged_budget_assignments": staged_budgets, "staged_budget_search": native_budget_fixture(staged_budgets),
+            "rollback_budget_assignments": rollback_budgets, "rollback_budget_search": native_budget_fixture(rollback_budgets),
+        }
+
+    def verify(self, documents):
+        return self.check.verify_rollback_budgets(
+            self.rollback, self.prior, self.current, self.reference, documents,
+            {name: pin(document) for name, document in documents.items()},
+            not_before=utc("19:06:00"), now=self.check.timestamp(utc("19:08:00")),
+        )
+
+    def test_rollback_proves_all_budget_resources_for_two_selected_markets(self):
+        result = self.verify(self.documents)
+        self.assertEqual(result["status"], "MATCHED_OFFPLAN_ROLLBACK_BUDGET_RESTORATION")
+        self.assertEqual(result["budgets_compared"], 5)
+        self.assertEqual(self.rollback["selected_markets"], ["AE", "DE"])
+        self.assertEqual(self.rollback["enabled_daily_budget_aed"], 0)
+        for name, document in self.documents.items():
+            self.assertEqual(result[f"{name}_sha256"], pin(document))
+
+    def test_rollback_holds_a_reassigned_equal_amount_budget(self):
+        documents = deepcopy(self.documents)
+        budgets = documents["rollback_budget_assignments"]
+        germany, taiwan = (budgets["assignments"][country] for country in ("DE", "TW"))
+        germany["budget_resource_name"], taiwan["budget_resource_name"] = (
+            taiwan["budget_resource_name"], germany["budget_resource_name"],
+        )
+        documents["rollback_budget_search"] = native_budget_fixture(budgets)
+        with self.assertRaisesRegex(ValueError, "resources or assignments differ"):
+            self.verify(documents)
+
+    def test_rollback_holds_native_legacy_attachment_omission_enabled_or_amount_drift(self):
+        for change in ("extra_attachment", "omitted", "enabled", "amount"):
+            with self.subTest(change=change):
+                documents = deepcopy(self.documents)
+                native = documents["rollback_budget_search"]
+                response = native["pages"][0]["response"]
+                rows = response["results"]
+                if change == "extra_attachment":
+                    legacy = next(row for row in self.current["campaigns"] if "campaign_name" not in row
+                                  and row["campaign_state"] == "Paused")
+                    extra = deepcopy(rows[0])
+                    extra["campaign"]["id"] = legacy["campaign_id"]
+                    rows.append(extra)
+                elif change == "omitted":
+                    rows.pop()
+                elif change == "enabled":
+                    rows[0]["campaign"]["status"] = "ENABLED"
+                else:
+                    rows[0]["campaignBudget"]["amountMicros"] = "50000000"
+                response["totalResultsCount"] = str(len(rows))
+                documents["rollback_budget_assignments"]["source_evidence_sha256"] = pin(native)
+                with self.assertRaisesRegex(ValueError, "ADS_NATIVE_BUDGET_ASSIGNMENTS_INVALID"):
+                    self.verify(documents)
+
+    def test_rollback_holds_proof_bound_to_other_settings_or_stale_source(self):
+        documents = deepcopy(self.documents)
+        documents["staged_settings"]["captured_at_utc"] = utc("19:01:01")
+        with self.assertRaisesRegex(ValueError, "original staged activation and Settings captures"):
+            self.verify(documents)
+        for stage, observed_at, reason in (("staged", "19:04:00", "must precede the next stage"),
+                                            ("rollback", "19:06:59", "ADS_READBACK_WINDOW_INVALID")):
+            with self.subTest(stage=stage):
+                documents = deepcopy(self.documents)
+                budgets = documents[f"{stage}_budget_assignments"]
+                budgets["observed_at_utc"] = utc(observed_at)
+                documents[f"{stage}_budget_search"] = native_budget_fixture(budgets)
+                with self.assertRaisesRegex(ValueError, reason):
+                    self.verify(documents)
+
+    def test_rollback_holds_search_bound_to_a_different_activation_scope(self):
+        for stage in ("staged", "rollback"):
+            with self.subTest(stage=stage):
+                documents = deepcopy(self.documents)
+                native = documents[f"{stage}_budget_search"]
+                native["scope_sha256"] = "e" * 64
+                documents[f"{stage}_budget_assignments"]["source_evidence_sha256"] = pin(native)
+                with self.assertRaisesRegex(ValueError, "ADS_NATIVE_BUDGET_ASSIGNMENTS_INVALID"):
+                    self.verify(documents)
+
+    def test_cli_reports_containment_with_and_without_complete_budget_proof(self):
+        with TemporaryDirectory() as directory:
+            def saved(name, document):
+                path = Path(directory) / f"{name}.json"
+                path.write_bytes(json.dumps(document, sort_keys=True).encode("utf-8"))
+                return str(path), pin(document)
+
+            args = [sys.executable, "-B", self.check.__file__, "rollback", *saved("settings", self.current),
+                    "--reference", saved("reference", self.reference)[0], "--reference-sha256", pin(self.reference),
+                    "--scope", saved("scope", self.scope)[0], "--scope-sha256", pin(self.scope),
+                    "--prior", saved("prior", self.prior)[0], "--prior-sha256", pin(self.prior),
+                    "--not-before", utc("19:06:00")]
+            for market, child in self.children.items():
+                args += ["--children", market, *saved(market, child)]
+            budget_args = []
+            for name, document in self.documents.items():
+                budget_args += ["--" + name.replace("_", "-"), *saved(name, document)]
+            for options, code, status in (
+                ([], 0, "AWAITING_NATIVE_BUDGET_READBACK"),
+                (budget_args, 0, "MATCHED_OFFPLAN_ROLLBACK_BUDGET_RESTORATION"),
+                (budget_args[:-3], 1, "HOLD"),
+            ):
+                with self.subTest(budget_status=status):
+                    result = subprocess.run(args + options, capture_output=True, text=True, check=False, timeout=10)
+                    self.assertEqual(result.returncode, code, result.stderr)
+                    receipt = json.loads(result.stdout)
+                    self.assertTrue(receipt["scope_match"])
+                    self.assertEqual(receipt["enabled_daily_budget_aed"], 0)
+                    self.assertEqual(receipt["budget_restoration"]["status"], status)
 
 
 class ReleaseAdsTests(TestCase):
