@@ -35,7 +35,7 @@ $publishers = [
 $result = [];
 foreach ($scope as $id => $guide) {
     $existingEnquiryLinks = $guide['enquiry_links'] ?? null;
-    if (!preg_match('/^(COMMUNITY|PROJECT|OFF-PLAN|DEVELOPER|INTERNATIONAL|FINANCE|READY|COMMERCIAL|COMPARISON-EVENT)-([0-9]{3})$/D', $id, $identity)) {
+    if (!preg_match('/^(COMMUNITY|PROJECT|OFF-PLAN|DEVELOPER|INTERNATIONAL|FINANCE|READY|COMMERCIAL|LUXURY|COMPARISON-EVENT)-([0-9]{3})$/D', $id, $identity)) {
         throw new RuntimeException('Unexpected private guide identity, route or CTA scope.');
     }
     $parentPattern = match ($identity[1]) {
@@ -44,12 +44,12 @@ foreach ($scope as $id => $guide) {
         'OFF-PLAN', 'FINANCE' => 'investment',
         'DEVELOPER' => 'developers',
         'INTERNATIONAL' => 'international/[a-z0-9-]+',
-        'READY', 'COMMERCIAL' => 'property',
+        'READY', 'COMMERCIAL', 'LUXURY' => 'property',
         'COMPARISON-EVENT' => (int) $identity[2] >= 13 ? 'events' : 'compare',
     };
     $exactEnquiry = match ($identity[1]) {
         'COMMUNITY' => null,
-        'FINANCE', 'READY', 'COMMERCIAL' => $resale,
+        'FINANCE', 'READY', 'COMMERCIAL', 'LUXURY' => $resale,
         default => $offPlan,
     };
     if (!is_string($guide['route'] ?? null) || !preg_match("~^/$parentPattern/[a-z0-9-]+/$~D", $guide['route'])
@@ -243,6 +243,11 @@ foreach ($scope as $id => $guide) {
         'COMMERCIAL-018' => [...$publishers, 'www.dm.gov.ae', 'www.tax.gov.ae'],
         'COMMERCIAL-019' => [...$publishers, 'dda.gov.ae', 'www.dm.gov.ae', 'www.dubaidet.gov.ae'],
         'COMMERCIAL-020' => [...$publishers, 'dlp.dubai.gov.ae'],
+        'LUXURY-001' => [...$publishers, 'dlp.dubai.gov.ae', 'www.dm.gov.ae'],
+        'LUXURY-002' => [...$publishers, 'dlp.dubai.gov.ae', 'omniyat.com', 'www.dorchestercollection.com'],
+        'LUXURY-003' => [...$publishers, 'dlp.dubai.gov.ae', 'www.fourseasons.com'],
+        'LUXURY-005' => [...$publishers, 'dlp.dubai.gov.ae'],
+        'LUXURY-006' => [...$publishers, 'dlp.dubai.gov.ae', 'nakheel.sitefinity.cloud', 'www.dm.gov.ae', 'www.dubaidet.gov.ae'],
         'COMPARISON-EVENT-002' => [...$publishers, 'www.damacgroup.com'],
         'COMPARISON-EVENT-003' => [...$publishers, 'www.binghatti.com', 'feeds.nasdaqdubai.com'],
         'COMPARISON-EVENT-006' => [...$publishers, 'www.select-group.ae'],
