@@ -1,3 +1,7 @@
+## Receiver shift evidence replay · 3 December 2026
+
+The daily replay checks the original pinned 2 December Apps Script run list, Marketing queue status and sender timing projections against the same staffed Dubai shift. It recomputed 108 completed runs, an upper bound of 540 attempts, no shift acceptances or sends, and 13 retained sender-side SENT states. Both local replays produced identical bytes. A changed source digest held. The original scope contains no opening carry-in, quota or inbox receipt, so 345-enquiry capacity remains unverified. No live read or write was needed for the replay. [Replay procedure](../tools/offplan-lead-first/README.md#replay-a-receiver-shift-for-capacity-review)
+
 ## Isolated rehearsal of the 360-slot native portfolio · 3 December 2026
 
 The full portfolio scale check uses the canonical held planning identities and the existing guarded writer in stock WordPress. It verifies all native draft IDs, routes, metadata and revisions, an unchanged ordinary published control, and a stable replay. The separate scoped CI lane uses the existing isolation guard before bootstrapping a socket-only synthetic database. Hosted scale, content review and production acceptance remain open. [Native scale procedure](../tools/native-wordpress/README.md#reproduce-and-ci-acceptance)

@@ -184,6 +184,12 @@ After review and authorization to add the separate file to the existing Apps Scr
 
 The result is the remaining recipient quota for that execution. Receiver capacity evidence still needs the same-period queue, existing commitments and actual delivery timing. The current receiver defers a quota-blocked row for 60 minutes. The staff review must account for whether enquiries can meet the 30-minute first-contact target when email is delayed. [Google Apps Script quotas](https://developers.google.com/apps-script/guides/services/quotas)
 
+### Replay a receiver shift for capacity review
+
+Run `reconcile_receiver_shift.py --cadence CADENCE --cadence-sha256 DIGEST --queue QUEUE --queue-sha256 DIGEST --sender SENDER --sender-sha256 DIGEST` on the privately retained, reviewed Version 2 captures. The checker uses the Apps Script execution rows, the post-shift Marketing queue status read and the sender timing projection from the same Dubai day. It rejects crossed windows, incomplete counts and unknown queue states, and emits aggregate observations only. Preserve the original capture hashes and keep the originals outside the repository.
+
+The schedule ceiling assumes up to five attempts per observed trigger run. Sender-state counts do not confirm arrival in the inbox. The three captures provide no opening carry-in, competing quota use or delivery receipt, so this replay cannot establish capacity or authorize a release. For staff timing and case-level inbox reconciliation, use the existing [daily lead operations report](../release-control/README.md).
+
 ### Prepare one staff assignment for owner review
 
 The receiver creates the accepted enquiry in the private intake register before notification. The [local assignment builder](staff-assignment/build_assignment.mjs) prepares the existing 20-column staff workbook row for one reviewed off-plan enquiry. The input contract and a fictional example are in the [local tests](staff-assignment/build_assignment.test.mjs).
