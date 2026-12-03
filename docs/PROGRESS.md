@@ -1,3 +1,7 @@
+## Website-only independent review evidence · 3 December 2026
+
+The offline PR #93 check verifies the exact original head, base and review opinion, binds reviewer authority by stable account ID and recognizes acknowledgement of the private website package. The separately bracketed native PR read again returned zero reviews on the exact head. Hosted cutover, independent approval and release authorization remain open.
+
 ## Exact Apps Script receiver source snapshots · 3 December 2026
 
 The held bundle binds exactly two source files for each of saved Version 2, the prior status-capable receiver and the selective-read candidate. It preserves the authenticated historical manifest byte for byte. The offline comparator rejects a wrong project, extra editor files or the wrong code variant. Hosted deployment identity, current editor inventory, triggers, configuration, independent review and authorization remain separate.
