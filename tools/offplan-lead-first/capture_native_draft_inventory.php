@@ -17,6 +17,13 @@ const PLANNED_ROOT_PATHS = [
     '/off-plan-dubai-en-tw/', '/off-plan-dubai-zh-hant-tw/',
     '/off-plan-dubai-ar-ae/', '/off-plan-dubai-hi-in/', INDIA_DRAFT_PATH,
 ];
+const REGIONAL_INTAKE_PATHS = ['/off-plan-dubai-ar-ae/', '/off-plan-dubai-hi-in/'];
+const COUNTRY_ADVERTISING_PATHS = [
+    '/off-plan-dubai-en-de/', '/off-plan-dubai-de-de/', '/off-plan-dubai-en-fr/', '/off-plan-dubai-en-tw/',
+];
+const LOCAL_PRIVACY_PATHS = [
+    '/off-plan-dubai-de-de/', '/off-plan-dubai-fr-fr/', '/off-plan-dubai-zh-hant-tw/',
+];
 
 function require_capture($condition, $message) {
     if (!$condition) {
@@ -182,6 +189,87 @@ function capture_publish_slugs($db, $selection, $sha256) {
     ];
 }
 
+function runtime_route_ids($bindings, array $allowed_paths, bool $stored = false): array {
+    require_capture(is_array($bindings), 'Expected a runtime route-to-ID map.');
+    $routes = [];
+    foreach ($bindings as $path => $id) {
+        require_capture(in_array($path, $allowed_paths, true), 'Unexpected runtime route path.');
+        if ($stored && is_string($id) && preg_match('/\A[1-9][0-9]*\z/', $id)) {
+            $id = positive_id($id);
+        }
+        require_capture(is_int($id) && $id > 0 && !in_array($id, $routes, true),
+            'Runtime route IDs must be unique positive integers.');
+        $routes[$path] = $id;
+    }
+    return $routes;
+}
+
+function runtime_transport_flag($value, bool $defined): array {
+    require_capture(is_bool($value), 'Expected a boolean country transport flag.');
+    return ['defined' => $defined, 'enabled' => $value];
+}
+
+function runtime_measurement_flags(?callable $public_configuration): array {
+    if ($public_configuration === null) {
+        return ['available' => false, 'flags' => null];
+    }
+    $settings = $public_configuration();
+    require_capture(is_array($settings), 'Expected the public measurement configuration.');
+    $flags = [];
+    foreach (['enabled', 'analytics_enabled', 'advertising_enabled'] as $name) {
+        require_capture(is_bool($settings[$name] ?? null), 'Expected a boolean public measurement setting.');
+        $flags[$name] = $settings[$name];
+    }
+    return ['available' => true, 'flags' => $flags];
+}
+
+function capture_runtime_bindings($db): array {
+    $option_rows = read_rows($db, "SELECT option_name, option_value FROM {$db->options}
+        WHERE option_name IN ('home','siteurl','" . COUNTRY_MAP . "','" . REGIONAL_MAP . "')");
+    $options = array_column($option_rows, 'option_value', 'option_name');
+    require_capture(count($options) === count($option_rows) && ($options['home'] ?? '') === ORIGIN
+        && ($options['siteurl'] ?? '') === ORIGIN && home_url() === ORIGIN && site_url() === ORIGIN,
+        'Wrong site for runtime bindings readback.');
+
+    $country_paths = array_diff(PLANNED_ROOT_PATHS, REGIONAL_INTAKE_PATHS, [INDIA_DRAFT_PATH]);
+    $country_ids = isset($options[COUNTRY_MAP])
+        ? runtime_route_ids(read_option_array($options[COUNTRY_MAP]), $country_paths, true) : [];
+    $regional_ids = isset($options[REGIONAL_MAP])
+        ? runtime_route_ids(read_option_array($options[REGIONAL_MAP]), REGIONAL_INTAKE_PATHS, true) : [];
+    require_capture(!array_intersect($country_ids, $regional_ids), 'Stored runtime route maps reuse a page ID.');
+    require_capture(!array_intersect($country_ids + $regional_ids, [26750, 26751, 26752, 26753, 26754, 26755, INDIA_DRAFT_ID]),
+        'A stored runtime route uses a protected page ID.');
+
+    $advertising_defined = defined('BSRE_OFFPLAN_COUNTRY_ADVERTISING_BINDING');
+    $privacy_defined = defined('BSRE_OFFPLAN_LOCAL_PRIVACY_PAGE_IDS');
+    $transport_defined = defined('BSRE_OFFPLAN_COUNTRY_TRANSPORT_ENABLED');
+    $advertising = $advertising_defined
+        ? runtime_route_ids(\BSRE_OFFPLAN_COUNTRY_ADVERTISING_BINDING, COUNTRY_ADVERTISING_PATHS) : [];
+    $privacy = $privacy_defined ? runtime_route_ids(\BSRE_OFFPLAN_LOCAL_PRIVACY_PAGE_IDS, LOCAL_PRIVACY_PATHS) : [];
+    $english_notice_id = defined('BSRE_PRIVACY_NOTICE_PAGE_ID') ? (int) \BSRE_PRIVACY_NOTICE_PAGE_ID : 0;
+    require_capture(!in_array($english_notice_id, $privacy, true), 'A localized binding uses the shared English notice ID.');
+    $public_configuration = 'BSRE\\Enquiries\\measurement_public_configuration';
+
+    return [
+        'schema' => 'bsre.offplan.native-runtime-bindings.v1',
+        'scope' => 'WORDPRESS_WP_CLI_RUNTIME_BINDINGS_ONLY',
+        'site_origin' => ORIGIN,
+        'captured_at_utc' => gmdate('Y-m-d H:i:s') . ' UTC',
+        'country_advertising_bindings' => ['defined' => $advertising_defined, 'routes' => (object) $advertising],
+        'local_privacy_page_ids' => ['defined' => $privacy_defined, 'routes' => (object) $privacy],
+        'country_transport' => runtime_transport_flag(
+            $transport_defined ? \BSRE_OFFPLAN_COUNTRY_TRANSPORT_ENABLED : false, $transport_defined
+        ),
+        'stored_alias_options' => [
+            COUNTRY_MAP => ['present' => isset($options[COUNTRY_MAP]), 'routes' => (object) $country_ids],
+            REGIONAL_MAP => ['present' => isset($options[REGIONAL_MAP]), 'routes' => (object) $regional_ids],
+        ],
+        'measurement' => runtime_measurement_flags(function_exists($public_configuration) ? $public_configuration : null),
+        'http_runtime_equivalence_verified' => false,
+        'release_authorized' => false,
+    ];
+}
+
 function capture_read_only_snapshot($db, $reader = __NAMESPACE__ . '\\capture') {
     require_capture(!is_multisite() && !wp_using_ext_object_cache(), 'Expected single-site WordPress without an external object cache.');
     require_capture($db->get_var('SELECT @@in_transaction') === '0' && $db->last_error === '',
@@ -208,6 +296,9 @@ function capture_read_only_snapshot($db, $reader = __NAMESPACE__ . '\\capture') 
 function capture_cli($db, $arguments) {
     if ($arguments === []) {
         return capture_read_only_snapshot($db);
+    }
+    if ($arguments === ['runtime-bindings']) {
+        return capture_read_only_snapshot($db, __NAMESPACE__ . '\\capture_runtime_bindings');
     }
     require_capture(count($arguments) === 3 && $arguments[0] === 'publish-slugs', 'Unexpected capture arguments.');
     $selection = read_publish_selection($arguments[1], $arguments[2]);

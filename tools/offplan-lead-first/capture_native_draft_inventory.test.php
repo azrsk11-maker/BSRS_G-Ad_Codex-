@@ -5,10 +5,14 @@ require __DIR__ . '/capture_native_draft_inventory.php';
 
 use function BSRE\OffplanInventory\capture_read_only_snapshot;
 use function BSRE\OffplanInventory\capture_cli;
+use function BSRE\OffplanInventory\runtime_measurement_flags;
+use function BSRE\OffplanInventory\runtime_route_ids;
+use function BSRE\OffplanInventory\runtime_transport_flag;
 
 function is_multisite() { return false; }
 function wp_using_ext_object_cache() { return false; }
 function home_url() { return 'https://blackswanrealestate.ae'; }
+function site_url() { return $GLOBALS['fixture_site_url'] ?? home_url(); }
 function wp_parse_url($url) { return parse_url($url); }
 function get_page_uri($post) {
     return $post->post_parent === 26750 ? 'enquire/' . $post->post_name : $post->post_name;
@@ -36,6 +40,7 @@ final class SyntheticDatabase {
     public $transaction = false;
     public $scenario;
     public $slug_checks = 0;
+    public $runtime_options = [];
 
     public function __construct($scenario = '') { $this->scenario = $scenario; }
     public function prepare($query, ...$args) { return vsprintf($query, $args); }
@@ -80,6 +85,17 @@ final class SyntheticDatabase {
                 ['ENGINE' => $this->scenario === 'nontransactional' ? 'MyISAM' : 'InnoDB'],
                 ['ENGINE' => 'InnoDB'], ['ENGINE' => 'InnoDB'],
             ];
+        }
+        if (str_contains($query, "WHERE option_name IN ('home','siteurl',")) {
+            check(preg_replace('/\s+/', ' ', trim($query)) === 'SELECT option_name, option_value FROM fixture_options'
+                . " WHERE option_name IN ('home','siteurl','bsre_offplan_country_page_ids_v1',"
+                . "'bsre_offplan_regional_intake_page_ids_v1')", 'Runtime mode read unrelated options.');
+            $options = $this->runtime_options + ['home' => home_url(), 'siteurl' => home_url()];
+            $rows = [];
+            foreach ($options as $name => $value) {
+                $rows[] = ['option_name' => $name, 'option_value' => $value];
+            }
+            return $rows;
         }
         if (str_contains($query, 'FROM fixture_options')) {
             return [
@@ -248,6 +264,124 @@ try {
     }
 } finally {
     unlink($selection_file);
+}
+
+$runtime = new SyntheticDatabase();
+$bindings = capture_cli($runtime, ['runtime-bindings']);
+check($bindings['schema'] === 'bsre.offplan.native-runtime-bindings.v1'
+    && $bindings['scope'] === 'WORDPRESS_WP_CLI_RUNTIME_BINDINGS_ONLY'
+    && $bindings['site_origin'] === home_url()
+    && !$bindings['http_runtime_equivalence_verified'] && !$bindings['release_authorized']
+    && $runtime->actions === $fixture->actions && !$runtime->transaction,
+    'Runtime receipt lost its site identity, read-only scope or snapshot.');
+foreach (['country_advertising_bindings', 'local_privacy_page_ids'] as $field) {
+    check($bindings[$field]['defined'] === false && json_encode($bindings[$field]['routes']) === '{}',
+        'Undefined runtime map must be distinguished from an empty configured map.');
+}
+check($bindings['country_transport'] === ['defined' => false, 'enabled' => false]
+    && $bindings['measurement'] === ['available' => false, 'flags' => null]
+    && $bindings['stored_alias_options']['bsre_offplan_country_page_ids_v1']['present'] === false
+    && $bindings['stored_alias_options']['bsre_offplan_regional_intake_page_ids_v1']['present'] === false,
+    'Missing runtime state must stay distinct from configured settings.');
+
+foreach (['home', 'siteurl'] as $field) {
+    $wrong_site = new SyntheticDatabase();
+    $wrong_site->runtime_options[$field] = 'https://example.invalid';
+    try {
+        capture_cli($wrong_site, ['runtime-bindings']);
+        throw new LogicException('Expected wrong stored site rejection.');
+    } catch (RuntimeException $error) {
+        check(str_starts_with($error->getMessage(), 'Wrong site') && $wrong_site->actions === $fixture->actions,
+            'Wrong stored site must close the snapshot and hold.');
+    }
+}
+$GLOBALS['fixture_site_url'] = 'https://example.invalid';
+try {
+    $wrong_effective_site = new SyntheticDatabase();
+    capture_cli($wrong_effective_site, ['runtime-bindings']);
+    throw new LogicException('Expected wrong effective site rejection.');
+} catch (RuntimeException $error) {
+    check(str_starts_with($error->getMessage(), 'Wrong site') && $wrong_effective_site->actions === $fixture->actions,
+        'Wrong effective site must close the snapshot and hold.');
+} finally {
+    unset($GLOBALS['fixture_site_url']);
+}
+
+define('BSRE_OFFPLAN_COUNTRY_ADVERTISING_BINDING', [
+    '/off-plan-dubai-en-de/' => 53101, '/off-plan-dubai-de-de/' => 53102,
+    '/off-plan-dubai-en-fr/' => 53103, '/off-plan-dubai-en-tw/' => 53105,
+]);
+define('BSRE_OFFPLAN_LOCAL_PRIVACY_PAGE_IDS', [
+    '/off-plan-dubai-de-de/' => 53201, '/off-plan-dubai-fr-fr/' => 53202, '/off-plan-dubai-zh-hant-tw/' => 53203,
+]);
+define('BSRE_OFFPLAN_COUNTRY_TRANSPORT_ENABLED', false);
+$runtime->runtime_options = [
+    'bsre_offplan_country_page_ids_v1' => serialize(['/off-plan-dubai-en-de/' => '53101']),
+    'bsre_offplan_regional_intake_page_ids_v1' => serialize([]),
+];
+$configured = capture_cli($runtime, ['runtime-bindings']);
+check($configured['country_advertising_bindings']['defined'] === true
+    && (array) $configured['country_advertising_bindings']['routes'] === BSRE_OFFPLAN_COUNTRY_ADVERTISING_BINDING
+    && $configured['local_privacy_page_ids']['defined'] === true
+    && (array) $configured['local_privacy_page_ids']['routes'] === BSRE_OFFPLAN_LOCAL_PRIVACY_PAGE_IDS
+    && $configured['country_transport'] === ['defined' => true, 'enabled' => false]
+    && $configured['stored_alias_options']['bsre_offplan_country_page_ids_v1']['present'] === true
+    && (array) $configured['stored_alias_options']['bsre_offplan_country_page_ids_v1']['routes']
+        === ['/off-plan-dubai-en-de/' => 53101]
+    && $configured['stored_alias_options']['bsre_offplan_regional_intake_page_ids_v1']['present'] === true
+    && json_encode($configured['stored_alias_options']['bsre_offplan_regional_intake_page_ids_v1']['routes']) === '{}',
+    'Configured constants and stored presence must retain their exact scope.');
+
+foreach ([
+    ['bsre_offplan_country_page_ids_v1', serialize(['/off-plan-dubai-hi-in/' => 53101])],
+    ['bsre_offplan_country_page_ids_v1', serialize(['/off-plan-dubai-en-de/' => -1])],
+    ['bsre_offplan_country_page_ids_v1', serialize(['/off-plan-dubai-en-de/' => 26865])],
+    ['bsre_offplan_regional_intake_page_ids_v1', serialize(['/off-plan-dubai-hi-in/' => 26751])],
+    ['bsre_offplan_regional_intake_page_ids_v1', serialize('synthetic-secret-invalid-map')],
+] as [$option, $value]) {
+    $invalid = new SyntheticDatabase();
+    $invalid->runtime_options[$option] = $value;
+    try {
+        capture_cli($invalid, ['runtime-bindings']);
+        throw new LogicException('Expected malformed stored alias rejection.');
+    } catch (RuntimeException $error) {
+        check($invalid->actions === $fixture->actions && !str_contains($error->getMessage(), 'synthetic-secret'),
+            'Invalid option must close the snapshot without exposing its value.');
+    }
+}
+
+$public_flags = ['enabled' => true, 'analytics_enabled' => false, 'advertising_enabled' => true];
+$measured = runtime_measurement_flags(static fn() => $public_flags + [
+    'ads_send_to' => 'synthetic-secret-destination', 'status_endpoint' => 'synthetic-secret-endpoint',
+]);
+check($measured === ['available' => true, 'flags' => $public_flags],
+    'Runtime receipt must retain only the three public measurement booleans.');
+check(runtime_transport_flag(true, true) === ['defined' => true, 'enabled' => true],
+    'Configured transport must preserve the exact boolean.');
+foreach ([
+    static fn() => runtime_transport_flag('1', true),
+    static fn() => runtime_measurement_flags(static fn() => ['enabled' => 'true']),
+    static fn() => runtime_route_ids(['/wrong/' => 1], ['/right/']),
+    static fn() => runtime_route_ids(['/right/' => '1'], ['/right/']),
+    static fn() => runtime_route_ids(['/right/' => 1, '/also/' => 1], ['/right/', '/also/']),
+] as $invalid) {
+    try {
+        $invalid();
+        throw new LogicException('Expected malformed runtime constant or setting rejection.');
+    } catch (RuntimeException $error) {
+        check(str_contains($error->getMessage(), 'Expected') || str_contains($error->getMessage(), 'Unexpected')
+            || str_contains($error->getMessage(), 'unique positive integers'), 'Unexpected runtime hold reason.');
+    }
+}
+
+define('BSRE_PRIVACY_NOTICE_PAGE_ID', 53201);
+try {
+    $shared_notice = new SyntheticDatabase();
+    capture_cli($shared_notice, ['runtime-bindings']);
+    throw new LogicException('Expected shared English notice ID rejection.');
+} catch (RuntimeException $error) {
+    check($error->getMessage() === 'A localized binding uses the shared English notice ID.'
+        && $shared_notice->actions === $fixture->actions, 'The shared notice must close the snapshot and hold.');
 }
 
 if (($argv[1] ?? '') === '--emit-synthetic') {

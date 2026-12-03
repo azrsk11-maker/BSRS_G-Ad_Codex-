@@ -39,6 +39,14 @@ The v3 German withdrawal profile can verify the six reviewed country aliases whe
 
 When extra country aliases are published, save `hosted_website_only.json` with schema `bsre.offplan.hosted-website-only-evidence.v1`. Pin it in the same independently reviewed business manifest. Record the authenticated WordPress readback as `AUTHENTICATED_WORDPRESS_COUNTRY_BINDING_READBACK`, with `observed_at_utc`, `source_evidence_sha256`, `site_origin`, `scope_sha256`, `forward_archive_sha256`, `hosted_route_receipt_sha256` and `hosted_route_review_sha256`. Set `routes` to the exact extra published paths and native page IDs. Record the complete `BSRE_OFFPLAN_COUNTRY_ADVERTISING_BINDING` as `country_advertising_bindings`, using an empty object for an absent binding. Retain the original private acquisition evidence. The binding must contain exactly the selected country advertising paths and native IDs. The archive uses this binding for eligible country aliases and disables Analytics on those aliases. Website-only India English remains held because its renderer uses the shared master measurement setting.
 
+The native inventory collector has a `runtime-bindings` mode for the private acquisition. Use the same independently approved site bootstrap and configuration needed for HTTP. Confirm that any skipped components cannot supply a relevant constant or setting before relying on an absent value.
+
+```sh
+wp --path="$approved_wordpress" eval-file --use-include "$reviewed_capture_script" runtime-bindings > "$private_capture"
+```
+
+The `bsre.offplan.native-runtime-bindings.v1` record contains the allowed advertising and privacy route maps with their definition state, the country transport flag, and the two stored page maps. It reports only three effective measurement flags when the public configuration function is loaded. A missing function is recorded as unavailable. Verify CLI and HTTP equivalence in the separately reviewed cutover window, reconcile the captured `country_advertising_bindings.routes` against the exact hosted IDs, and pin the original private evidence in `source_evidence_sha256`.
+
 Take the country-binding readback after the public privacy verification and before the independent browser readback. Include every extra website-only alias in `hosted_measurement_checks.routes`. Use an ordinary anonymous browser view and record zero `optional_choice_controls`, `optional_runtime_frames` and `optional_provider_requests`, a null `granted_ads_transport`, and `withdrawal_retired_runtime` false. Keep the existing default denial, private payload exclusion and zero submission and conversion checks. Capture granted Ads transport and provider configuration only on the selected paid routes. A paid selection that includes an intake-only locale still holds at provider configuration.
 
 ### Screen the whole-tab denial capture
