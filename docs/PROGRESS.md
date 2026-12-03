@@ -1,3 +1,7 @@
+## Second-cohort buyer guide evidence · 3 December 2026
+
+The planned Town Square Dubai guide now has a private, source-grounded body. WordPress 7.1.5 parsed all 13 native blocks. The public guide path remains 404, and its two existing enquiry destinations returned 200. The guide remains held for native mapping, factual review and the outstanding inventory, fee and rights evidence. [Buyer guide evidence](audit/town-square-buyer-guide-2026-12-03.md)
+
 ## Current strict intake and frozen-review preservation — 19 November 2026
 
 ## Isolated-lab dependency deadline recovery — 20 November 2026
