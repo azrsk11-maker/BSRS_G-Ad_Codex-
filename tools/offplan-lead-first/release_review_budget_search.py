@@ -1,12 +1,13 @@
 """Bind the five reviewed budget assignments to a saved Google Ads Search response."""
 
 from argparse import ArgumentParser
+from datetime import datetime, timezone
 import json
 from pathlib import Path
 import re
 
 from ads_search_pages import complete_rows, search_request
-from check_ads_settings_readback import pinned_capture, require
+from check_ads_settings_readback import CAPTURE_TIME_FORMAT, pinned_capture, require
 from check_official_ads_readback import ACCOUNT, CUSTOMER, checked_plan
 
 
@@ -15,11 +16,49 @@ SERVING_BUDGET_SEARCH = "ads_serving_budget_assignment_search"
 SCHEMA = "bsre.offplan.ads-budget-assignment-search.v1"
 SOURCE = "AUTHENTICATED_GOOGLE_ADS_BUDGET_ASSIGNMENT_SEARCH"
 INVALID = "ADS_NATIVE_BUDGET_ASSIGNMENTS_INVALID"
+BUDGET_SCHEMA = "bsre.offplan.campaign-budget-assignments.v1"
+BUDGET_SOURCE = "AUTHENTICATED_GOOGLE_ADS_CAMPAIGN_BUDGET_READBACK"
 ATTRIBUTED_FIELDS = (
     "campaign_budget.resource_name", "campaign_budget.amount_micros", "campaign_budget.period",
     "customer.id", "customer.currency_code",
 )
 BUDGET_RESOURCE = re.compile(rf"customers/{CUSTOMER}/campaignBudgets/[1-9][0-9]{{0,18}}")
+
+
+def check_budget_assignments(evidence, stage, account, pools, settings_at, now):
+    """Require distinct exact daily budget resources for the five existing pools."""
+    code = "ADS_BUDGET_ASSIGNMENTS_INVALID"
+    require(evidence.keys() == {"schema", "provenance", "account_id", "currency_code", "observed_at_utc",
+                                "scope_sha256", "settings_capture_sha256", "source_evidence_sha256", "assignments"}
+            and evidence["schema"] == BUDGET_SCHEMA and evidence["provenance"] == BUDGET_SOURCE
+            and evidence["account_id"] == account and evidence["currency_code"] == "AED"
+            and evidence["scope_sha256"] == stage["scope_sha256"]
+            and evidence["settings_capture_sha256"] == stage["settings_capture_sha256"]
+            and isinstance(evidence["source_evidence_sha256"], str)
+            and re.fullmatch(r"[a-f0-9]{64}", evidence["source_evidence_sha256"]), code)
+    raw_observed_at = evidence["observed_at_utc"]
+    try:
+        observed_at = datetime.strptime(raw_observed_at, CAPTURE_TIME_FORMAT).replace(tzinfo=timezone.utc)
+    except (TypeError, ValueError):
+        raise ValueError("ADS_READBACK_WINDOW_INVALID") from None
+    require(observed_at.strftime(CAPTURE_TIME_FORMAT) == raw_observed_at and settings_at <= observed_at <= now,
+            "ADS_READBACK_WINDOW_INVALID")
+    assignments = evidence["assignments"]
+    require(isinstance(assignments, dict) and assignments.keys() == pools.keys(), code)
+    resource_pattern = re.compile(rf"customers/{re.escape(account.replace('-', ''))}/campaignBudgets/[1-9][0-9]{{0,18}}")
+    resources = set()
+    for country, pool in pools.items():
+        row = assignments[country]
+        require(isinstance(row, dict) and row.keys() == {"budget_resource_name", "amount_micros", "period",
+                                                        "nonremoved_attached_campaign_ids"}, code)
+        resource = row["budget_resource_name"]
+        require(isinstance(resource, str) and resource_pattern.fullmatch(resource) is not None
+                and resource not in resources and row["period"] == "DAILY"
+                and row["nonremoved_attached_campaign_ids"] == [pool["id"]]
+                and type(row["amount_micros"]) is int
+                and row["amount_micros"] == pool["average_daily_budget_AED"] * 1_000_000, code)
+        resources.add(resource)
+    return observed_at
 
 
 def prepare_budget_request(assignments):

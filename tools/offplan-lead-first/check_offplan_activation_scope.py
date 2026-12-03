@@ -10,6 +10,7 @@ import re
 from check_ads_settings_readback import (CAPTURE_TIME_FORMAT, check_applied_pools, check_visible_search_settings,
                                          pinned_capture, read_plan, require, roster)
 from check_uae_activation_scope import AD_GROUP_STATUSES, STAGE_STATES as UAE_STAGES, check_children, timestamp
+from release_review_budget_search import check_budget_assignments, verify_budget_search
 
 
 SCOPE_SCHEMA = "bsre.offplan.activation-scope.v1"
@@ -18,6 +19,10 @@ STAGES = {"staged": UAE_STAGES["staged"], "serving": UAE_STAGES["enabled"], "rol
 MATCHED = "MATCHED_OFFPLAN_ACTIVATION_SCOPE"
 PROTECTED_CHILD_STATES = "protected_child_states_sha256"
 STAGED_CHILD_CAPTURE = "staged_child_capture_sha256"
+ROLLBACK_BUDGET_INPUTS = (
+    "staged_receipt", "staged_settings", "staged_budget_assignments", "staged_budget_search",
+    "rollback_budget_assignments", "rollback_budget_search",
+)
 
 
 def valid_group_id(value):
@@ -170,6 +175,46 @@ def verify(stage, current, children, reference, scope, not_before, *, scope_sha2
     }
 
 
+def verify_rollback_budgets(rollback, prior, current, reference, documents, pins, *, not_before, now):
+    """Compare the original staged and rollback Search responses for the same five budgets."""
+    staged = documents["staged_receipt"]
+    continuity = ("account_id", "scope_sha256", "reference_sha256", "selected_markets",
+                  PROTECTED_CHILD_STATES, STAGED_CHILD_CAPTURE)
+    require(staged.get("status") == MATCHED and staged.get("scope_match") is True
+            and staged.get("stage") == "staged" and staged.get("launch_authorized") is False
+            and all(staged[key] == rollback[key] for key in continuity)
+            and (prior["stage"] != "staged" or prior == staged)
+            and staged.get("settings_capture_sha256") == pins["staged_settings"],
+            "Rollback budget proof must bind the original staged activation and Settings captures")
+    staged_settings = documents["staged_settings"]
+    account = rollback["account_id"]
+    staged_rows = roster(staged_settings, account)
+    baseline_rows = roster(reference, account)
+    require({key: row["campaign_state"] for key, row in staged_rows.items()}
+            == {key: row["campaign_state"] for key, row in baseline_rows.items()},
+            "Staged Settings campaign identities or statuses differ from the frozen roster")
+    plan, applied = read_plan()
+    pools, _ = check_applied_pools(staged_rows, plan, applied)
+
+    staged_settings_at = timestamp(staged_settings["captured_at_utc"])
+    staged_bound = timestamp(prior["earliest_readback_utc"] if prior["stage"] == "serving" else not_before)
+    require(timestamp(reference["captured_at_utc"]) < timestamp(staged["earliest_readback_utc"])
+            <= staged_settings_at <= timestamp(staged["latest_readback_utc"]) < staged_bound,
+            "Original staged Settings are outside the staged readback window")
+    staged_budgets = documents["staged_budget_assignments"]
+    staged_budget_at = check_budget_assignments(staged_budgets, staged, account, pools,
+                                               staged_settings_at, staged_bound)
+    require(staged_budget_at < staged_bound, "Staged budget readback must precede the next stage")
+    rollback_budgets = documents["rollback_budget_assignments"]
+    check_budget_assignments(rollback_budgets, rollback, account, pools, timestamp(current["captured_at_utc"]), now)
+    require(rollback_budgets["assignments"] == staged_budgets["assignments"],
+            "Rollback budget resources or assignments differ from the staged budgets")
+    verify_budget_search(documents["staged_budget_search"], pins["staged_budget_search"], staged_budgets)
+    verify_budget_search(documents["rollback_budget_search"], pins["rollback_budget_search"], rollback_budgets)
+    return {"status": "MATCHED_OFFPLAN_ROLLBACK_BUDGET_RESTORATION", "budgets_compared": len(pools),
+            **{f"{name}_sha256": pins[name] for name in ROLLBACK_BUDGET_INPUTS}}
+
+
 def main():
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("stage", choices=STAGES)
@@ -183,22 +228,44 @@ def main():
     parser.add_argument("--prior-sha256")
     parser.add_argument("--children", nargs=3, action="append", required=True, metavar=("MARKET", "FILE", "SHA256"))
     parser.add_argument("--not-before", required=True, metavar="YYYY-MM-DD HH:MM:SS UTC")
+    for name in ROLLBACK_BUDGET_INPUTS:
+        parser.add_argument("--" + name.replace("_", "-"), nargs=2, metavar=("FILE", "SHA256"),
+                            help="Optional rollback budget proof input. Supply all six inputs together.")
     args = parser.parse_args()
+    budget_files = {name: getattr(args, name) for name in ROLLBACK_BUDGET_INPUTS if getattr(args, name)}
+    now = datetime.now(timezone.utc)
     try:
+        require(not budget_files or args.stage == "rollback", "Budget restoration proof is only valid for rollback")
         require(bool(args.prior) == bool(args.prior_sha256), "Prior stage receipt and pin must be provided together")
         prior = pinned_capture(args.prior, args.prior_sha256) if args.prior else None
         markets = [market for market, _, _ in args.children]
         require(len(markets) == len(set(markets)), "Duplicate child market capture")
-        result = verify(args.stage, pinned_capture(args.campaigns, args.campaigns_sha256),
+        current = pinned_capture(args.campaigns, args.campaigns_sha256)
+        reference = pinned_capture(args.reference, args.reference_sha256)
+        result = verify(args.stage, current,
                         {market: pinned_capture(Path(path), pin) for market, path, pin in args.children},
-                        pinned_capture(args.reference, args.reference_sha256), pinned_capture(args.scope, args.scope_sha256),
+                        reference, pinned_capture(args.scope, args.scope_sha256),
                         args.not_before, scope_sha256=args.scope_sha256, reference_sha256=args.reference_sha256,
-                        settings_capture_sha256=args.campaigns_sha256, prior=prior)
+                        settings_capture_sha256=args.campaigns_sha256, prior=prior, now=now)
     except (OSError, KeyError, TypeError, ValueError) as error:
         print(json.dumps({"status": "HOLD", "scope_match": False, "launch_authorized": False, "reason": str(error)}))
         return 1
+    exit_code = 0
+    if args.stage == "rollback":
+        result["budget_restoration"] = {"status": "AWAITING_NATIVE_BUDGET_READBACK"}
+        if budget_files:
+            try:
+                require(budget_files.keys() == set(ROLLBACK_BUDGET_INPUTS), "All rollback budget proof inputs are required")
+                documents = {name: pinned_capture(Path(path), pin) for name, (path, pin) in budget_files.items()}
+                pins = {name: pin.lower() for name, (_, pin) in budget_files.items()}
+                result["budget_restoration"] = verify_rollback_budgets(
+                    result, prior, current, reference, documents, pins, not_before=args.not_before, now=now,
+                )
+            except (OSError, KeyError, TypeError, ValueError, AttributeError) as error:
+                result["budget_restoration"] = {"status": "HOLD", "reason": str(error)}
+                exit_code = 1
     print(json.dumps(result))
-    return 0
+    return exit_code
 
 
 if __name__ == "__main__":
