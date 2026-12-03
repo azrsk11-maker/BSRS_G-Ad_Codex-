@@ -1,0 +1,17 @@
+# Mudon, Villanova and Arabian Ranches buyer guide evidence · 3 December 2026
+
+Three existing second-cohort briefs now have private native WordPress review bodies. Their identities and routes match the [legacy reference register](legacy-reference-register.json). The original `B2_TO_100` brief register remains preserved at SHA-256 `76e49ccb094a1af0f13d9447f263e8e8d1d314ba31c6d6d84d5e0eb16f9eff31`. Reviewers can request the private body and source note by stable identity and digest.
+
+| Brief | Proposed path | Publisher facts used in the draft |
+| --- | --- | --- |
+| `BSRE-PAGE-COMMUNITY-010` | `/communities/mudon/` | The operator identifies Mudon clusters, and the developer distinguishes the Arabella townhouses, Mudon Views apartments and Al Ranim phases. The April 2018 Arabella handover announcement and the March 2026 Al Ranim 5 inspection update are dated examples. [Community operator](https://www.dubaiholdingcommunities.ae/communities/mudon) · [Dubai Properties Mudon](https://www.dp.ae/our-portfolio/all-projects/58/mudon/) · [Arabella announcement](https://dp.ae/article/94/dubai-properties-announces-on-time-handover-of-mudons-arabella-townhouses/) · [Al Ranim 5 update](https://www.dp.ae/construction-update/141/al-ranim-5/) |
+| `BSRE-PAGE-COMMUNITY-011` | `/communities/villanova/` | Dubai Properties distinguishes La Quinta, Amaranta and the named La Rosa and La Violeta phases. The 14 April 2026 parent company award identifies La Tilia phases 1 and 2. The draft uses the announcement for phase identity only. [Dubai Properties Villanova](https://dp.ae/our-portfolio/all-projects/41/villanova/) · [Dubai Holding dated award](https://www.dubaiholding.com/en/media-hub/press-releases/dubai-properties-awards-contracts-worth-aed-1-1-billion-to-expand-villanova-with-850-new-homes) |
+| `BSRE-PAGE-COMMUNITY-012` | `/communities/arabian-ranches/` | Emaar Community Management’s original Arabian Ranches profile dates the launch to 2004. The manager publishes separate II and III profiles and names communities including Al Reem, Alvorada and Saheel in the original directory. The draft uses the specific subcommunity for purchase checks. [Original community](https://www.ecm.ae/en/communities/arabian-ranches/discover/about-arabian-ranches/) · [Community directory](https://www.ecm.ae/en/communities/arabian-ranches/discover/communities-arabian-ranches/) · [Arabian Ranches II](https://www.ecm.ae/en/communities/arabian-ranches-ii/) · [Arabian Ranches III](https://www.ecm.ae/en/communities/arabian-ranches-iii/) |
+
+| Brief | Private draft SHA-256 | WordPress blocks |
+| --- | --- | ---: |
+| `COMMUNITY-010` | `13e3f1803bb3a1d36e8417dedead88ca7685c2a9875a5a971dd231902b15d48f` | 13 |
+| `COMMUNITY-011` | `ec6b87182dce7ff9aceb643982c386fc56a17a210cd69065d45aef3468b698d7` | 14 |
+| `COMMUNITY-012` | `67762866ea6b5d3b15020b8dd1ac531822b09dd005e87d6400262334a8bcc127` | 10 |
+
+Stock WordPress 7.1.5 parsed all 37 blocks and verified the stage-specific links to the existing resale and off-plan forms. Anonymous public checks returned 404 for all three planned guide paths and confirmed both enquiry routes return 200. A 404 leaves the proposed page's native CMS identity unresolved. Dated unit and fee evidence, the exact native mapping, rights where applicable and factual and publication reviews remain open. All draft content stays private. No site, form, tracking or Ads changes occurred.

@@ -1,3 +1,7 @@
+## Mudon, Villanova and Arabian Ranches buyer guide evidence · 3 December 2026
+
+Three existing second-cohort buyer guides now have private WordPress bodies and separate primary-source records. All 37 native blocks passed parsing. The planned paths returned 404 and the two existing enquiry destinations returned 200. Native mapping, unit and charge evidence, and factual and publication approvals remain open. [Buyer guide evidence](audit/community-guides-010-012-2026-12-03.md)
+
 ## Second-cohort buyer guide evidence · 3 December 2026
 
 The planned Town Square Dubai guide now has a private, source-grounded body. WordPress 7.1.5 parsed all 13 native blocks. The public guide path remains 404, and its two existing enquiry destinations returned 200. The guide remains held for native mapping, factual review and the outstanding inventory, fee and rights evidence. [Buyer guide evidence](audit/town-square-buyer-guide-2026-12-03.md)
