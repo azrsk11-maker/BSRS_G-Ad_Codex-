@@ -1,3 +1,7 @@
+## Eight purchase-check guides and combined off-plan review · 3 December 2026
+
+[The latest eight off-plan guides](audit/offplan-purchase-checks-guides-2026-12-03.md) passed 64 native blocks and eight exact enquiry links. The isolated exchange now covers 24 drafts and preserves the 16 previous imported records. Public placement and the six remaining planning briefs are open.
+
 ## Eight district and developer buyer guides · 3 December 2026
 
 [Dubai district and developer guides](audit/offplan-district-developer-guides-2026-12-03.md) passed verification across 62 native blocks and eight exact enquiry links. The combined private review exchange round-tripped 16 investment drafts. The remaining 14 briefs, factual review and hosted release remain open.
