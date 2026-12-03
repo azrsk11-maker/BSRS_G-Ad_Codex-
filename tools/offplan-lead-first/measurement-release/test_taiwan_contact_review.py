@@ -2,7 +2,9 @@
 
 from unittest import TestCase
 
-from compose_taiwan_contact_review import CANONICAL_INTAKE, LABELS, TAIWAN_REFERENCE, compose, rewrite_template
+from compose_taiwan_contact_review import (
+    BUYER_WORDING, CANONICAL_INTAKE, LABELS, TAIWAN_REFERENCE, compose, rewrite_buyer_wording, rewrite_template,
+)
 
 
 def sample():
@@ -34,3 +36,30 @@ class TaiwanContactReviewTests(TestCase):
     def test_unreviewed_archive_is_rejected_before_rewrite(self):
         with self.assertRaisesRegex(ValueError, "exact 0.2.35 forward or 0.2.36"):
             compose(b"not an approved archive")
+
+    def test_buyer_wording_changes_display_text_and_keeps_the_form_contract(self):
+        contact = rewrite_template(sample())
+        form = (
+            '<a class="hero-link" href="#enquiry">洽詢預售物業購買需求</a>'
+            '<p class="form-kicker">杜拜預售物業購屋諮詢</p>'
+            '<label for="property_type">物業類型 *</label>'
+            '<select id="property_type" name="property_type" required><option value="Apartment">公寓</option></select>'
+            '<label><input name="contact_consent" type="checkbox" required>同意本次聯絡</label>'
+            '<label><input name="marketing_consent" type="checkbox">同意接收物業消息</label>'
+            '<button type="submit" disabled>洽詢預售物業購買需求<span aria-hidden="true">→</span></button>'
+        ).encode()
+        result = rewrite_buyer_wording(contact + form)
+        self.assertIn('href="#enquiry">洽詢杜拜預售屋</a>'.encode(), result)
+        self.assertIn('class="form-kicker">杜拜預售屋諮詢</p>'.encode(), result)
+        self.assertIn('<label for="property_type">物件類型 *</label>'.encode(), result)
+        self.assertIn('disabled>洽詢杜拜預售屋<span'.encode(), result)
+        for old, new, count in BUYER_WORDING:
+            self.assertEqual(result.count(new.encode()), count)
+            result = result.replace(new.encode(), old.encode())
+        self.assertEqual(result, contact + form)
+
+    def test_buyer_wording_holds_a_missing_or_duplicate_copy_slot(self):
+        text = "\n".join(old for old, _, count in BUYER_WORDING for _ in range(count))
+        for changed in (text.replace(BUYER_WORDING[0][0], "", 1), text + "\n" + BUYER_WORDING[1][0]):
+            with self.subTest(changed=changed), self.assertRaisesRegex(ValueError, "buyer wording differs"):
+                rewrite_buyer_wording(changed.encode())
