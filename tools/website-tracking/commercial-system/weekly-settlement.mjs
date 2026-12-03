@@ -45,20 +45,28 @@ function readJson(bytes) {
   return parseStrictJSON(new TextDecoder('utf-8', {fatal: true, ignoreBOM: true}).decode(bytes));
 }
 
-function matchPostings(collections, evidence, from, to) {
-  const weekPostings = new Map();
+/** Match reviewed evidence against exactly the selected canonical posting lines. */
+export function matchCollectionSettlementPostings(collections, evidenceBytes, evidenceSha256, include) {
+  const source = snapshot(evidenceBytes, MAX_EVIDENCE_BYTES);
+  require(sha256(source) === evidenceSha256, 'SETTLEMENT_EXTRACT_HASH_MISMATCH');
+  const evidence = readJson(source);
+  require(Array.isArray(evidence) && evidence.length <= MAX_ROWS, 'SETTLEMENT_EXTRACT_ROWS_INVALID');
+  const selectedPostings = new Map();
   for (const posting of collections) {
     const instant = reportInstantMicros(posting.collected_at);
-    if (from <= instant && instant < to) weekPostings.set(posting.record_id, {posting, instant});
+    if (!include(posting, instant)) continue;
+    require(!selectedPostings.has(posting.record_id), 'SETTLEMENT_POSTING_REPEATED');
+    selectedPostings.set(posting.record_id, {posting, instant});
   }
   const seenEvidence = new Set();
+  const firstReceipts = new Map();
   const counts = {commission_receipts: 0, adjustment_postings: 0};
   for (const line of evidence) {
     require(exact(line, EVIDENCE_FIELDS) && opaque(line.posting_ref) &&
       opaque(line.transaction_ref) && opaque(line.evidence_ref) &&
       digest(line.posting_sha256) && Number.isSafeInteger(line.settled_gross_commission_minor),
     'SETTLEMENT_LINE_INVALID');
-    const entry = weekPostings.get(line.posting_ref);
+    const entry = selectedPostings.get(line.posting_ref);
     require(entry && entry.posting.transaction_ref === line.transaction_ref &&
       segmentFinanceInputHash(entry.posting) === line.posting_sha256 &&
       entry.instant === utc(line.evidence_at_utc), 'SETTLEMENT_LINE_POSTING_MISMATCH');
@@ -68,17 +76,19 @@ function matchPostings(collections, evidence, from, to) {
       require(line.settled_gross_commission_minor > 0 &&
         gross === line.settled_gross_commission_minor, 'SETTLED_COMMISSION_AMOUNT_MISMATCH');
       counts.commission_receipts++;
+      const first = firstReceipts.get(line.transaction_ref);
+      if (first === undefined || entry.instant < first) firstReceipts.set(line.transaction_ref, entry.instant);
     } else {
       require(line.kind === 'POSTED_REFUND_OR_COST_ADJUSTMENT' && gross === 0 &&
         line.settled_gross_commission_minor === 0 && ADJUSTMENT_FIELDS.some(field => entry.posting[field] > 0),
       'POSTED_ADJUSTMENT_REQUIRED');
       counts.adjustment_postings++;
     }
-    weekPostings.delete(line.posting_ref);
+    selectedPostings.delete(line.posting_ref);
     seenEvidence.add(line.evidence_ref);
   }
-  require(weekPostings.size === 0, 'SETTLEMENT_WEEK_POSTINGS_INCOMPLETE');
-  return counts;
+  require(selectedPostings.size === 0, 'SETTLEMENT_WEEK_POSTINGS_INCOMPLETE');
+  return {counts, firstReceipts};
 }
 
 function verify(input, {reviewBytes, approvedReviewSha256, evidenceBytes}, nowUtc) {
@@ -100,13 +110,11 @@ function verify(input, {reviewBytes, approvedReviewSha256, evidenceBytes}, nowUt
   require(review.complete === true && to <= asOf && asOf <= reviewedAt &&
     reviewedAt <= now && now < utc(review.valid_until_utc), 'SETTLEMENT_REVIEW_INCOMPLETE_OR_STALE');
 
-  const source = snapshot(evidenceBytes, MAX_EVIDENCE_BYTES);
-  require(sha256(source) === review.evidence_sha256, 'SETTLEMENT_EXTRACT_HASH_MISMATCH');
-  const evidence = readJson(source);
-  require(Array.isArray(evidence) && evidence.length <= MAX_ROWS, 'SETTLEMENT_EXTRACT_ROWS_INVALID');
+  const {counts} = matchCollectionSettlementPostings(input.collections, evidenceBytes, review.evidence_sha256,
+    (_posting, instant) => from <= instant && instant < to);
   return {
     status: 'MATCHED_REVIEWED_SETTLEMENT',
-    ...matchPostings(input.collections, evidence, from, to),
+    ...counts,
     review_sha256: reviewSha256,
     evidence_sha256: review.evidence_sha256,
     evidence_as_of_utc: review.evidence_as_of_utc,

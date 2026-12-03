@@ -171,6 +171,18 @@ For each canonical collection posting in that week, the evidence extract contain
 
 Finance still owns source authenticity, posting classification and business policy. The local result contains aggregate counts and evidence digests. Keep the underlying Finance extract and actual figures private.
 
+## Monthly time to first settled commission
+
+Use `monthlyCollectionLag(input, options)` from `monthly-collection-lag.mjs` for the collection-lag section of the Master Plan section 19 owner report. The input uses the existing Finance transaction and collection projections. Its half-open report window must run from the first Dubai midnight of one calendar month to the first midnight of the next.
+
+- Supply the exact `postingCrosswalk` and `approvedPostingCrosswalkHash`. Supply private `reviewBytes`, `approvedReviewSha256`, `evidenceBytes` and an explicit UTC `now_utc`.
+- The review uses schema `bsre-monthly-collection-lag-review-v1` with `approval_ref`, `source_ref`, `complete_cohort_history`, `finance_input_sha256`, `posting_crosswalk_sha256`, `evidence_sha256`, `coverage_from_utc`, `coverage_to_utc`, `evidence_as_of_utc`, `reviewed_at_utc` and `valid_until_utc`. The coverage bounds bind the exact close cohort. Complete history covers every cohort transaction's postings through the reviewed as-of instant, including pre-close receipts and later installments. The Finance reviewer supplies the exact approval digest using the existing private evidence process.
+- The evidence uses the same rows as the weekly settlement review. Only cohort postings belong in this extract. The verifier matches every cohort receipt and adjustment to a canonical posting, including evidence that predates the month or follows the month end through the as-of instant. Missing, mismatched, duplicated or future lines hold the result.
+
+Each closed transaction contributes at most one first receipt. The output reports the paid and awaiting-receipt counts as of the reviewed snapshot, and shows pre-close receipts separately. The descriptive minimum, median and maximum apply to transactions whose first positive settled receipt occurred on or after close. Durations are exact decimal strings in microseconds and can include a half-microsecond median. These timing figures concern the observed first receipt. Collection maturity, full settlement, net retained cash and acquisition-cost payback require their own reviewed evidence and rules.
+
+No transaction identifiers or settlement references appear in the output. Real monthly figures require Finance source approval and independent reconciliation.
+
 ## Weekly accepted enquiry classification
 
 Pass `enquiries` to `weeklyCommercialReport` for the enquiry counts in Master Plan sections 7 and 19. The option uses `{reviewBytes, approvedReviewSha256, acceptedBytes, classificationBytes}` for one complete Dubai week. Omit it to keep the existing report shape. Pass `null` to request an explicit unavailable result.
