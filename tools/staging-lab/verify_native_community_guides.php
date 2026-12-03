@@ -224,7 +224,7 @@ foreach ($scope as $id => $guide) {
         'FINANCE-016' => [...$publishers, 'dlp.dubai.gov.ae'],
         'FINANCE-017' => [...$publishers, 'rulebook.centralbank.ae'],
         'FINANCE-020' => [...$publishers, 'dlp.dubai.gov.ae', 'uaelegislation.gov.ae'],
-        'READY-016', 'READY-017' => [...$publishers, 'dlp.dubai.gov.ae'],
+        'READY-014', 'READY-016', 'READY-017' => [...$publishers, 'dlp.dubai.gov.ae'],
         default => $publishers,
     };
     $primaryReferences = array_values(array_unique(array_filter($referenceMatches[0], static fn ($url) =>
