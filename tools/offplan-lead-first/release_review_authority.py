@@ -237,6 +237,7 @@ def verify_authority_evidence(documents, pins, ads, *, not_before, now, release=
     try:
         details_observed = read_ads_time(ads.get("campaign_details_observed_at_utc"), allow_milliseconds=True)
         keywords_observed = observation_time(documents["ads_staged_keywords"].get("captured_at_utc"))
+        assets_observed = observation_time(asset_evidence["latest_readback_utc"]) if asset_evidence is not None else observed
     except (AttributeError, KeyError, TypeError, ValueError):
         raise ValueError(TIME_HOLD) from None
     reviewed_receipt_times = (
@@ -246,9 +247,7 @@ def verify_authority_evidence(documents, pins, ads, *, not_before, now, release=
     )
     if "schedule_search_observed_at_utc" in ads:
         reviewed_receipt_times += (ads["schedule_search_observed_at_utc"],)
-    if asset_evidence is not None:
-        reviewed_receipt_times += (asset_evidence["latest_readback_utc"],)
-    require(max(details_observed, keywords_observed) <= observed
+    require(max(details_observed, keywords_observed, assets_observed) <= observed
             and all(utc_instant(value) <= observed for value in reviewed_receipt_times), TIME_HOLD)
     supported = check_capacity(documents.get("staffing_capacity"), authority, pins, not_before=not_before, now=now)
     return {

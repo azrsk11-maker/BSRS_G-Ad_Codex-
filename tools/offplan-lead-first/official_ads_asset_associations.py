@@ -69,7 +69,17 @@ def prepare(scope, scope_pin, review, review_pin, capture=None):
     capture_time(capture["observed_at_utc"])
     parent_for_group = {native_name("adGroups", group): native_name("campaigns", parent)
                         for group, (_, parent) in groups.items()}
-    assets, counts = linked_assets(capture["requests"], initial, parents, parent_for_group, ads)
+    route_scopes = {key: {} for key in initial}
+    route_scopes["account_assets"][CUSTOMER] = set()
+    for ad, row in reviewed.items():
+        url = row["final_url"]
+        campaign = native_name("campaigns", row["campaign_id"])
+        group = native_name("adGroups", row["ad_group_id"])
+        route_scopes["account_assets"][CUSTOMER].add(url)
+        route_scopes["campaign_assets"].setdefault(campaign, set()).add(url)
+        route_scopes["group_assets"].setdefault(group, set()).add(url)
+        route_scopes["rsa_assets"][native_name("adGroupAds", f"{row['ad_group_id']}~{ad}")] = {url}
+    assets, counts, enabled = linked_assets(capture["requests"], initial, parents, parent_for_group, ads, route_scopes)
     values = sorted(assets)
     asset_batches = {
         f"asset_details_{offset // 100 + 1}": values[offset:offset + 100]
@@ -83,15 +93,16 @@ def prepare(scope, scope_pin, review, review_pin, capture=None):
     result["association_counts"] = counts
     result["distinct_account_owned_assets"] = len(assets)
     result["association_observed_at_utc"] = capture["observed_at_utc"]
+    result["enabled_direct_relations"] = enabled
     return result
 
 
-def linked_assets(captured, initial, parents, parent_for_group, ads):
+def linked_assets(captured, initial, parents, parent_for_group, ads, route_scopes):
     resources = {"account_assets": ("customerAsset", "customerAssets"),
                  "campaign_assets": ("campaignAsset", "campaignAssets"),
                  "group_assets": ("adGroupAsset", "adGroupAssets"),
                  "rsa_assets": ("adGroupAdAssetView", "adGroupAdAssetViews")}
-    assets, counts = set(), {}
+    assets, counts, enabled = set(), {}, {}
     seen = set()
     for key, request in initial.items():
         kind, collection = resources[key]
@@ -105,28 +116,38 @@ def linked_assets(captured, initial, parents, parent_for_group, ads):
                     and re.fullmatch(r"[A-Z][A-Z0-9_]*", field_type), "Unresolved external asset or unknown field type")
             # ProtoJSON can omit the default false value on the RSA view.
             if key == "rsa_assets":
-                require(type(relation.get("enabled", False)) is bool, "Unresolved RSA asset link status")
+                active = relation.get("enabled", False)
+                require(type(active) is bool, "Unresolved RSA asset link status")
             else:
                 require(relation.get("status") in LINK_STATUSES, "Unresolved asset link status")
+                active = relation["status"] == "ENABLED"
             owner_prefix = ""
             if key == "account_assets":
-                require(str(wrapper["customer"]["id"]) == CUSTOMER, "Asset association belongs to another account")
+                owner = str(wrapper["customer"]["id"])
+                require(owner == CUSTOMER, "Asset association belongs to another account")
             elif key == "campaign_assets":
-                require(relation["campaign"] in parents, "Asset association is outside the selected campaigns")
-                owner_prefix = relation["campaign"].rsplit("/", 1)[-1] + "~"
+                owner = relation["campaign"]
+                require(owner in parents, "Asset association is outside the selected campaigns")
+                owner_prefix = owner.rsplit("/", 1)[-1] + "~"
             elif key == "group_assets":
-                require(relation["adGroup"] in parent_for_group
-                        and wrapper["adGroup"]["campaign"] == parent_for_group[relation["adGroup"]],
+                owner = relation["adGroup"]
+                require(owner in parent_for_group and wrapper["adGroup"]["campaign"] == parent_for_group[owner],
                         "Asset association has a different campaign or ad group")
-                owner_prefix = relation["adGroup"].rsplit("/", 1)[-1] + "~"
+                owner_prefix = owner.rsplit("/", 1)[-1] + "~"
             else:
-                require(relation["adGroupAd"] in ads, "Asset association is outside the reviewed ads")
-                owner_prefix = relation["adGroupAd"].rsplit("/", 1)[-1] + "~"
+                owner = relation["adGroupAd"]
+                require(owner in ads, "Asset association is outside the reviewed ads")
+                owner_prefix = owner.rsplit("/", 1)[-1] + "~"
             expected = native_name(collection, f"{owner_prefix}{asset.rsplit('/', 1)[-1]}~{field_type}")
             require(identity == expected and identity not in seen, "Unrecognized or duplicate asset association")
             seen.add(identity)
             assets.add(asset)
-    return assets, counts
+            if active:
+                enabled[identity] = {"asset": asset, "field_type": field_type,
+                                     "source": relation.get("source", ""),
+                                     "pinned_field": relation.get("pinnedField", "") if key == "rsa_assets" else "",
+                                     "affected_reviewed_urls": sorted(route_scopes[key][owner])}
+    return assets, counts, enabled
 
 
 def main():
