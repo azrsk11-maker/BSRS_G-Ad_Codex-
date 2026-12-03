@@ -34,13 +34,14 @@ $publishers = [
 $result = [];
 foreach ($scope as $id => $guide) {
     $existingEnquiryLinks = $guide['enquiry_links'] ?? null;
-    if (!preg_match('/^(COMMUNITY|PROJECT|OFF-PLAN)-[0-9]{3}$/D', $id, $identity)) {
+    if (!preg_match('/^(COMMUNITY|PROJECT|OFF-PLAN|DEVELOPER)-[0-9]{3}$/D', $id, $identity)) {
         throw new RuntimeException('Unexpected private guide identity, route or CTA scope.');
     }
     $parentPath = match ($identity[1]) {
         'COMMUNITY' => 'communities',
         'PROJECT' => 'projects',
         'OFF-PLAN' => 'investment',
+        'DEVELOPER' => 'developers',
     };
     $offPlanOnly = $identity[1] !== 'COMMUNITY';
     if (!is_string($guide['route'] ?? null) || !preg_match("~^/$parentPath/[a-z0-9-]+/$~D", $guide['route'])
@@ -148,6 +149,12 @@ foreach ($scope as $id => $guide) {
         'OFF-PLAN-026' => [...$publishers, 'ellingtonproperties.ae', 'app.ellingtonproperties.ae',
             'www.binghatti.com'],
         'OFF-PLAN-030' => [...$publishers, 'danubeproperties.com'],
+        'DEVELOPER-002' => [...$publishers, 'www.damacgroup.com', 'preprod.damacproperties.com'],
+        'DEVELOPER-003' => [...$publishers, 'danubeproperties.com', 'ellingtonproperties.ae'],
+        'DEVELOPER-004' => [...$publishers, 'ellingtonproperties.ae'],
+        'DEVELOPER-005' => [...$publishers, 'dubaidesigndistrict.com'],
+        'DEVELOPER-007' => [...$publishers, 'www.binghatti.com', 'feeds.nasdaqdubai.com', 'media.mercedes-benz.com'],
+        'DEVELOPER-008' => [...$publishers, 'danubeproperties.com', 'maps.danubeproperties.com'],
         default => $publishers,
     };
     $primaryReferences = array_values(array_unique(array_filter($referenceMatches[0], static fn ($url) =>

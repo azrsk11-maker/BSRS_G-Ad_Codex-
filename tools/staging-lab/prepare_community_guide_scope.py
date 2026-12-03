@@ -20,6 +20,7 @@ GUIDE_FAMILIES = {
     "COMMUNITY": ("communities", "resale"),
     "PROJECT": ("projects", "off_plan"),
     "OFF-PLAN": ("investment", "off_plan"),
+    "DEVELOPER": ("developers", "off_plan"),
 }
 
 

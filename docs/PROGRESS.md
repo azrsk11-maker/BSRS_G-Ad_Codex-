@@ -1,3 +1,7 @@
+## Developer portfolio guides and editorial receipt coverage · 3 December 2026
+
+[The first eight developer guides](audit/developer-portfolio-guides-first-2026-12-03.md) passed native block review. Seven round-tripped in isolated WordPress and the Binghatti route conflict is held in [issue #240](https://github.com/azrsk11-maker/BSRS_G-Ad_Codex-/issues/240). Across the 300-brief register, the selected receipts establish 99 isolated drafts and 20 holds. Hosted placement and publication remain open.
+
 ## All 30 off-plan editorial dispositions · 3 December 2026
 
 [The final six briefs](audit/offplan-specialized-guides-and-schedule-2026-12-03.md) complete the disposition register. The combined isolated exchange round-tripped 28 drafts. Two drafts await exact post-handover terms or plan publication rights. The local Highbury schedule reviewer reconciles the published principal shares and holds dates and amounts for verified unit documents.
