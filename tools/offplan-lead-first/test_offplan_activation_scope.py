@@ -1,16 +1,21 @@
 """Exercise cohort stage verification with synthetic readbacks."""
 
 from collections import Counter
+from contextlib import redirect_stdout
 from copy import deepcopy
 from hashlib import sha256
+from io import StringIO
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase
+from unittest.mock import patch
 
 import check_ads_settings_readback as settings
 import check_offplan_activation_scope as check
 from check_uae_activation_scope import CHILD_SCHEMA as UAE_CHILD_SCHEMA
+from release_review_authority import AUTHORITY_SCHEMA
+from release_review_keyword_state import ENABLEMENT_SCHEMA, SNAPSHOT_SCHEMA, SNAPSHOT_SOURCE
 
 
 BASELINE = "2026-11-27 17:40:19 UTC"
@@ -28,6 +33,44 @@ def utc(time):
 
 def pin(value):
     return sha256(json.dumps(value, sort_keys=True).encode("utf-8")).hexdigest()
+
+
+def rollback_keyword_documents(staged_settings, staged_children, scope, staged):
+    account = scope["account_id"]
+    identity = {"account_id": account, "scope_sha256": pin(scope)}
+    selected = {group: row["campaign_id"] for row in scope["markets"].values() for group in row["offplan_ad_group_ids"]}
+    review = {**identity, "schema": "bsre.offplan.positive-keyword-review.v1", "groups": {}}
+    enablement = {**identity, "schema": ENABLEMENT_SCHEMA, "groups": {}}
+    baseline = {**identity, "schema": SNAPSHOT_SCHEMA, "source": SNAPSHOT_SOURCE,
+                "captured_at_utc": "2026-11-27T19:01:30.699Z", "groups": {}}
+    for capture in staged_children.values():
+        for row in capture["ad_groups"]:
+            group, campaign = row["ad_group_id"], row["campaign_id"]
+            if group in selected:
+                criteria = {"101": {"text": "synthetic approved keyword", "match_type": "EXACT", "status": "Paused"},
+                            "102": {"text": "synthetic held keyword", "match_type": "PHRASE", "status": "Paused"}}
+                review["groups"][group] = {"campaign_id": campaign, "criteria": deepcopy(criteria)}
+                enablement["groups"][group] = {"campaign_id": campaign, "enabled_criterion_ids": ["101"]}
+            else:
+                criteria = {"103": {"text": "synthetic legacy keyword", "match_type": "BROAD", "status": "Enabled"},
+                            "104": {"text": "synthetic retired keyword", "match_type": "EXACT", "status": "Removed"}}
+            baseline["groups"][group] = {"campaign_id": campaign, "statuses": list(check.AD_GROUP_STATUSES),
+                                         "other_filters": [], "total": len(criteria), "rows": criteria}
+    enablement["keyword_review_sha256"] = pin(review)
+    restored = dict(deepcopy(baseline), captured_at_utc="2026-11-27T19:07:30.757Z")
+    authority = {**identity, "schema": AUTHORITY_SCHEMA, "observed_at_utc": "2026-11-27T19:01:30.757Z",
+                 "valid_until_utc": "2026-11-27T19:05:00Z",
+                 "owner": {"decision_ref": "private:synthetic-owner-decision", "identity_ref": "private:synthetic-owner",
+                           "decision": "CONDITIONAL_OFFPLAN_LAUNCH"},
+                 "independent_review": {"review_ref": "private:synthetic-review", "reviewer_ref": "private:synthetic-reviewer",
+                                        "decision": "APPROVED", "independence_verified": True},
+                 "selected_markets": sorted(scope["markets"]), "ads_review": {
+                     "staged_receipt_sha256": pin(staged), "staged_keyword_state_sha256": pin(baseline),
+                     "keyword_review_sha256": pin(review), "keyword_enablement_sha256": pin(enablement),
+                 }}
+    return {"staged_receipt": staged, "staged_settings": staged_settings, "staged_children": staged_children,
+            "staged_keyword_state": baseline, "rollback_keyword_state": restored, "keyword_review": review,
+            "keyword_enablement": enablement, "keyword_authority": authority}
 
 
 class OffplanActivationScopeTest(TestCase):
@@ -114,6 +157,121 @@ class OffplanActivationScopeTest(TestCase):
                 self.assertEqual(result["enabled_daily_budget_aed"], budget)
         all_markets = self.verify("serving", self.fixture("serving", *self.pools))
         self.assertEqual(all_markets["enabled_daily_budget_aed"], 2500)
+
+    def test_cli_rollback_requires_exact_selected_and_protected_keyword_states(self):
+        staged_fixture = self.fixture("staged", "DE")
+        staged = self.verify("staged", staged_fixture)
+        serving = self.verify("serving", self.fixture("serving", "DE"), prior=staged)
+        settings, children, scope = self.fixture("rollback", "DE")
+        documents = rollback_keyword_documents(*staged_fixture, staged)
+        with TemporaryDirectory() as directory:
+            def saved(name, document):
+                path = Path(directory) / f"{name}.json"
+                path.write_bytes(json.dumps(document, sort_keys=True).encode("utf-8"))
+                return str(path), pin(document)
+
+            args = [check.__file__, "rollback", *saved("settings", settings),
+                    "--reference", saved("reference", self.reference)[0], "--reference-sha256", pin(self.reference),
+                    "--scope", saved("scope", scope)[0], "--scope-sha256", pin(scope),
+                    "--prior", saved("prior", serving)[0], "--prior-sha256", pin(serving), "--not-before", utc("19:06:00")]
+            for market, child in children.items():
+                args += ["--children", market, *saved(market, child)]
+            for change, status in (("missing", "HOLD"), ("none", "MATCHED_OFFPLAN_ROLLBACK_KEYWORD_RESTORATION"),
+                                   ("held_enabled", "HOLD"), ("legacy_changed", "HOLD")):
+                with self.subTest(change=change):
+                    packet = deepcopy(documents)
+                    groups = packet["rollback_keyword_state"]["groups"]
+                    if change == "held_enabled":
+                        groups[self.groups["DE"][0]]["rows"]["102"]["status"] = "Enabled"
+                    elif change == "legacy_changed":
+                        groups[self.resale]["rows"]["103"]["status"] = "Paused"
+                    options = []
+                    if change != "missing":
+                        for name, document in packet.items():
+                            options += ["--" + name.replace("_", "-"), *saved(name, document)]
+                    with patch("sys.argv", args + options), redirect_stdout(StringIO()) as stdout:
+                        exit_code = check.main()
+                    receipt = json.loads(stdout.getvalue())
+                    self.assertEqual(exit_code, int(status == "HOLD"))
+                    self.assertTrue(receipt["scope_match"])
+                    self.assertEqual(receipt["keyword_restoration"]["status"], status)
+                    if status == "HOLD":
+                        self.assertEqual(receipt["status"], "HOLD")
+                    else:
+                        self.assertEqual(receipt["keyword_restoration"]["observed_at_utc"], "2026-11-27T19:07:30.757Z")
+                        self.assertEqual(receipt["keyword_restoration"]["prior_sha256"], pin(serving))
+
+    def test_rollback_keyword_proof_replays_staged_children_and_uses_action_windows(self):
+        staged_fixture = self.fixture("staged", "DE")
+        staged = self.verify("staged", staged_fixture)
+        serving = self.verify("serving", self.fixture("serving", "DE"), prior=staged)
+        fixture = self.fixture("rollback", "DE")
+        rollback = self.verify("rollback", fixture, prior=serving)
+        for field, value, reason in (
+            ("children", "Paused", "original staged activation"),
+            ("authority_pin", "d" * 64, "differs from the reviewed authority"),
+            ("authority_time", "2026-11-27T19:01:30.698Z", "ADS_KEYWORD_STATE_WINDOW_INVALID"),
+            ("authority_time", "2026-11-27T19:04:00.001Z", "precede the next stage"),
+            ("restore_time", "2026-11-27T19:06:59.999Z", "ADS_KEYWORD_STATE_WINDOW_INVALID"),
+        ):
+            with self.subTest(field=field, value=value):
+                packet = rollback_keyword_documents(*staged_fixture, staged)
+                authority = packet["keyword_authority"]
+                if field == "children":
+                    packet["staged_children"] = deepcopy(packet["staged_children"])
+                    packet["staged_children"]["DE"]["ad_groups"][-1]["explicit_status"] = value
+                elif field == "authority_pin":
+                    authority["ads_review"]["staged_keyword_state_sha256"] = value
+                elif field == "authority_time":
+                    authority["observed_at_utc"] = value
+                else:
+                    packet["rollback_keyword_state"]["captured_at_utc"] = value
+                with self.assertRaisesRegex(ValueError, reason):
+                    check.verify_rollback_keywords(rollback, serving, self.reference, fixture[2], packet,
+                                                   {name: pin(doc) for name, doc in packet.items()},
+                                                   not_before=utc("19:06:00"), now=check.timestamp(utc("19:08:00")))
+
+    def test_rollback_keyword_authority_requires_both_decisions_and_a_valid_original_window(self):
+        staged_fixture = self.fixture("staged", "DE")
+        staged = self.verify("staged", staged_fixture)
+        serving = self.verify("serving", self.fixture("serving", "DE"), prior=staged)
+        fixture = self.fixture("rollback", "DE")
+        rollback = self.verify("rollback", fixture, prior=serving)
+        for field, change, reason in (
+            ("owner", None, "conditional owner launch decision"),
+            ("independent_review", None, "Independent release approval"),
+            ("independent_review", {"independence_verified": False}, "Independent release approval"),
+            ("independent_review", {"reviewer_ref": "private:synthetic-owner"}, "Independent release approval"),
+            ("valid_until_utc", None, "ADS_KEYWORD_STATE_WINDOW_INVALID"),
+            ("valid_until_utc", "2026-11-27T19:01:30.757Z", "expiry must follow its observation"),
+            ("valid_until_utc", "2026-11-27T19:04:00.000Z", "before keyword launch authority expires"),
+        ):
+            with self.subTest(field=field, change=change):
+                packet = rollback_keyword_documents(*staged_fixture, staged)
+                authority = packet["keyword_authority"]
+                if change is None:
+                    del authority[field]
+                elif isinstance(change, dict):
+                    authority[field].update(change)
+                else:
+                    authority[field] = change
+                with self.assertRaisesRegex(ValueError, reason):
+                    check.verify_rollback_keywords(rollback, serving, self.reference, fixture[2], packet,
+                                                   {name: pin(doc) for name, doc in packet.items()},
+                                                   not_before=utc("19:06:00"), now=check.timestamp(utc("19:08:00")))
+
+    def test_expired_launch_authority_still_allows_staged_only_containment(self):
+        staged_fixture = self.fixture("staged", "DE")
+        staged = self.verify("staged", staged_fixture)
+        fixture = self.fixture("rollback", "DE")
+        rollback = self.verify("rollback", fixture, prior=staged)
+        packet = rollback_keyword_documents(*staged_fixture, staged)
+        packet["keyword_authority"]["valid_until_utc"] = "2026-11-27T19:03:00Z"
+        keywords = check.verify_rollback_keywords(rollback, staged, self.reference, fixture[2], packet,
+                                                  {name: pin(doc) for name, doc in packet.items()},
+                                                  not_before=utc("19:06:00"), now=check.timestamp(utc("19:08:00")))
+        self.assertEqual(keywords["status"], "MATCHED_OFFPLAN_ROLLBACK_KEYWORD_RESTORATION")
+        self.assertFalse(rollback["actual_serving_verified"])
 
     def test_later_windows_require_the_exact_prior_scope_and_reference(self):
         staged = self.verify("staged", self.fixture("staged", "AE", "DE"))

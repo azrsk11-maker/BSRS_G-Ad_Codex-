@@ -266,9 +266,18 @@ class RollbackBudgetProofTests(TestCase):
                     "--not-before", utc("19:06:00")]
             for market, child in self.children.items():
                 args += ["--children", market, *saved(market, child)]
+            fixture = activation_fixture.OffplanActivationScopeTest()
+            fixture.setUp()
+            _, staged_children, _ = fixture.fixture("staged", *self.scope["markets"])
+            keyword_documents = activation_fixture.rollback_keyword_documents(
+                self.documents["staged_settings"], staged_children, self.scope, self.documents["staged_receipt"],
+            )
+            for name, document in keyword_documents.items():
+                args += ["--" + name.replace("_", "-"), *saved(name, document)]
             budget_args = []
             for name, document in self.documents.items():
-                budget_args += ["--" + name.replace("_", "-"), *saved(name, document)]
+                if name not in keyword_documents:
+                    budget_args += ["--" + name.replace("_", "-"), *saved(name, document)]
             for options, code, status in (
                 ([], 0, "AWAITING_NATIVE_BUDGET_READBACK"),
                 (budget_args, 0, "MATCHED_OFFPLAN_ROLLBACK_BUDGET_RESTORATION"),

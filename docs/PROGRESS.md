@@ -1,3 +1,7 @@
+## Exact keyword activation and restoration checks · 3 December 2026
+
+The release review now binds the exact keyword IDs approved to enable to the complete reviewed keyword inventory. It checks the paused baseline, actual serving state and rollback restoration against native readbacks. Held keywords and protected sibling criteria retain their pre-action status. The UAE advertiser currently shows four campaign negatives, zero account or direct off-plan group negatives, and no applicable shared negative list. The local comparison found no lexical conflicts for the 14 proposed positives. No provider configuration changed. [Keyword state capture](../tools/offplan-lead-first/README.md#keyword-state-across-staging-serving-and-rollback)
+
 ## Exact off-plan location evidence · 3 December 2026
 
 The authenticated Real Estate Ads table showed 37 included location rows across the advertiser. Each of the five paused off-plan parents had one row for its intended market. The Location exclusions tab had no rows, so the required Bangladesh and Pakistan exclusions still need authorized configuration and verification. Search language matching uses the ads and their destinations, so the retired campaign language column supplies no content approval. [Google Ads language update](https://developers.google.com/ads/blog/posts/2026/08/google-ads-language-targeting-changes)

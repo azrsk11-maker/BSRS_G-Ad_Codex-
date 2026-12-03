@@ -7,10 +7,11 @@ from check_ads_settings_readback import CAPTURE_TIME_FORMAT, require
 from check_staffed_schedules import DAYS, SHIFT, ZONE
 from release_review_ads import read_time as read_ads_time
 from release_review_common import R7_RELEASE
+from release_review_keyword_state import observation_time
 
 
 AUTHORITY_DOCUMENTS = ("authority", "staffing_capacity")
-AUTHORITY_SCHEMA = "bsre.offplan.current-release-authority.v3"
+AUTHORITY_SCHEMA = "bsre.offplan.current-release-authority.v4"
 CAPACITY_SCHEMA = "bsre.offplan.staffing-capacity-evidence.v1"
 DAILY_ENQUIRY_TARGET = 345
 FIRST_CONTACT_MINUTES = 30
@@ -203,6 +204,9 @@ def check_ads_review(review, documents, pins, *, asset_evidence=None):
         "settings_capture_sha256": staged.get("settings_capture_sha256"),
         "destination_receipt_sha256": pins.get("ads_destinations"),
         "campaign_details_sha256": pins.get("ads_campaign_details"),
+        "keyword_enablement_sha256": pins.get("ads_keyword_enablement"),
+        "keyword_review_sha256": pins.get("ads_keyword_review"),
+        "staged_keyword_state_sha256": pins.get("ads_staged_keywords"),
     }
     if asset_evidence is not None:
         bound_pins["inherited_assets_sha256"] = asset_evidence["inherited_assets_sha256"]
@@ -232,7 +236,8 @@ def verify_authority_evidence(documents, pins, ads, *, not_before, now, release=
     require(ads.get("campaign_details_sha256") == authority["ads_review"]["campaign_details_sha256"], ADS_HOLD)
     try:
         details_observed = read_ads_time(ads.get("campaign_details_observed_at_utc"), allow_milliseconds=True)
-    except ValueError:
+        keywords_observed = observation_time(documents["ads_staged_keywords"].get("captured_at_utc"))
+    except (AttributeError, KeyError, TypeError, ValueError):
         raise ValueError(TIME_HOLD) from None
     reviewed_receipt_times = (
         documents["ads_staged"]["latest_readback_utc"],
@@ -243,7 +248,7 @@ def verify_authority_evidence(documents, pins, ads, *, not_before, now, release=
         reviewed_receipt_times += (ads["schedule_search_observed_at_utc"],)
     if asset_evidence is not None:
         reviewed_receipt_times += (asset_evidence["latest_readback_utc"],)
-    require(details_observed <= observed
+    require(max(details_observed, keywords_observed) <= observed
             and all(utc_instant(value) <= observed for value in reviewed_receipt_times), TIME_HOLD)
     supported = check_capacity(documents.get("staffing_capacity"), authority, pins, not_before=not_before, now=now)
     return {
