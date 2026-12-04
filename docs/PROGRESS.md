@@ -2,6 +2,8 @@
 
 The pinned review joins the bounded sender with the existing operational retention controls. A matching durable request or lead reservation now holds retirement evidence under ScriptLock even if the worksheet still shows zero attempts. The narrowed receipt lookup reads the physical retirement status, and the original authority and owner-intent checks still apply. The composed receiver remains an isolated review subject.
 
+With Apps Script globals present and operational retirement switched off, the composed receiver uses the isolated retention gate. New intake returns a retryable hold, signed status stays unconfirmed, and the outbox exits before a delivery claim. The hosted cutover requires the enrolled operational authority and the matching WordPress admission proof path to be established together.
+
 ## Bounded batch for the joined receiver · 4 December 2026
 
 The held successor applies the existing nine-attempt and 60-second claim bounds to the exact joined receiver. It preserves authenticated receipt lookup and the same-ID retry path while an email remains reserved. The worker still stops on ambiguous delivery, including on the ninth attempt. Hosted provider timing, quota and staffing evidence remain open.

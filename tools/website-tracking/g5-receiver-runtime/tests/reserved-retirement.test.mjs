@@ -200,6 +200,34 @@ test('default-OFF retains legacy signed status and holds the operational control
   assert.equal(receiver.mail.length, 0);
 });
 
+test('a hosted-shaped receiver with retirement disabled holds original intake, status and delivery', () => {
+  const receiver = reservedFixture({enabled: false});
+  receiver.context.ScriptApp = Object.freeze({});
+  receiver.properties.MAIL_ENABLED = 'true';
+  const before = receiver.rows.map(row => [...row]);
+
+  const lock = receiver.context.LockService.getScriptLock();
+  lock.waitLock(1000);
+  try {
+    assert.throws(() => receiver.context.actualReceiverGate_(), /ISOLATED_LAB_ONLY/);
+  } finally {
+    lock.releaseLock();
+  }
+  const payload = receiver.payload();
+  payload.started_at = receiver.state.clock * 1000 - 5000;
+  assert.deepEqual(receiver.post(payload), {
+    accepted: false, code: 'ACCEPTANCE_UNCERTAIN_RETRY_SAME_ID', retryable: true,
+  });
+  assert.deepEqual(signedStatus(receiver), unconfirmed);
+  assert.throws(() => receiver.context.processLeadOutbox(), /ISOLATED_LAB_ONLY/);
+
+  assert.deepEqual(receiver.rows, before);
+  assert.deepEqual(receiver.calls, []);
+  assert.equal(receiver.mail.length, 0);
+  assert.equal(receiver.properties[ACTIVE_MAIL_RESERVATION_KEY], undefined);
+  assert.equal(receiver.state.held, false);
+});
+
 test('a bounded mock send holds operational retirement across a direct worksheet reset', () => {
   const receiver = reservedFixture();
   const reservationReads = [];
