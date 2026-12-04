@@ -14,6 +14,16 @@ from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 HERE = Path(__file__).resolve().parent
 PREFIX = "bsre-enquiries/"
 ARCHIVE_SHA = "8d79dc4e8c3a2b831d40ce46690ce2e2339bc1803068d046402153ea203abbea"
+RECEIPT_BASE_SHA = "39341489a744925669c8466a1fcf770ab363be213f1ebaf9dfbcdb22495eb332"
+RECEIPT_CODEC_SHA = "b6ef6dacbb35823b4a2c52040b190d5ce8e57fbab355ba4a48d3c411fbd07ddd"
+BASE_RUNTIME_SHA = "0a1171cc23d4677ec9e35777190b09035998165f63454912b57b1a6f71c00843"
+RECEIPT_RUNTIME_ANCHOR = b"\n// Scoped reload recovery is appended only to the German receipt review archive."
+RECEIPT_BASE_PINS = {
+    "includes/parent-isolation.php": "0fbe28b9270f2b85a3c4111290609f2919514ae447d93b46ea245b5249d53b82",
+    "includes/presentation.php": "9779a26e76d36ce6ac3ae89aca4a67f236e3d7bd8c88a34b417acaf931d27bf3",
+    "includes/retention-admission-archive.php": BASE_RUNTIME_SHA,
+    "assets/de-DE/lead.js": "15a3d680e1ac3275dcc08a6fa119ddc77c99ed2b74bdcb23eaba67fd1eadfdd9",
+}
 PINS = {
     "bsre-enquiries.php": "0692722c8039f233284bea74c5ea76bf86c4ea2ea4eb1eb08bcc24f209f96b1f",
     "includes/consent.php": "dd882c372f76241d3d6dda7f9346e197f4f621e3421aff41c89881db426903af",
@@ -155,11 +165,11 @@ SERVER_EDITORS = {
 }
 
 
-def archive_members(raw):
-    need(digest(raw) == ARCHIVE_SHA, "ARCHIVE_ADMISSION_PREIMAGE_CHANGED")
+def archive_members(raw, pin=ARCHIVE_SHA, count=62):
+    need(digest(raw) == pin, "ARCHIVE_ADMISSION_PREIMAGE_CHANGED")
     with ZipFile(io.BytesIO(raw)) as archive:
         entries = archive.infolist()
-        need(len(entries) == len({entry.filename for entry in entries}) == 62, "ARCHIVE_ADMISSION_ROSTER_CHANGED")
+        need(len(entries) == len({entry.filename for entry in entries}) == count, "ARCHIVE_ADMISSION_ROSTER_CHANGED")
         result = {}
         for entry in entries:
             path = PurePosixPath(entry.filename)
@@ -188,8 +198,16 @@ def server_overlay(original):
     api = types.split("function descriptor", 1)[1]
     result["includes/retention-admission-crypto.php"] = (prefix[:prefix.index("use BSRE")] + constants + "function descriptor" + api).encode("utf-8")
     result["includes/retention-admission-status.php"] = status
-    result["includes/retention-admission-archive.php"] = (HERE / "archive-admission-runtime.php").read_bytes()
+    result["includes/retention-admission-archive.php"] = archive_runtime()[0]
     return result
+
+
+def archive_runtime():
+    runtime = (HERE / "archive-admission-runtime.php").read_bytes()
+    need(runtime.count(RECEIPT_RUNTIME_ANCHOR) == 1, "ARCHIVE_RECEIPT_RUNTIME_BOUNDARY_CHANGED")
+    base, _, _ = runtime.partition(RECEIPT_RUNTIME_ANCHOR)
+    need(digest(base) == BASE_RUNTIME_SHA, "ARCHIVE_ADMISSION_BASE_RUNTIME_CHANGED")
+    return base, runtime
 
 
 def client_overlay(original):
@@ -209,6 +227,83 @@ console.log(JSON.stringify(Object.fromEntries(Object.entries(input).map(([name, 
     return result
 
 
+def receipt_recovery_runtime(original):
+    base, runtime = archive_runtime()
+    need(original == base, "ARCHIVE_RECEIPT_RUNTIME_PREIMAGE_CHANGED")
+    source = runtime.decode("utf-8")
+    source = edit(source, "        $id = wp_generate_uuid4();\n        $proof = Admission",
+                  "        $id = wp_generate_uuid4();\n        $issued = time();\n        $proof = Admission")
+    return edit(source, "Admission\\configuration(), time());\n"
+                "        return response(200, ['request_id' => $id, 'admission' => $proof]);",
+                "Admission\\configuration(), $issued);\n"
+                "        $data = ['request_id' => $id, 'admission' => $proof];\n"
+                "        if (archive_receipt_recovery_enabled($scope)) {\n"
+                "            $data['receipt_recovery'] = archive_receipt_recovery_issue($id, $session, $scope, $issued);\n"
+                "        }\n"
+                "        return response(200, $data);").encode("utf-8")
+
+
+def receipt_recovery_parent(source):
+    source = edit(source, "                $interactive = $lead['admissionEndpoint'] !== '';",
+                  "                $interactive = $lead['admissionEndpoint'] !== '';\n"
+                  "                if ($interactive && $country && ($scope['country_alias'] ?? '') === 'de-DE'\n"
+                  "                    && !($scope['country_preview_only'] ?? false) && archive_receipt_recovery_enabled($scope['path'])) {\n"
+                  "                    $status = offplan_country_rest_suffix($scope['path'], ARCHIVE_RECEIPT_RECOVERY_PHASE);\n"
+                  "                    $endpoint = owned_parent_url(rest_url('bsre/v1' . $status), '/wp-json/bsre/v1' . $status);\n"
+                  "                    if ($endpoint !== '') $lead['receiptRecoveryStatusEndpoint'] = $endpoint;\n"
+                  "                }")
+    return edit(source, "    if (!empty($document['google']['choice_endpoint'])) $connect[] = $document['google']['choice_endpoint'];",
+                "    $scope = $document['binding']['scope'];\n"
+                "    if (($document['binding']['mode'] ?? '') === 'live' && ($scope['country_alias'] ?? '') === 'de-DE'\n"
+                "        && !($scope['country_preview_only'] ?? false) && archive_receipt_recovery_enabled($scope['path'] ?? '')) {\n"
+                "        $status = '/wp-json/bsre/v1' . offplan_country_rest_suffix($scope['path'], ARCHIVE_RECEIPT_RECOVERY_PHASE);\n"
+                "        $endpoint = owned_parent_url($document['lead']['receiptRecoveryStatusEndpoint'] ?? '', $status);\n"
+                "        if ($endpoint !== '') $connect[] = $endpoint;\n"
+                "    }\n"
+                "    if (!empty($document['google']['choice_endpoint'])) $connect[] = $document['google']['choice_endpoint'];")
+
+
+def receipt_recovery_presentation(source):
+    return edit(source, "            ? PLUGIN_VERSION . '-admission-1' : PLUGIN_VERSION;",
+                "            ? PLUGIN_VERSION . '-admission-1' : PLUGIN_VERSION;\n"
+                "        if ($asset === 'de-DE/lead.js' && !empty($lead_config['receiptRecoveryStatusEndpoint'])) {\n"
+                "            $version .= '-recovery-1';\n"
+                "        }")
+
+
+def receipt_recovery_client(raw):
+    program = """
+import {readFileSync} from 'node:fs';
+import {pathToFileURL} from 'node:url';
+const {transformArchiveAdmissionReceiptClient} = await import(pathToFileURL(process.argv[1]).href);
+const input = Buffer.from(readFileSync(0, 'utf8'), 'base64');
+console.log(transformArchiveAdmissionReceiptClient(input).toString('base64'));
+"""
+    process = subprocess.run(["node", "--input-type=module", "--eval", program, str(HERE / "archive-admission-client.mjs")],
+                             input=b64encode(raw).decode("ascii"), capture_output=True, text=True, check=True, timeout=20)
+    return b64decode(process.stdout.strip(), validate=True)
+
+
+def receipt_recovery_overlay(original):
+    for name, pin in RECEIPT_BASE_PINS.items():
+        need(digest(original[name]) == pin, "ARCHIVE_RECEIPT_MEMBER_CHANGED")
+    codec = (HERE / "receipt-recovery.php").read_bytes()
+    need(digest(codec) == RECEIPT_CODEC_SHA, "ARCHIVE_RECEIPT_CODEC_CHANGED")
+    changed = {
+        "includes/retention-admission-recovery.php": codec,
+        "includes/retention-admission-archive.php": receipt_recovery_runtime(original["includes/retention-admission-archive.php"]),
+        "assets/de-DE/lead.js": receipt_recovery_client(original["assets/de-DE/lead.js"]),
+    }
+    for name, transform in {
+        "includes/parent-isolation.php": receipt_recovery_parent,
+        "includes/presentation.php": receipt_recovery_presentation,
+    }.items():
+        raw = original[name]
+        edited = transform(raw.decode("utf-8").replace("\r\n", "\n")).encode("utf-8")
+        changed[name] = edited.replace(b"\n", b"\r\n") if raw.count(b"\r\n") == raw.count(b"\n") else edited
+    return changed
+
+
 def archive_bytes(members):
     buffer = io.BytesIO()
     with ZipFile(buffer, "w", compression=ZIP_DEFLATED) as archive:
@@ -220,9 +315,7 @@ def archive_bytes(members):
     return buffer.getvalue()
 
 
-def build(raw):
-    original = archive_members(raw)
-    changed = server_overlay(original) | client_overlay(original)
+def review_outputs(raw, original, changed):
     need(all(name not in original or original[name] != bytes_ for name, bytes_ in changed.items()),
          "ARCHIVE_ADMISSION_EMPTY_CHANGE")
     forward = archive_bytes(original | changed)
@@ -240,13 +333,25 @@ def build(raw):
             "MANIFEST.json": (json.dumps(manifest, sort_keys=True, indent=2) + "\n").encode("utf-8")}
 
 
+def build(raw):
+    original = archive_members(raw)
+    return review_outputs(raw, original, server_overlay(original) | client_overlay(original))
+
+
+def build_receipt_recovery(raw):
+    original = archive_members(raw, RECEIPT_BASE_SHA, 65)
+    return review_outputs(raw, original, receipt_recovery_overlay(original))
+
+
 def main():
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("archive", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument("--verify", action="store_true")
+    parser.add_argument("--receipt-recovery", action="store_true",
+                        help="Compose German reload recovery over the exact reviewed admission archive")
     args = parser.parse_args()
-    outputs = build(args.archive.read_bytes())
+    outputs = (build_receipt_recovery if args.receipt_recovery else build)(args.archive.read_bytes())
     if args.verify:
         need({path.name for path in args.output.iterdir()} == set(outputs), "ARCHIVE_ADMISSION_OUTPUT_ROSTER_CHANGED")
         need(all((args.output / name).read_bytes() == body for name, body in outputs.items()), "ARCHIVE_ADMISSION_OUTPUT_CHANGED")

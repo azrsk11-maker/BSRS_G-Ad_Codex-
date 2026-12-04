@@ -1,3 +1,7 @@
+## German receipt recovery after a reload · 4 December 2026
+
+The opt-in German off-plan review mounts a status-only route over the exact admission archive. The route checks the existing request and receiver receipt before returning its visitor reference. The tab retains a short-lived encrypted token. A reload with a pending token checks status without repeating the enquiry or emitting a conversion. If the receipt remains uncertain, the form directs the visitor to the existing contact channels. The immediate inverse retains the previous archive byte for byte. Hosted acceptance remains open.
+
 ## Parent browser policy for admission preparation · 4 December 2026
 
 The exact WordPress and receiver browser rehearsal reached the consented German form, then stopped before sending its admission request. The parent Content Security Policy omitted that preparation route. The archive builder now adds only the validated, same-origin admission URL for an interactive form with admission enabled. The rollback archive and all other forward members remain byte-identical. The public regression checks native and country routes, disabled and held forms, and rejection of another origin. Independent review and hosted acceptance remain open.

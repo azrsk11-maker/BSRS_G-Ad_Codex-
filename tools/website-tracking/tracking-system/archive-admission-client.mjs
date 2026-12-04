@@ -140,6 +140,122 @@ ${consentComment}`);
         unlockSubmit();`);
 }
 
+const germanReceiptHelpers = `  const receiptPendingKey = 'BSRE_ARCHIVE_ADMISSION_PENDING_DE_V1';
+  const receiptPage = '/off-plan-dubai-de-de/';
+  const receiptRoute = '/wp-json/bsre/v1/offplan-country/off-plan-dubai-de-de/';
+  function validReceiptToken(value) {
+    return typeof value === 'string' && /^[A-Za-z0-9_-]{32,256}$/.test(value);
+  }
+  function receiptPageMatches() {
+    return window.location.pathname === receiptPage && window.BSREWordPress?.countryOffplanPath === receiptPage;
+  }
+  function receiptStatusEndpoint() {
+    const url = window.location.origin + receiptRoute + 'receipt-recovery/status';
+    return receiptPageMatches() && window.BSRELeadConfig?.retentionAdmission === true
+      && safeEndpoint() === window.location.origin + receiptRoute + 'lead'
+      && window.BSREWordPress.receiptRecoveryStatusEndpoint === url ? url : '';
+  }
+  function readReceiptPending() {
+    if (!receiptPageMatches()) return null;
+    try { return window.sessionStorage.getItem(receiptPendingKey); } catch (_) { return null; }
+  }
+  function clearReceiptPending(marker) {
+    if (marker === null) return;
+    try {
+      if (window.sessionStorage.getItem(receiptPendingKey) === marker) {
+        window.sessionStorage.removeItem(receiptPendingKey);
+      }
+    } catch (_) { /* An uncleared marker still prevents a duplicate after reload. */ }
+  }
+`;
+
+function transformGermanReceiptRecovery(source) {
+  source = replaceOnce(source, '  async function prepareAdmission(endpoint) {',
+    germanReceiptHelpers + '  async function prepareAdmission(endpoint) {');
+  source = replaceOnce(source, '      return { requestId: id, header: JSON.stringify(proof) };',
+    '      return { requestId: id, header: JSON.stringify(proof), receiptToken: result.receipt_recovery };');
+  source = replaceOnce(source, '    function meaningfulStart(event) {', `    let recoveryChecked = false;
+    let recoveryMarker = null;
+    function showUnconfirmedReceipt() {
+      showStatus(status, 'Wir können den Eingang Ihrer früheren Anfrage noch nicht bestätigen. Bitte fragen Sie telefonisch oder per WhatsApp nach, bevor Sie eine neue Anfrage senden.', 'error');
+    }
+    async function restoreReceipt() {
+      if (pending || completed || attemptBody || recoveryChecked) return;
+      const marker = readReceiptPending();
+      if (marker === null) return;
+      button.disabled = true;
+      if (!window.BSRELeadConfig) return; // The native transport context may still be loading.
+      recoveryChecked = true;
+      const url = receiptStatusEndpoint();
+      const headers = transportHeaders();
+      if (!url || !validReceiptToken(marker) || Object.keys(headers).length !== 2) {
+        showUnconfirmedReceipt();
+        return;
+      }
+      pending = true;
+      showStatus(status, 'Wir prüfen den Eingang Ihrer früheren Anfrage.', 'notice');
+      const controller = new AbortController();
+      const timeout = window.setTimeout(() => controller.abort(), 10000);
+      try {
+        const response = await window.fetch(url, {
+          method: 'POST', headers, credentials: 'same-origin', cache: 'no-store',
+          redirect: 'error', body: JSON.stringify({ proof: marker }), signal: controller.signal
+        });
+        const result = response.ok ? await response.json() : null;
+        if (receiptStatusEndpoint() !== url || readReceiptPending() !== marker
+            || result?.status !== 'ACCEPTED' || Object.keys(result).length !== 2
+            || typeof result.reference !== 'string' || !/^[A-Za-z0-9._:-]{1,150}$/.test(result.reference)) {
+          showUnconfirmedReceipt();
+          return;
+        }
+        clearReceiptPending(marker);
+        completed = true;
+        button.dataset.complete = 'true';
+        button.textContent = 'Anfrage eingegangen';
+        showStatus(status, 'Ihre frühere Anfrage ist eingegangen. Referenz: ' + result.reference + '.', 'success');
+      } catch (_) {
+        showUnconfirmedReceipt();
+      } finally {
+        window.clearTimeout(timeout);
+        pending = false;
+      }
+    }
+    function meaningfulStart(event) {
+      if (!attemptBody && readReceiptPending() !== null) return;`);
+  source = replaceOnce(source, '      if (pending || completed) return;\n      if (!form.reportValidity()) return;',
+    `      if (pending || completed) return;
+      if (!attemptBody && readReceiptPending() !== null) {
+        await restoreReceipt();
+        return;
+      }
+      if (!form.reportValidity()) return;`);
+  source = replaceOnce(source, '      if (!retry) {\n        requestId = preparedId;', `      if (!retry) {
+        if (receiptStatusEndpoint() && preparedAdmission) {
+          if (readReceiptPending() !== null) {
+            await restoreReceipt();
+            return;
+          }
+          const token = preparedAdmission.receiptToken;
+          const marker = validReceiptToken(token) ? token : 'unconfirmed';
+          try {
+            window.sessionStorage.setItem(receiptPendingKey, marker);
+            recoveryMarker = marker;
+          } catch (_) { /* Keep the same-document retry when tab storage is unavailable. */ }
+        }
+        requestId = preparedId;`);
+  source = replaceOnce(source, "            requestId = ''; attemptAdmission = null; attemptBody = '';",
+    "            clearReceiptPending(recoveryMarker); recoveryMarker = null;\n            requestId = ''; attemptAdmission = null; attemptBody = '';");
+  source = replaceOnce(source, "        completed = true;\n        attemptAdmission = null;",
+    "        clearReceiptPending(recoveryMarker); recoveryMarker = null;\n        completed = true;\n        attemptAdmission = null;");
+  return replaceOnce(source, '    });\n    button.disabled = false;\n  }\n  function init() {',
+    `    });
+    button.disabled = false;
+    window.addEventListener('bsre:transport-ready', restoreReceipt);
+    void restoreReceipt();
+  }
+  function init() {`);
+}
+
 export function transformArchiveAdmissionClient(path, bytes) {
   const member = path.replace(/^bsre-enquiries\//, '');
   if (!Object.hasOwn(inputHashes, member) || !Buffer.isBuffer(bytes)
@@ -152,4 +268,12 @@ export function transformArchiveAdmissionClient(path, bytes) {
       "csrfHeader: 'X-BSRE-CSRF', retentionAdmission: result.retention_admission === 'ENFORCED', measurementEligible:")
     : transformLead(source, member);
   return Buffer.from(output, 'utf8');
+}
+
+export function transformArchiveAdmissionReceiptClient(bytes) {
+  if (!Buffer.isBuffer(bytes) || createHash('sha256').update(bytes).digest('hex') !==
+      '15a3d680e1ac3275dcc08a6fa119ddc77c99ed2b74bdcb23eaba67fd1eadfdd9') {
+    throw new Error('Unexpected German admission client bytes');
+  }
+  return Buffer.from(transformGermanReceiptRecovery(bytes.toString('utf8')), 'utf8');
 }
