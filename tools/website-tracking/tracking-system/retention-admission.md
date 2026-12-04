@@ -41,3 +41,11 @@ The seven locale scripts preserve the original form fields and same-ID retries. 
 Run `node --test archive-admission-client.test.mjs` with `BSRE_ARCHIVE_ADMISSION_TEST_ARCHIVE` set to the private preimage to exercise every pinned script. Public CI checks the shared inputs without requiring that archive. The review requires current installed preimages, a matching receiver generation and audience, verified native locking and recovery, independent approval, and a separately authorized coordinated deployment.
 
 The reverse archive restores the original code bytes. After enforcement starts, a hosted rollback also requires a reviewed recovery plan that preserves the current receiver admission and retirement floor. Reconcile unresolved capture and outbox records by their original IDs before changing the receiver or reopening intake.
+
+The isolated reversal kept the receiver's admission floor in force. The original WordPress package reconciled a known request after a lost acknowledgement. A new ID staged a local capture. The enforced receiver held that request and preserved its single lead row. Hold public intake during this rollback window and reconcile the original request, lead and event IDs through the protected recovery process.
+
+### Installed WordPress readback
+
+`archive-admission-readback.php` is a server-side observer for the exact reviewed mount. An authorized caller can load it after WordPress bootstrap and pass the mounted plugin directory and exact private manifest bytes to `BSRE\ArchiveAdmissionReadback\readback()`. It compares all mounted members and the WordPress REST registry, including callback files, country bindings and the native capture repository. Its WordPress descriptor uses the existing admission contract. Join the installed file, route and configuration evidence with independent receiver and restore-floor evidence before any protected operation.
+
+`python3 -B check-archive-admission-readback.py FORWARD_ZIP MANIFEST` checks the actual package registrations under local test shims in both modes. It rejects a duplicate handler, an extra intake route, a swapped country callback, altered source and an unavailable native store. Keep the forward archive and manifest private.
