@@ -1,3 +1,9 @@
+## Joined off-plan package readback · 4 December 2026
+
+The server-side verifier can check the exact joined retry and German receipt recovery package from [#353](https://github.com/azrsk11-maker/BSRS_G-Ad_Codex-/pull/353) with `joined-retry`. It binds the mounted files and the shared admission callback to that package's own manifest. The immediate #345 inverse uses `receipt-recovery` and its own manifest. Keep shared-route measurement disabled during and after that inverse until a separately verified safe version is restored.
+
+Ten focused mode checks across four exact packages passed. Both crossed manifests and both changed PHP members swapped individually in either direction were rejected. Review this alongside the package's separate hosted, receiver and conversion gates. The verifier makes no provider requests.
+
 ## Mounted off-plan archive and route checks · 4 December 2026
 
 The existing server-side readback now accepts an explicitly selected parent-CSP or German receipt-recovery review alongside the original admission review. Each profile requires its own exact manifest and mounted files. The German recovery profile checks that its one status handler is present only when admission and recovery are both enabled. The immediate inverse has its own profile so an operator can prove the restored files and routes after rollback. The readback makes no provider requests. Hosted acceptance remains open.

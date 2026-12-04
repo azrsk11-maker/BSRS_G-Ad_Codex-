@@ -40,7 +40,7 @@ if (!in_array(count($argv), [4, 5], true)) exit(2);
 $profile = $argv[4] ?? 'admission';
 $modes = match ($profile) {
     'admission', 'parent-csp' => ['enabled', 'disabled'],
-    'receipt-recovery' => ['recovery-enabled', 'enabled', 'disabled-recovery-requested'],
+    'receipt-recovery', 'joined-retry' => ['recovery-enabled', 'enabled', 'disabled-recovery-requested'],
     default => [],
 };
 $mode = $argv[3];
@@ -49,7 +49,7 @@ $root = realpath($argv[1]);
 check($root !== false && basename(dirname($root)) === 'bsre-archive-readback-fixture', 'disposable mount root');
 $manifest = file_get_contents($argv[2]);
 $enabled = in_array($mode, ['enabled', 'recovery-enabled'], true);
-$recoveryProfile = $profile === 'receipt-recovery';
+$recoveryProfile = in_array($profile, ['receipt-recovery', 'joined-retry'], true);
 $recoveryRequested = in_array($mode, ['recovery-enabled', 'disabled-recovery-requested'], true);
 $recoveryEnabled = $enabled && $recoveryRequested;
 define('ABSPATH', dirname($root) . DIRECTORY_SEPARATOR);
@@ -99,19 +99,23 @@ $db = $wpdb;
 $wpdb = null;
 try { rejects($observe, 'Consent storage unavailable.'); }
 finally { $wpdb = $db; }
-$asset = $root . '/assets/lead.js';
-$originalAsset = file_get_contents($asset);
-check(is_string($originalAsset), 'disposable member readable');
-try {
-    check(file_put_contents($asset, $originalAsset . "\n") === strlen($originalAsset) + 1, 'disposable member altered');
-    rejects($observe, 'PLUGIN_MEMBER_CHANGED');
-} finally {
-    file_put_contents($asset, $originalAsset);
+$membersToAlter = ['assets/lead.js'];
+if ($profile === 'joined-retry') $membersToAlter = [...$membersToAlter, 'bsre-enquiries.php', 'includes/consent.php'];
+foreach ($membersToAlter as $member) {
+    $file = $root . '/' . $member;
+    $originalBytes = file_get_contents($file);
+    check(is_string($originalBytes), 'disposable member readable');
+    try {
+        check(file_put_contents($file, $originalBytes . "\n") === strlen($originalBytes) + 1, 'disposable member altered');
+        rejects($observe, 'PLUGIN_MEMBER_CHANGED');
+    } finally {
+        file_put_contents($file, $originalBytes);
+    }
 }
-$rejectionCases = 8;
+$rejectionCases = 7 + count($membersToAlter);
 if ($profile !== 'admission') {
     rejects(static fn () => Readback\readback($root, $manifest), 'REVIEW_MANIFEST_CHANGED');
-    $differentProfile = $recoveryProfile ? 'parent-csp' : 'receipt-recovery';
+    $differentProfile = $profile === 'receipt-recovery' ? 'joined-retry' : 'receipt-recovery';
     rejects(static fn () => Readback\readback($root, $manifest, $differentProfile), 'REVIEW_MANIFEST_CHANGED');
     rejects(static fn () => Readback\readback($root, $manifest, 'unknown'), 'REVIEW_PROFILE_UNVERIFIED');
     $rejectionCases += 3;

@@ -23,6 +23,11 @@ PROFILES = {
         "d35fa9aa62b4698cdb3f8c19ddd47445937be9ec578457e3c59740576756f4d0",
         ("recovery-enabled", "enabled", "disabled-recovery-requested"),
     ),
+    "joined-retry": (
+        "af5daffc0e8b60ac0dd3ccd317e225e715d11cb4901195e391423a0f512a5990",
+        "e99b2af29796b4834ad2e805bde1cf1952af965acd8b18c28d7aa341dc2fc8f9",
+        ("recovery-enabled", "enabled", "disabled-recovery-requested"),
+    ),
 }
 
 

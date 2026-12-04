@@ -9,6 +9,7 @@ use BSRE\RetentionAdmission as Admission;
 const REVIEW_MANIFEST_SHA256 = 'e478619cf6f38a4ca6603cfaec890ace36f48cf2b0071c173d18f6969e569d2f';
 const PARENT_CSP_MANIFEST_SHA256 = 'df7399edb6c1261480d6fd150c8e2568d521f97b09a39b87853cee64306daf48';
 const RECEIPT_RECOVERY_MANIFEST_SHA256 = 'd35fa9aa62b4698cdb3f8c19ddd47445937be9ec578457e3c59740576756f4d0';
+const JOINED_RETRY_MANIFEST_SHA256 = 'e99b2af29796b4834ad2e805bde1cf1952af965acd8b18c28d7aa341dc2fc8f9';
 
 function require_match(bool $matched, string $condition): void {
     if (!$matched) throw new \RuntimeException($condition);
@@ -17,10 +18,11 @@ function require_match(bool $matched, string $condition): void {
 /** Inspect the exact mounted source and local REST registry. This is not a REST endpoint. */
 function readback(string $pluginDirectory, string $manifest, string $profile = 'admission'): array {
     require_match(defined('ABSPATH'), 'WORDPRESS_NOT_BOOTSTRAPPED');
-    $manifestPin = match ($profile) {
-        'admission' => REVIEW_MANIFEST_SHA256,
-        'parent-csp' => PARENT_CSP_MANIFEST_SHA256,
-        'receipt-recovery' => RECEIPT_RECOVERY_MANIFEST_SHA256,
+    [$manifestPin, $admissionLine, $recoveryProfile] = match ($profile) {
+        'admission' => [REVIEW_MANIFEST_SHA256, 210, false],
+        'parent-csp' => [PARENT_CSP_MANIFEST_SHA256, 210, false],
+        'receipt-recovery' => [RECEIPT_RECOVERY_MANIFEST_SHA256, 210, true],
+        'joined-retry' => [JOINED_RETRY_MANIFEST_SHA256, 211, true],
         default => throw new \RuntimeException('REVIEW_PROFILE_UNVERIFIED'),
     };
     require_match(hash_equals($manifestPin, hash('sha256', $manifest)), 'REVIEW_MANIFEST_CHANGED');
@@ -48,7 +50,6 @@ function readback(string $pluginDirectory, string $manifest, string $profile = '
     require_match($config->getFileName() === $files['includes/retention-admission-crypto.php'], 'ADMISSION_RUNTIME_CHANGED');
     $descriptor = Admission\configuration();
     $enabled = $descriptor['mode'] === 'ENFORCED';
-    $recoveryProfile = $profile === 'receipt-recovery';
     $recoveryEnabled = $recoveryProfile && $enabled && defined('BSRE_ARCHIVE_ADMISSION_RECEIPT_RECOVERY_ENABLED')
         && BSRE_ARCHIVE_ADMISSION_RECEIPT_RECOVERY_ENABLED === true;
     $handlers = rest_get_server()->get_routes();
@@ -62,7 +63,7 @@ function readback(string $pluginDirectory, string $manifest, string $profile = '
         '/measurement/status' => ['POST', 'measurement_status', 'includes/measurement-runtime.php'],
         Enquiries\OFFPLAN_GERMAN_WITHDRAWAL => ['POST', 'offplan_german_withdrawal_receive', 'includes/offplan-german-withdrawal.php'],
     ];
-    if ($enabled) $routes['/admission'] = ['POST', 210, 'bsre-enquiries.php', 210, []];
+    if ($enabled) $routes['/admission'] = ['POST', $admissionLine, 'bsre-enquiries.php', $admissionLine, []];
     foreach (Enquiries\OFFPLAN_COUNTRY_PATHS as $path => $locale) {
         $route = '/offplan-country/' . trim($path, '/');
         $capture = ['path' => $path];
