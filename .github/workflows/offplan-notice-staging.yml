@@ -2,13 +2,18 @@ name: Off-plan notice staging
 
 on:
   pull_request:
-    branches: [main, codex/offplan-draft-wxr-20261203, codex/offplan-draft-notice-staging-20261204]
+    branches:
+      - main
+      - codex/offplan-draft-wxr-20261203
+      - codex/offplan-draft-notice-staging-20261204
+      - codex/offplan-imported-cutover-20261204
     paths:
       - '.github/workflows/offplan-notice-staging.yml'
       - 'tools/staging-lab/compose-offplan-notice-staging.py'
       - 'tools/staging-lab/test_compose_offplan_notice_staging.py'
       - 'tools/staging-lab/verify_isolated_community_editor.php'
       - 'tools/staging-lab/replay_offplan_wxr_cutover.php'
+      - 'tools/staging-lab/configure_offplan_imported_paid_scope.php'
 
 permissions:
   contents: read
@@ -27,3 +32,4 @@ jobs:
         run: |
           php -l tools/staging-lab/verify_isolated_community_editor.php
           php -l tools/staging-lab/replay_offplan_wxr_cutover.php
+          php -l tools/staging-lab/configure_offplan_imported_paid_scope.php
