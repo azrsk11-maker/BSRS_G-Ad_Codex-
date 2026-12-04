@@ -1,3 +1,7 @@
+## Foundation terminal receipt · 4 December 2026
+
+The offline Foundation workflow emits `FOUNDATION_OFFLINE_RECEIPT` with the tested checkout commit and tree, Python version and the named negative composition and keyword behavior outcomes. Missing, incomplete and invalid reports have distinct statuses. The receipt carries no release authorization and the existing offline and native jobs keep their commands and deadlines. This makes future exact-head comparisons possible directly from the job log. The most recent measured Windows composition check still reached 120 seconds. A separate stage timing diagnostic reached its 180-second diagnostic cap without a terminal library report. The isolated faster prefix experiment remains outside the default test path.
+
 ## G39 synthetic CURRENT probe preparation · 4 December 2026
 
 The Bookworm native job reached the existing freshness deadline in the final G39 journal checkpoint. The [fixture candidate](../tools/website-tracking/g5-local-history-runtime/README.md) consolidates four fixture queries while preserving current connection, transaction, isolation and read-only checks. On disposable pipe-only MariaDB 10.11.19, four 128-call samples per variant had medians of 11.259 and 2.780 seconds. Fifteen checks passed against the exact candidate guard. The candidate remains separate from the default native writer and its proof. Full Bookworm timing and candidate activation remain open. No production or Ads changed.

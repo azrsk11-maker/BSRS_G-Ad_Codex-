@@ -86,6 +86,82 @@ jobs:
                   if len(failed) > 12:
                       print('Additional failing keyword modules omitted from bounded diagnostics.')
           PY
+      - name: Report offline Foundation terminal receipt
+        if: always()
+        continue-on-error: true
+        run: |
+          python3 -B - <<'PY'
+          import json
+          import platform
+          import re
+          import subprocess
+          import sys
+          from pathlib import Path
+
+          def keyword_check(rows, name):
+              matches = [row for row in rows if isinstance(row, dict) and row.get('check') == name]
+              if len(matches) != 1:
+                  return None
+              row = matches[0]
+              details = row.get('details')
+              if type(row.get('passed')) is not bool or not isinstance(details, dict):
+                  return None
+              timed_out = details.get('timed_out', False)
+              elapsed = details.get('elapsed_seconds')
+              if (type(timed_out) is not bool or type(elapsed) not in (float, int)
+                      or not 0 <= elapsed <= sys.float_info.max):
+                  return None
+              summary = details.get('keyword_summary')
+              if isinstance(summary, dict) and summary.get('timed_out') is True:
+                  timed_out = True
+              if row['passed'] and timed_out:
+                  return None
+              return {'passed': row['passed'], 'timed_out': timed_out, 'elapsed_seconds': float(elapsed)}
+
+          checkout_commit = checkout_tree = None
+          try:
+              identity = subprocess.run(['git', 'rev-parse', 'HEAD', 'HEAD^{tree}'],
+                                        capture_output=True, text=True, timeout=5)
+              hashes = identity.stdout.splitlines()
+              if identity.returncode == 0 and len(hashes) == 2 and all(
+                      re.fullmatch(r'[0-9a-f]{40}', value) for value in hashes):
+                  checkout_commit, checkout_tree = hashes
+          except (OSError, subprocess.TimeoutExpired):
+              pass
+
+          checks = dict.fromkeys(('keyword-negative-research-composition', 'keyword-system-behavior'))
+          report_status = 'MISSING'
+          offline_passed = None
+          try:
+              with Path('test-output/foundation-checks.json').open('rb') as report:
+                  limit = 2 * 1024 * 1024
+                  body = report.read(limit + 1)
+              if len(body) > limit:
+                  raise ValueError('Offline report exceeds the diagnostic read limit')
+              result = json.loads(body)
+              if (not isinstance(result, dict) or type(result.get('passed')) is not bool
+                      or result.get('release_authorized') is not False):
+                  raise ValueError('Invalid offline report')
+              rows = result.get('checks')
+              if isinstance(rows, list):
+                  if result.get('scope') != 'OFFLINE_FOUNDATION_NOT_PRODUCTION_ACCEPTANCE':
+                      raise ValueError('Unexpected report scope')
+                  checks = {name: keyword_check(rows, name) for name in checks}
+              elif 'checks' in result or result['passed']:
+                  raise ValueError('Invalid incomplete offline report')
+              offline_passed = result['passed']
+              report_status = 'NAMED_CHECKS_PRESENT' if all(checks.values()) else 'INCOMPLETE'
+          except FileNotFoundError:
+              pass
+          except (OSError, ValueError, RecursionError):
+              report_status = 'INVALID'
+
+          receipt = {'scope': 'offline-validation', 'checkout_commit': checkout_commit,
+                     'checkout_tree': checkout_tree, 'python_version': platform.python_version(),
+                     'report_status': report_status, 'offline_passed': offline_passed,
+                     'checks': checks, 'release_authorized': False}
+          print('FOUNDATION_OFFLINE_RECEIPT ' + json.dumps(receipt, separators=(',', ':'), allow_nan=False))
+          PY
   native-wordpress-check:
     runs-on: ubuntu-latest
     timeout-minutes: 5
