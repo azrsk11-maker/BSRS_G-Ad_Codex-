@@ -1,3 +1,7 @@
+## Off-plan cutover from native imported drafts · 4 December 2026
+
+The isolated cutover helper imports the exact nine reviewed WordPress drafts into the stock Enquiries 0.2.12 fixture before mounting the reviewed 0.2.35 archive. It checks title, body, root, template, anonymous visibility and the six notice pairs. It hands the actual fixture IDs to the cutover runner and checks that existing records survived the import. The helper requires the disposable SQLite environment and locked transport settings. Hosted identities, notices and approval remain open.
+
 ## Off-plan landing and notice draft staging · 4 December 2026
 
 The staging composer binds the six regional landing drafts and three localized privacy notices to the original review inputs. It preserves each body and title hash and derives proposed notice titles from the existing headings. The native WordPress adapter checks exact draft identities and landing-to-notice pairs, remaps imported IDs, and rolls back only the nine drafts it owns. The existing UAE landing, India draft and English notice stay outside the exchange. Hosted page IDs and content and publication approval remain open.
