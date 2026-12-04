@@ -9,7 +9,7 @@ from pathlib import Path
 import re
 
 from check_ads_settings_readback import pinned_capture, require
-from release_review_authority import DAILY_ENQUIRY_TARGET
+from release_review_authority import DAILY_ENQUIRY_TARGET, digest
 
 
 MARKETING = "marketing@blackswanrealestate.ae"
@@ -20,6 +20,16 @@ UTC = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?Z")
 WALL = re.compile(r"\d{2}:\d{2}:\d{2}")
 ATTEMPTS_PER_RUN = 5  # Observed Version 2 source limit.
 HOLD = "Incomplete or inconsistent receiver shift capture"
+OPENING_FIELDS = (
+    "observation_started_at_utc",
+    "quota_read_started_at_utc",
+    "quota_read_finished_at_utc",
+    "observation_finished_at_utc",
+)
+OPENING_COUNTS = (
+    "due_queued", "due_retry_wait", "scheduled_future", "invalid_schedule", "sending",
+    "ambiguous", "needs_review", "recorded_sent", "unclassified",
+)
 
 
 def count(value):
@@ -61,7 +71,8 @@ def check_cadence(capture, start, end):
             == count(capture["scoped_rows_visible"]), HOLD)
     starts = [row_time(row) for row in rows]
     require(all(start <= moment < end for moment in starts) and len(starts) == len(set(starts)), HOLD)
-    require(capture["window_first"] == min(starts).strftime("%H:%M:%S")
+    first_run = min(starts)
+    require(capture["window_first"] == first_run.strftime("%H:%M:%S")
             and capture["window_last"] == max(starts).strftime("%H:%M:%S"), HOLD)
     statuses = Counter()
     run_seconds = []
@@ -74,7 +85,7 @@ def check_cadence(capture, start, end):
             require(duration <= (observed - started).total_seconds(), HOLD)
             run_seconds.append(duration)
     require({key: count(total) for key, total in capture["staffed_status_counts"].items()} == statuses, HOLD)
-    return observed, len(starts), statuses["Completed"], round(sum(run_seconds), 3)
+    return observed, len(starts), statuses["Completed"], round(sum(run_seconds), 3), first_run
 
 
 def check_queue(capture, end):
@@ -113,15 +124,52 @@ def check_sender(capture, day, start, end):
     return accepted, new_sends + prior_sends, states.get("SENT", 0)
 
 
-def reconcile(cadence, queue, sender):
+def check_opening(capture, start, first_run, workbook_sha256, project_sha256):
+    require(digest(workbook_sha256) and digest(project_sha256)
+            and isinstance(capture, dict) and capture.keys() == {
+                "schema", "source", "executor_mailbox", "target_project", "project_sha256",
+                "active_deployment", "observation",
+            }, HOLD)
+    require(capture["schema"] == "bsre.private.receiver-opening-window-readback.v1"
+            and capture["source"] == "AUTHENTICATED_MARKETING_APPS_SCRIPT_EXECUTION"
+            and capture["executor_mailbox"] == MARKETING and capture["target_project"] == PROJECT
+            and capture["project_sha256"] == project_sha256 and capture["active_deployment"] == "Version 2", HOLD)
+    observation = capture["observation"]
+    require(isinstance(observation, dict) and observation.keys() == set(OPENING_FIELDS) | {
+        "schema", "workbook_sha256", "remaining_recipient_slots", "mail_enabled", "projected_reads_match", "queue",
+    } and observation["schema"] == "bsre.offplan.receiver-opening-window.v1"
+        and observation["workbook_sha256"] == workbook_sha256
+        and type(observation["mail_enabled"]) is bool and type(observation["projected_reads_match"]) is bool, HOLD)
+
+    opened, quota_started, quota_finished, closed = (instant(observation[key]) for key in OPENING_FIELDS)
+    require(start - timedelta(minutes=5) <= opened <= start <= closed <= first_run
+            and opened <= quota_started <= quota_finished <= closed, HOLD)
+    slots = count(observation["remaining_recipient_slots"])
+    queue = observation["queue"]
+    if observation["projected_reads_match"]:
+        require(isinstance(queue, dict) and queue.keys() == set(OPENING_COUNTS), HOLD)
+        queue = {key: count(queue[key]) for key in OPENING_COUNTS}
+    else:
+        require(queue is None, HOLD)
+
+    return {
+        **{key: observation[key] for key in OPENING_FIELDS},
+        "remaining_recipient_slots": slots,
+        "mail_enabled": observation["mail_enabled"],
+        "projected_reads_match": observation["projected_reads_match"],
+        "queue": queue,
+    }
+
+
+def reconcile(cadence, queue, sender, *, opening=None, workbook_sha256=None, project_sha256=None):
     day = date.fromisoformat(cadence["date_dubai"])
     require(cadence["date_dubai"] == day.isoformat(), HOLD)
     start, end = (datetime.combine(day, time(hour), tzinfo=DUBAI) for hour in (10, 19))
-    cadence_observed, runs, completed, seconds = check_cadence(cadence, start, end)
+    cadence_observed, runs, completed, seconds, first_run = check_cadence(cadence, start, end)
     queue_observed, queued = check_queue(queue, end)
     require(cadence_observed.astimezone(DUBAI).date() == day == queue_observed.astimezone(DUBAI).date(), HOLD)
     accepted, sent, retained_sent = check_sender(sender, day, start, end)
-    return {
+    report = {
         "schema": "bsre.offplan.receiver-shift-replay.v1",
         "dubai_date": day.isoformat(),
         "target_enquiries": DAILY_ENQUIRY_TARGET,
@@ -138,6 +186,9 @@ def reconcile(cadence, queue, sender):
         "inbox_delivery_verified": False,
         "receiver_capacity_verified": False,
     }
+    if any(value is not None for value in (opening, workbook_sha256, project_sha256)):
+        report["opening_observation"] = check_opening(opening, start, first_run, workbook_sha256, project_sha256)
+    return report
 
 
 def main():
@@ -146,11 +197,22 @@ def main():
     for name in names:
         parser.add_argument(f"--{name}", type=Path, required=True)
         parser.add_argument(f"--{name}-sha256", required=True)
+    parser.add_argument("--opening", type=Path)
+    parser.add_argument("--opening-sha256")
+    parser.add_argument("--workbook-sha256")
+    parser.add_argument("--project-sha256")
     args = parser.parse_args()
     pins = {name: getattr(args, f"{name}_sha256") for name in names}
     try:
         captures = [pinned_capture(getattr(args, name), pins[name]) for name in names]
-        report = reconcile(*captures)
+        opening_args = (args.opening, args.opening_sha256, args.workbook_sha256, args.project_sha256)
+        if any(value is not None for value in opening_args):
+            require(args.opening is not None and all(digest(value) for value in opening_args[1:]), HOLD)
+            pins["opening"] = args.opening_sha256
+            report = reconcile(*captures, opening=pinned_capture(args.opening, pins["opening"]),
+                               workbook_sha256=args.workbook_sha256, project_sha256=args.project_sha256)
+        else:
+            report = reconcile(*captures)
     except (OSError, ValueError, TypeError, KeyError, AttributeError, OverflowError):
         parser.exit(2, HOLD + "\n")
     print(json.dumps({**report, "source_sha256": pins}, indent=2))
