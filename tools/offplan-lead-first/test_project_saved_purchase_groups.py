@@ -159,7 +159,17 @@ class SavedPurchaseGroupHandoffTests(TestCase):
                 capture["approval_sha256"] = bridge.artifact(approval)["sha256"]
                 self.project(**self.pinned_apply(capture, approval))
 
-    def test_repinned_apply_request_can_only_remove_validate_only(self):
+    def test_apply_timestamps_can_share_permitted_boundary_seconds(self):
+        for when in (self.validation["completed_at_utc"], self.delta["after_not_before"]):
+            with self.subTest(when=when):
+                capture, approval = self.apply_evidence()
+                approval.update(approved_at_utc=when, valid_until_utc=when)
+                capture.update(started_at_utc=when, completed_at_utc=when,
+                               approval_sha256=bridge.artifact(approval)["sha256"])
+                manifest = json.loads(self.project(**self.pinned_apply(capture, approval))[handoff.MANIFEST])
+                self.assertEqual(manifest["apply_completed_utc"], when)
+
+    def test_repinned_apply_request_allows_only_the_validate_only_switch(self):
         for mutation in ("validate-only", "partial-failure", "enabled-group", "operation-order"):
             with self.subTest(mutation=mutation), self.assertRaises(ValueError):
                 capture, approval = self.apply_evidence()
