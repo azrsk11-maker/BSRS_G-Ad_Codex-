@@ -349,6 +349,8 @@ python -B tools/offplan-lead-first/measurement-release/check_gtm_prepublication.
 
 The checker matches the exact reviewed 0.2.35 archive, zero-tag rollback, one guarded bootstrap and one Page View trigger. It returns local evidence only. Hosted notes, independent approval, a separate tracking authorization and postpublication provider diagnostics still govern the cutover. Use the reconciled production TEST record and keep prelaunch diagnostic submissions and conversion events at zero.
 
+Use `--profile joined-retry` for the exact #353 forward archive. Its authenticated readback must bind the #353 archive digest and both native exports in the authorized window. The default profile remains the stock #93 archive.
+
 ## Published GTM export readback
 
 After authorized publication, record the live version shown in the owned container's Versions screen and export that exact version. In a private observation JSON, record `scope` as `BSRE_OFFPLAN_GTM_VERSIONS_LIVE_READBACK`, the original `account_id`, `container_id` and `public_id`, `observed_at_utc` as `YYYY-MM-DDTHH:MM:SSZ`, `live_version_id`, and `live_export_sha256`. Pin the observation and the original native export capture separately. [Google Tag Manager version documentation](https://support.google.com/tagmanager/answer/6107163?hl=en)
