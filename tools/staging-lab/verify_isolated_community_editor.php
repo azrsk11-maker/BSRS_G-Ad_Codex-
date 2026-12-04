@@ -20,10 +20,10 @@ function exact(string $path, string $pin): string {
     return $raw;
 }
 
-function verifyDraftExchange(string $xml, array $guides, bool $regional): void {
+function verifyDraftExchange(string $xml, array $guides, bool $topLevel, string $metaKey): void {
     verify(!str_contains($xml, '<!DOCTYPE'), 'WXR document types are outside this exchange.');
     $parsed = simplexml_load_string($xml, SimpleXMLElement::class, LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING);
-    verify($parsed instanceof SimpleXMLElement && count($parsed->channel->item) === count($guides) + (int) !$regional,
+    verify($parsed instanceof SimpleXMLElement && count($parsed->channel->item) === count($guides) + (int) !$topLevel,
         'WXR item count differs from the private manifest.');
     $author = $parsed->channel->children('wp', true)->author;
     verify(count($author) === 1 && (string) $author->author_login === 'isolated-reviews' &&
@@ -36,28 +36,24 @@ function verifyDraftExchange(string $xml, array $guides, bool $regional): void {
         verify((string) $fields->post_type === 'page' && (string) $fields->status === 'draft' &&
             count($fields->comment) === 0 && count($item->category) === 0, 'WXR contains content other than review drafts.');
         $body = (string) $item->children('content', true)->encoded;
-        if (!$regional && (string) $fields->post_name === 'communities') {
+        if (!$topLevel && (string) $fields->post_name === 'communities') {
             verify($parent === 0 && $body === '' && (int) $fields->post_parent === 0 &&
                 count($fields->postmeta) === 0, 'Invalid review hierarchy root.');
             $parent = (int) $fields->post_id;
             continue;
         }
         $brief = (string) $fields->postmeta->meta_value;
-        verify(($regional || $parent > 0) && (int) $fields->post_parent === $parent && count($fields->postmeta) === 1 &&
-            (string) $fields->postmeta->meta_key === reviewMetaKey($regional) && isset($guides[$brief]) && !isset($seen[$brief]) &&
+        verify(($topLevel || $parent > 0) && (int) $fields->post_parent === $parent && count($fields->postmeta) === 1 &&
+            (string) $fields->postmeta->meta_key === $metaKey && isset($guides[$brief]) && !isset($seen[$brief]) &&
             (string) $fields->post_name === basename($guides[$brief]['route']) && $body === $guides[$brief]['body'],
             'WXR draft metadata or bytes differ from the exact review input.');
-        if ($regional) {
+        if ($topLevel) {
             verify((string) $item->title === $guides[$brief]['title'] &&
-                (string) $fields->post_date === $guides[$brief]['date'], 'WXR regional title or fixture date changed.');
+                (string) $fields->post_date === $guides[$brief]['date'], 'WXR review title or fixture date changed.');
         }
         $seen[$brief] = true;
     }
     verify(count($seen) === count($guides), 'WXR is missing reviewed drafts.');
-}
-
-function reviewMetaKey(bool $regional): string {
-    return $regional ? 'bsre_review_locale' : 'bsre_brief_id';
 }
 
 function readRegionalDrafts(array $manifest, string $directory): array {
@@ -135,6 +131,55 @@ function readGlobalDrafts(array $manifest, string $directory): array {
     return $drafts;
 }
 
+function readServiceDrafts(array $manifest, string $directory): array {
+    $previewPin = '1ca75ad714a21e5e0e6d9c5fd2f2d9363257e475289456c4681470b04a6df9c9';
+    $rosterPin = '5f2bbb785cbe112f16ea58c120e8518e96e697834c9e435b4b5ce7c45fcfcdd8';
+    verify(count($manifest) === 3 && ($manifest['source_manifest_sha256'] ?? null) === $previewPin &&
+        is_array($manifest['drafts'] ?? null) && array_is_list($manifest['drafts']) && count($manifest['drafts']) === 276,
+        'Unexpected held service preview scope.');
+    $drafts = [];
+    foreach ($manifest['drafts'] as $index => $row) {
+        verify(is_array($row) && count($row) === 9, 'Invalid held service draft record.');
+        $service = $row['service'] ?? '';
+        $locale = $row['locale'] ?? '';
+        verify(in_array($service, ['let', 'rent', 'resale', 'sell'], true) &&
+            is_string($locale) && preg_match('/^[a-z]{2,3}(?:-[A-Z][a-z]{3})?-[A-Z]{2}$/D', $locale),
+            'Invalid held service or locale.');
+        $subject = "$service:$locale";
+        $slug = "property-$service-dubai-" . strtolower($locale);
+        $date = gmdate('Y-m-d H:i:s', gmmktime(0, 0, 0, 1, 2, 2000) + $index + 1);
+        $title = $row['editor_title'] ?? '';
+        verify(($row['subject'] ?? null) === $subject && !isset($drafts[$subject]) &&
+            ($row['path'] ?? null) === "/$slug/" && ($row['editor_body_file'] ?? null) === "$slug.private.html" &&
+            ($row['fixture_date'] ?? null) === $date && is_string($title) && trim($title) !== '' &&
+            hash('sha256', $title) === ($row['editor_title_sha256'] ?? null) &&
+            is_string($row['editor_body_sha256'] ?? null), 'Unexpected held service title, subject, route or date.');
+        $path = realpath("$directory/$slug.private.html");
+        verify($path !== false && is_file($path) && str_starts_with($path, $directory . DIRECTORY_SEPARATOR),
+            'Unsafe held service draft path.');
+        $body = exact($path, $row['editor_body_sha256']);
+        $markup = trim($body);
+        $open = '<!-- wp:html -->';
+        $close = '<!-- /wp:html -->';
+        verify(str_starts_with($markup, $open) && str_ends_with($markup, $close),
+            'Held service draft requires one HTML editor block.');
+        $markup = trim(substr($markup, strlen($open), -strlen($close)));
+        $direction = str_starts_with($locale, 'ar-') ? 'rtl' : 'ltr';
+        $root = '<div lang="' . $locale . '" dir="' . $direction . '">';
+        verify(str_starts_with($markup, $root) && str_ends_with($markup, '</div>'),
+            'Held service draft language or reading direction changed.');
+        $inner = substr($markup, strlen($root), -strlen('</div>'));
+        $textOnly = preg_replace('~</?(?:div|p|h[1-6]|ul|ol|li|details|summary|strong|em|span|dl|dt|dd)>~', '', $inner);
+        verify($textOnly !== null && trim($textOnly) !== '' && !str_contains($textOnly, '<') &&
+            simplexml_load_string($markup, SimpleXMLElement::class, LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING) instanceof SimpleXMLElement,
+            'Unexpected active or malformed held service markup.');
+        $drafts[$subject] = ['route' => "/$slug/", 'body' => $body, 'title' => $title, 'date' => $date,
+            'locale' => $locale, 'body_sha256' => $row['editor_body_sha256'], 'links' => [], 'stage_ctas' => 0];
+    }
+    verify(hash('sha256', implode("\n", array_keys($drafts))) === $rosterPin, 'Held service draft roster changed.');
+    return $drafts;
+}
+
 function scopeBody(string $root, string $relative, string $pin): string {
     verify((bool) preg_match('~^[a-zA-Z0-9-]+/(?:COMMUNITY-[0-9]{3}/)?DRAFT\.private\.html$~D', $relative),
         'Invalid guide body path.');
@@ -170,9 +215,12 @@ if ($mode === 'wxr-export') {
     exact($argv[10], 'd1b4d5c516351a5433fd98a58e1ff965c7822048d63de38840b6c7c506f422a6');
 }
 $manifest = json_decode(exact($manifestFile, $manifestPin), true, 20, JSON_THROW_ON_ERROR);
+$service = ($manifest['schema'] ?? null) === 'bsre.service.editor-review-packet.v1';
 $global = ($manifest['schema'] ?? null) === 'bsre.offplan.global-editor-review-packet.v1';
-$regional = $global || ($manifest['schema'] ?? null) === 'bsre.offplan.native-editor-review-packet.v1';
-verify($regional || (is_array($manifest) && count($manifest) === 2 &&
+$regional = ($manifest['schema'] ?? null) === 'bsre.offplan.native-editor-review-packet.v1';
+$topLevel = $service || $global || $regional;
+$metaKey = $service ? 'bsre_review_service_locale' : ($topLevel ? 'bsre_review_locale' : 'bsre_brief_id');
+verify($topLevel || (is_array($manifest) && count($manifest) === 2 &&
     ($manifest['schema'] ?? null) === 'bsre-isolated-guide-editor-v1' &&
     is_array($manifest['subjects'] ?? null) && count($manifest['subjects']) > 0 &&
     count($manifest['subjects']) <= 300), 'Invalid draft manifest.');
@@ -180,8 +228,13 @@ verify($regional || (is_array($manifest) && count($manifest) === 2 &&
 $stageCtas = ['/enquire/resale/', '/enquire/off-plan/'];
 $allowedPublishers = ['nshama.ae', 'nshamacommunity.ae', 'rta.ae'];
 $routes = [];
-$guides = $global ? readGlobalDrafts($manifest, dirname(realpath($manifestFile))) :
-    ($regional ? readRegionalDrafts($manifest, dirname(realpath($manifestFile))) : []);
+$manifestDir = dirname(realpath($manifestFile));
+$guides = match (true) {
+    $service => readServiceDrafts($manifest, $manifestDir),
+    $global => readGlobalDrafts($manifest, $manifestDir),
+    $regional => readRegionalDrafts($manifest, $manifestDir),
+    default => [],
+};
 foreach ($manifest['subjects'] ?? [] as $id => $row) {
     verify((bool) preg_match('/^COMMUNITY-[0-9]{3}$/D', $id) && is_array($row) && count($row) === 4 &&
         is_string($row['route'] ?? null) && preg_match('~^/communities/[a-z0-9-]+/$~D', $row['route']) &&
@@ -210,7 +263,7 @@ foreach ($manifest['subjects'] ?? [] as $id => $row) {
     $guides[$id] = $row + ['body' => $body, 'stage_ctas' => count($ctas)];
 }
 if ($mode === 'wxr-import') {
-    verifyDraftExchange($reviewExchange, $guides, $regional);
+    verifyDraftExchange($reviewExchange, $guides, $topLevel, $metaKey);
 }
 
 define('ABSPATH', rtrim($core, '/\\') . '/');
@@ -286,14 +339,20 @@ if ($mode !== 'editor') {
 }
 
 // The target control occupies the source parent ID to exercise native parent remapping.
-$parent = $regional || $mode === 'wxr-import' ? null : insertDraft('communities', 0, '', $reviewer);
-$control = insertDraft($regional ? 'off-plan-dubai-en-in' : 'unrelated-fixture-control', 0, '<p>Unrelated fixture draft.</p>');
+$parent = $topLevel || $mode === 'wxr-import' ? null : insertDraft('communities', 0, '', $reviewer);
+$control = insertDraft($topLevel ? 'off-plan-dubai-en-in' : 'unrelated-fixture-control', 0, '<p>Unrelated fixture draft.</p>');
 $controls = [$control->ID => $control];
-if ($regional) {
+if ($topLevel) {
     $notice = insertDraft('property-enquiry-privacy-notice', 0, '<p>Unrelated notice fixture.</p>');
     $hub = insertDraft('enquire', 0, '<p>Unrelated hub fixture.</p>');
     $uae = insertDraft('off-plan', $hub->ID, '<p>Unrelated UAE fixture.</p>');
     $controls += [$notice->ID => $notice, $hub->ID => $hub, $uae->ID => $uae];
+}
+if ($service) {
+    foreach (['resale', 'rent', 'sell', 'let'] as $role) {
+        $canonical = insertDraft($role, $hub->ID, '<p>Existing service enquiry fixture.</p>');
+        $controls[$canonical->ID] = $canonical;
+    }
 }
 if ($global) {
     foreach (['en-ae', 'ar-ae', 'en-de', 'de-de', 'en-fr', 'fr-fr', 'hi-in', 'en-tw', 'zh-hant-tw'] as $held) {
@@ -322,7 +381,7 @@ if ($mode === 'wxr-import') {
     $importer->import($bundle, ['rewrite_urls' => false]);
     ob_end_clean();
     wp_set_current_user(0);
-    if (!$regional) {
+    if (!$topLevel) {
         $parent = get_page_by_path('communities');
         verify($parent instanceof WP_Post && $parent->post_status === 'draft' && $parent->post_parent === 0 &&
             (int) $parent->post_author === $reviewer && $parent->ID !== 1, 'Importer failed to remap the draft parent.');
@@ -339,29 +398,30 @@ foreach ($guides as $guideId => $row) {
     if ($mode === 'wxr-import') {
         verify($existing instanceof WP_Post && $existing->post_status === 'draft' &&
             $existing->post_content === $row['body'] && (int) $existing->post_author === $reviewer &&
-            $existing->post_parent === $parentId && get_post_meta($existing->ID, reviewMetaKey($regional), true) === $guideId,
+            $existing->post_parent === $parentId && get_post_meta($existing->ID, $metaKey, true) === $guideId,
             'Imported post bytes, status, parent, author or brief ID changed.');
         $post = $existing;
     } else {
         verify($existing === null, 'Local guide route is already occupied.');
         $post = insertDraft($slug, $parentId, $row['body'], $reviewer, $row['title'] ?? null, $row['date'] ?? null);
         if ($mode === 'wxr-export') {
-            verify((bool) add_post_meta($post->ID, reviewMetaKey($regional), $guideId, true), 'Could not bind review metadata.');
+            verify((bool) add_post_meta($post->ID, $metaKey, $guideId, true), 'Could not bind review metadata.');
         }
     }
-    if ($regional) {
+    if ($topLevel) {
         verify($post->post_title === $row['title'] && $post->post_date === $row['date'] &&
-            get_page_template_slug($post) === '', 'Regional draft title, fixture date or default template changed.');
+            get_page_template_slug($post) === '', 'Review draft title, fixture date or default template changed.');
     }
     verify('/' . get_page_uri($post->ID) . '/' === $row['route'], 'Native parent and slug changed.');
     setup_postdata($post);
     $markup = apply_filters('the_content', $post->post_content);
     verify(trim($markup) !== '', 'Stored guide rendered empty.');
-    if ($global) {
+    if ($global || $service) {
+        $locale = $row['locale'] ?? $guideId;
         $localeMarkup = new WP_HTML_Tag_Processor($markup);
-        verify($localeMarkup->next_tag('DIV') && $localeMarkup->get_attribute('lang') === $guideId &&
-            $localeMarkup->get_attribute('dir') === (str_starts_with($guideId, 'ar-') ? 'rtl' : 'ltr'),
-            'Rendered global locale or reading direction changed.');
+        verify($localeMarkup->next_tag('DIV') && $localeMarkup->get_attribute('lang') === $locale &&
+            $localeMarkup->get_attribute('dir') === (str_starts_with($locale, 'ar-') ? 'rtl' : 'ltr'),
+            'Rendered locale or reading direction changed.');
     }
     $html = new WP_HTML_Tag_Processor($markup);
     $links = [];
@@ -371,10 +431,19 @@ foreach ($guides as $guideId => $row) {
     verify($links === $row['links'], 'Rendered guide links differ from exact reviewed hrefs.');
     $anonymous = new WP_Query(['pagename' => trim($row['route'], '/')]);
     verify(!$anonymous->have_posts() && !is_user_logged_in(), 'Anonymous query exposed a local draft.');
+    if ($service) {
+        $previousQuery = $wp_query;
+        $wp_query = $anonymous;
+        http_response_code(200);
+        $wp->handle_404();
+        $wp_query = $previousQuery;
+        verify($anonymous->is_404() && http_response_code() === 404, 'Anonymous held service draft did not return a 404.');
+        http_response_code(200);
+    }
     $owned[$post->ID] = $row['route'];
     $subjects[$guideId] = ['route' => $row['route'], 'body_sha256' => $row['body_sha256'],
         'rendered_links' => count($links), 'rendered_stage_ctas' => $row['stage_ctas']];
-    if ($regional) {
+    if ($topLevel) {
         $subjects[$guideId]['title_sha256'] = hash('sha256', $post->post_title);
         $subjects[$guideId]['fixture_id'] = $post->ID;
     }
@@ -388,7 +457,7 @@ if ($mode === 'wxr-export') {
     ob_start();
     export_wp(['content' => 'page', 'status' => 'draft', 'author' => $reviewer]);
     $xml = ob_get_clean();
-    verifyDraftExchange($xml, $guides, $regional);
+    verifyDraftExchange($xml, $guides, $topLevel, $metaKey);
     $output = fopen($bundle, 'xb');
     verify($output !== false && fwrite($output, $xml) === strlen($xml) && fclose($output), 'WXR write failed.');
     $archiveHash = hash('sha256', $xml);
@@ -413,11 +482,16 @@ verify(count($owned) === count($guides) && $retained === $expectedRetained &&
     $GLOBALS['bsre_transport_attempts'] === 0, 'Rollback affected fixture controls or tried a transport.');
 
 echo json_encode([
-    'status' => $global ? 'MATCHED_ISOLATED_GLOBAL_OFFPLAN_DRAFTS_AND_ROLLBACK' :
-        ($regional ? 'MATCHED_ISOLATED_OFFPLAN_DRAFTS_AND_ROLLBACK' : 'MATCHED_ISOLATED_GUIDE_DRAFTS_AND_ROLLBACK'),
+    'status' => match (true) {
+        $service => 'MATCHED_ISOLATED_SERVICE_DRAFTS_AND_ROLLBACK',
+        $global => 'MATCHED_ISOLATED_GLOBAL_OFFPLAN_DRAFTS_AND_ROLLBACK',
+        $regional => 'MATCHED_ISOLATED_OFFPLAN_DRAFTS_AND_ROLLBACK',
+        default => 'MATCHED_ISOLATED_GUIDE_DRAFTS_AND_ROLLBACK',
+    },
     'mode' => $mode, 'wxr_sha256' => $archiveHash,
     'manifest_sha256' => $manifestPin, 'wordpress' => $wp_version, 'php' => PHP_VERSION,
     'stored_drafts' => count($subjects), 'anonymous_query_exclusions' => count($subjects),
+    ...($service ? ['anonymous_404_responses' => count($subjects)] : []),
     'published_fixture_pages' => count($visible), 'restored_empty_guide_routes' => count($owned),
     'retained_fixture_controls' => count($retained),
     'rendered_links' => array_sum(array_column($subjects, 'rendered_links')),
