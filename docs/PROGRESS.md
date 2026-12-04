@@ -1,3 +1,9 @@
+## Browser keyboard and narrow layout for the isolated previews · 4 December 2026
+
+Chrome exercised the WordPress-rendered 59 previews at desktop and 320 px. The Tamil heading initially caused 141 px of horizontal overflow at the narrow width. The candidate adds a single wrapping rule scoped to the native review heading. The targeted Tamil probe passed, and the final rerun passed all 118 locale and viewport cases. It verified Tab and Enter focus, the visible skip link, FAQ interaction, disabled controls and the narrow layout.
+
+The exact browser run took 40.243 seconds and forwarded zero external connections. The CSS-only replay reused the native response bodies and headers from the 47.580-second capture. All 122 previously generated runtime and copy members matched byte for byte. The final receipt SHA-256 is `194c69016a52c956ca0649ea6ff2c5b82d5cfaf721c0c85d3c2acfc6c5a50a08`. The test used a disposable offline browser. Language and business review, hosted binding and publication remain separate.
+
 ## Localized navigation and privacy notice on off-plan draft previews · 4 December 2026
 
 All 59 isolated previews now have a keyboard jump label across 20 languages. The 19 new translations are available for language review. The English brand is marked with its own language and direction on every preview. The desktop and mobile contact actions and the no-JavaScript contact prompt are removed from this isolated preview shell. The server-rendered disabled-preview message stays visible.
