@@ -142,6 +142,49 @@ class EffectiveNegativesTests(TestCase):
         with self.assertRaises(ValueError):
             self.verify()
 
+    def test_provider_syntax_holds_each_effective_scope_without_echoing_text(self):
+        literal = "site:syntax-fixture.invalid villa"
+        cases = (
+            ("account",),
+            ("campaigns", CAMPAIGN_A),
+            ("ad_groups", APARTMENTS),
+            ("shared_lists", "rows", SHARED, "criteria"),
+        )
+        for path in cases:
+            with self.subTest(path=path):
+                documents = deepcopy(self.documents)
+                target = documents[DOCUMENT]
+                for component in path[:-1]:
+                    target = target[component]
+                target[path[-1]] = negative(literal, "EXACT")
+                with self.assertRaisesRegex(ValueError, "provider syntax") as error:
+                    self.verify(documents)
+                self.assertNotIn("syntax-fixture.invalid", str(error.exception))
+                self.assertNotIn("buy dubai", str(error.exception))
+
+    def test_provider_syntax_in_a_reviewed_positive_holds_without_echoing_text(self):
+        query = "buy dubai townhouse OR syntax-fixture"
+        review = self.documents["ads_keyword_review"]
+        review["groups"][TOWNHOUSES] = positive(CAMPAIGN_B, query)
+        self.pins["ads_keyword_review"] = pin(review)
+        self.evidence["keyword_review_sha256"] = self.pins["ads_keyword_review"]
+        with self.assertRaisesRegex(ValueError, "provider syntax") as error:
+            self.verify()
+        self.assertNotIn("syntax-fixture", str(error.exception))
+        self.assertNotIn("real estate jobs", str(error.exception))
+
+    def test_provider_syntax_shared_list_holds_only_after_a_selected_attachment(self):
+        shared = self.evidence["shared_lists"]["rows"][OTHER_SHARED]
+        self.assertEqual(shared["campaign_ids"], [OTHER_CAMPAIGN])
+        self.assertIsNone(shared["criteria"])
+        self.assertEqual(self.verify()["comparisons"], 13)
+
+        shared["campaign_ids"].append(CAMPAIGN_B)
+        shared["attachment_total"] += 1
+        shared["criteria"] = negative("townhouse -rental", "PHRASE")
+        with self.assertRaisesRegex(ValueError, "provider syntax"):
+            self.verify()
+
     def test_rejects_invalid_view_totals_and_filters(self):
         for field, value in (("total", 2), ("total", True), ("other_filters", ["exact only"])):
             with self.subTest(field=field, value=value):

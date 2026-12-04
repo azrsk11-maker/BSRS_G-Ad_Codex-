@@ -1,3 +1,7 @@
+## Provider syntax in the effective negative review · 4 December 2026
+
+The release review now holds comparisons that depend on documented operator and symbol handling. Synthetic checks reproduced a clear result for both a site operator and a minus operand that could change the effective negative. Retaining ampersands as distinct tokens keeps literal comparisons separate. The review still checks each affected scope and never exposes the criterion text in the hold message. [Google Ads negative matching rules](https://support.google.com/google-ads/answer/2453972?hl=en#zippy=%2Csymbols-in-negative-keywords)
+
 ## Reuse exact keyword checks within one review · 3 December 2026
 
 The effective negative verifier reuses exact lexical verdicts within one invocation. It still evaluates all campaign- and group-bound pairs in the original order and retains separate conflict and unsegmented Han holds. With the archived UAE wording in a synthetic review envelope, 64 checks produced the same result with 32 rather than 64 matcher executions. The median for 150 invocations fell from 0.260 to 0.144 seconds across five alternating pairs. The pinned keyword matcher stayed unchanged.
