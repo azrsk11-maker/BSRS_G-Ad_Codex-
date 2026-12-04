@@ -1,3 +1,7 @@
+## Join the GTM prepublication check to the off-plan retry package · 4 December 2026
+
+The explicit `joined-retry` profile requires the exact [#353](https://github.com/azrsk11-maker/BSRS_G-Ad_Codex-/pull/353) WordPress ZIP and a separate matching native observation. The retained stock observation correctly held. Synthetic current, crossed and stale inputs passed their expected checks. The stock profile remains the default. Provider status, hosted approval and conversion verification are still open. [GTM prepublication instructions](../tools/offplan-lead-first/measurement-release/README.md#gtm-prepublication-readback-for-the-0235-website-candidate)
+
 ## Native GTM export timestamps during cutover · 3 December 2026
 
 The prepublication review now checks the timestamps inside the original rollback and draft exports against the cutover window and authenticated readback. Actual December 3 exports matched. The older observed rollback and draft each held when independently substituted into the fresh capture. The result is confined to the owned container's prepublication review. [GTM prepublication instructions](../tools/offplan-lead-first/measurement-release/README.md#gtm-prepublication-readback-for-the-0235-website-candidate)

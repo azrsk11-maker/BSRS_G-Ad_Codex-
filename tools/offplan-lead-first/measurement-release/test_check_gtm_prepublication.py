@@ -35,19 +35,26 @@ class PrepublicationTests(unittest.TestCase):
             "observed_at_utc": "2000-01-01T00:02:00Z", "reviewed_forward_archive_sha256": archive_pin,
         }
 
-    def reconcile(self):
+    def reconcile(self, **verification):
         self.observation.update(
             live_export_sha256=put_json(self.paths["live"], self.live),
             draft_export_sha256=put_json(self.paths["draft"], self.draft),
         )
         self.observation_pin = put_json(self.paths["observation"], self.observation)
-        return self.verify()
+        return self.verify(**verification)
 
-    def verify(self):
+    def verify(self, **verification):
         return verifier.verify_prepublication(
             *(self.paths[name] for name in ("live", "draft", "archive", "observation")),
-            self.observation_pin, self.paths["capture"], self.not_before, now=self.now,
+            self.observation_pin, self.paths["capture"], self.not_before, now=self.now, **verification,
         )
+
+    def joined_fixture(self):
+        archive = b"Synthetic joined #353 review archive digest fixture"
+        archive_pin = sha256(archive).hexdigest()
+        self.enterContext(patch.object(verifier, "JOINED_RETRY_FORWARD_SHA256", archive_pin))
+        self.paths["archive"].write_bytes(archive)
+        return archive_pin
 
     def test_match_does_not_grant_publication_or_verify_delivery(self):
         report = self.reconcile()
@@ -97,3 +104,42 @@ class PrepublicationTests(unittest.TestCase):
         self.draft["containerVersion"]["tag"][0]["parameter"][0]["value"] = "<script>changed()</script>"
         with self.assertRaisesRegex(VerificationError, "differs from the guarded reviewed bootstrap"):
             self.reconcile()
+
+    def test_joined_retry_matches_only_an_explicit_joined_review(self):
+        archive_pin = self.joined_fixture()
+        self.observation["reviewed_forward_archive_sha256"] = archive_pin
+        report = self.reconcile(profile="joined-retry")
+        self.assertEqual(report["status"], "MATCHED_PREPUBLICATION_INPUTS")
+        self.assertEqual(report["reviewed_forward_archive_sha256"], archive_pin)
+        self.assertEqual(report["observation_sha256"], self.observation_pin)
+        for key in ("provider_state_independently_checked", "provider_conversion_verified", "publication_authorized"):
+            self.assertIs(report[key], False)
+        with self.assertRaisesRegex(VerificationError, "forward archive differs"):
+            self.verify()
+
+    def test_joined_retry_refuses_a_stock_observation_or_crossed_archive(self):
+        stock_archive = self.paths["archive"].read_bytes()
+        joined_pin = self.joined_fixture()
+        with self.assertRaisesRegex(VerificationError, "forward archive differs"):
+            self.reconcile(profile="joined-retry")
+        self.observation["reviewed_forward_archive_sha256"] = joined_pin
+        self.paths["archive"].write_bytes(stock_archive)
+        with self.assertRaisesRegex(VerificationError, "forward archive differs"):
+            self.reconcile(profile="joined-retry")
+
+    def test_joined_retry_requires_the_trusted_observation_digest(self):
+        self.observation["reviewed_forward_archive_sha256"] = self.joined_fixture()
+        self.reconcile(profile="joined-retry")
+        self.observation_pin = "0" * 64
+        with self.assertRaisesRegex(VerificationError, "observation SHA-256 mismatch"):
+            self.verify(profile="joined-retry")
+
+    def test_joined_retry_refuses_rebound_stale_native_exports_and_modified_bootstrap(self):
+        self.observation["reviewed_forward_archive_sha256"] = self.joined_fixture()
+        for name, export in (("rollback", self.live), ("draft", self.draft)):
+            with self.subTest(name=name), patch.dict(export, {"exportTime": "1999-12-31 23:59:59"}):
+                with self.assertRaisesRegex(VerificationError, f"{name} export is outside the action window"):
+                    self.reconcile(profile="joined-retry")
+        self.draft["containerVersion"]["tag"][0]["parameter"][0]["value"] = "<script>changed()</script>"
+        with self.assertRaisesRegex(VerificationError, "differs from the guarded reviewed bootstrap"):
+            self.reconcile(profile="joined-retry")
