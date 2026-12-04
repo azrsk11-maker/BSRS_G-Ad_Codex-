@@ -1,3 +1,7 @@
+## Held RSA copy for the first paid international locales · 4 December 2026
+
+The first-paid ad review lists five exact locale slots across four countries. It links the original copy options to the isolated native routes and requires explicit choices to assemble a rehearsal review. The RSA validator can now require the original empty all-status ad Search and match the exact later validate-only response. All 24 held copy combinations preserved ordered assets and pins in offline replay using synthetic Ads observations. Copy approval, original Ads verification and hosted destination acceptance remain open.
+
 ## Saved group handoff to the paused purchase shortlist · 4 December 2026
 
 The first-paid five-group scope can now feed the purchase keyword workflow through the original group validation and creation readbacks. The handoff checks the exact selected packet and matches the original all-status before and after evidence. It retains the three English purchase groups and preserves their complete derived market snapshots. A joined offline replay passed all 18 held placements using synthetic provider observations. The current provider captures and actual saved IDs remain outstanding.

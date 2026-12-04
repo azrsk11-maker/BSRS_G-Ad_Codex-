@@ -550,6 +550,12 @@ The output describes a held request with validation enabled, partial failure dis
 
 For the exact [first paid group packet](https://github.com/azrsk11-maker/BSRS_G-Ad_Codex-/pull/354), `project_saved_purchase_groups.py` accepts the pinned original Settings roster, Search before capture, group validate-only response and Search after capture from the same action window. It writes held keyword inputs only after the original chain agrees. Use the saved English scope and the three complete market snapshots with the existing positive-keyword inventory and validation commands. Germany's snapshot retains the German sibling. Keep the original provider captures, authorization and any Apply receipt with the private manifest. If the keyword action window moves to another Dubai day, reuse the saved ID verification and collect fresh group snapshots for the keyword checks.
 
+### Review RSA copy for the first paid locales
+
+Run `project_first_paid_rsa_copy.py` with the pinned five-group scope, original held ledger and isolated paid-route receipt. The output lists the options without choosing copy. Supply `--choices` with one exact held variant per locale to produce a private held review for rehearsal. The chosen text and pin values come from the original ledger. A supplied choice records rehearsal scope. Record copy approval and hosted destination verification separately.
+
+The five-locale ad batch requires the complete saved five-group scope and DE, FR, IN and TW native group readbacks. Use `check_paused_rsa_inventory.py` to prepare the original all-status Search. Give the original empty capture and its SHA-256 to `build_paused_rsa_validation.py --before FILE SHA256`. Pass a later original validate-only response to `--validation FILE SHA256` to match it against the exact prepared request. Keep copy, provider captures and prepared request bodies private.
+
 ### Paused purchase keyword Search readback
 
 Use `check_paused_keyword_inventory.py` for the 18 reviewed English Exact and Phrase additions under the three saved Germany, France and India groups. Supply the frozen group `--scope FILE SHA256`, the held `--purchase-review FILE SHA256`, a native `--children MARKET FILE SHA256` for each of those three parents, and `--not-before "YYYY-MM-DD HH:MM:SS UTC"`. The current group proposal has no saved criteria or group IDs.
