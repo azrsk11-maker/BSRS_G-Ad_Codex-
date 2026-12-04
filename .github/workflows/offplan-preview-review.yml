@@ -2,7 +2,7 @@ name: Off-plan preview review
 
 on:
   pull_request:
-    branches: [main, 'codex/offplan-*']
+    branches: [main, 'codex/offplan-*', 'codex/service-native-*']
     paths:
       - '.github/workflows/offplan-preview-review.yml'
       - 'tools/offplan-lead-first/global-localization/**'
@@ -33,5 +33,6 @@ jobs:
         run: |
           php -n -l isolated-draft-preview.php
           php -n -l isolated-draft-preview.test.php
+          php -n -l isolated-service-preview.php
           php -n -l ../../staging-lab/verify_isolated_community_editor.php
           php -n isolated-draft-preview.test.php
