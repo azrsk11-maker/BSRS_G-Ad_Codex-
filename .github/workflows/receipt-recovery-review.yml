@@ -83,6 +83,7 @@ jobs:
           php -l archive-admission-readback.php
           php -l archive-admission-readback.test.php
           node --test archive-admission-client.test.mjs
+          python3 -B archive-admission-parent.test.py
           python3 -B prepare-archive-admission-review.py --help > /dev/null
           python3 -B check-archive-admission-readback.py --help > /dev/null
       - name: Verify PHP proof and status contracts

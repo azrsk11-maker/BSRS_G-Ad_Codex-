@@ -1,3 +1,7 @@
+## Parent browser policy for admission preparation · 4 December 2026
+
+The exact WordPress and receiver browser rehearsal reached the consented German form, then stopped before sending its admission request. The parent Content Security Policy omitted that preparation route. The archive builder now adds only the validated, same-origin admission URL for an interactive form with admission enabled. The rollback archive and all other forward members remain byte-identical. The public regression checks native and country routes, disabled and held forms, and rejection of another origin. Independent review and hosted acceptance remain open.
+
 ## Receiver rollback source binding · 4 December 2026
 
 The receiver now holds a floor whose source hash differs from its protected configured source, even when the signed reply, local Properties and Sheet metadata agree on that floor. The regression failed against the prior implementation. All 44 scoped local G5 tests passed after the change, including receipt status, retirement, and mail holds. Both new receiver derivatives change only this check. Hosted enrollment, deployed byte verification, independently reviewed historical carry-forward and operator authorization remain open. [Receiver protocol](../tools/website-tracking/g5-receiver-runtime/PROTOCOL.md)

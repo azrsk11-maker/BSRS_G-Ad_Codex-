@@ -20,6 +20,7 @@ PINS = {
     "includes/consent-store.php": "12d7da50d2811a637ef24f9d8b1da620550fb8f0f7d6afa4e883c97a0bcc340f",
     "includes/offplan-country-advertising.php": "bbdf477b9d282ecdfcb7334ad8573356a516cb21117729c3f6ff4ea15da76f81",
     "includes/offplan-country-transport.php": "d5d7c700439e0614b1bfbde94d4772be957e6249cf2226f9c3b35c1c757a9eed",
+    "includes/parent-isolation.php": "f2980805e16babaa4df2250e26768e03128e1fc23c7af78b96993b73db6a876e",
     "includes/presentation.php": "a32c0bdbe77b475f5267c148456b0789e328ea85541ddfc4e7c4fff677cc785a",
 }
 CLIENT = (
@@ -120,6 +121,18 @@ def country_transport(source):
                 "        register_rest_route('bsre/v1', offplan_country_rest_suffix($path, 'lead'),")
 
 
+def parent_isolation(source):
+    interactive = "            $interactive = $lead['contextEndpoint'] !== '' && $lead['leadEndpoint'] !== '';"
+    source = edit(source, interactive, interactive + "\n"
+                  "            if ($interactive && archive_admission_enabled()) {\n"
+                  "                $admission = $country ? offplan_country_rest_suffix($scope['path'], 'admission') : '/admission';\n"
+                  "                $lead['admissionEndpoint'] = owned_parent_url(rest_url('bsre/v1' . $admission), '/wp-json/bsre/v1' . $admission);\n"
+                  "                $interactive = $lead['admissionEndpoint'] !== '';\n"
+                  "            }")
+    return edit(source, "    foreach (['contextEndpoint', 'leadEndpoint'] as $key) {",
+                "    foreach (['contextEndpoint', 'leadEndpoint', 'admissionEndpoint'] as $key) {")
+
+
 def presentation(source):
     line = next(line for line in source.splitlines() if "foreach ($names as $asset) $html" in line)
     tag = edit(line, "    foreach ($names as $asset) $html", "        $html")
@@ -137,6 +150,7 @@ SERVER_EDITORS = {
     "includes/consent-store.php": consent_store,
     "includes/offplan-country-advertising.php": country_advertising,
     "includes/offplan-country-transport.php": country_transport,
+    "includes/parent-isolation.php": parent_isolation,
     "includes/presentation.php": presentation,
 }
 
