@@ -178,11 +178,15 @@ For business postlaunch reconciliation, supply `ads_serving_budget_assignments` 
 
 ### Read the receiver recipient quota
 
-The [manual diagnostic](receiver-quota/inspect.gs) uses the same MailApp quota method as the existing receiver. It produces one execution-log entry containing its schema, UTC observation time and remaining recipient slots. It accesses no workbook, intake records or mailbox contents. [Google MailApp recipient quota](https://developers.google.com/apps-script/reference/mail/mail-app#getRemainingDailyQuota())
+The [manual diagnostic](receiver-quota/inspect.gs) exposes `inspectBsreReceiverMailQuota` for the quota-only observation. It uses the existing receiver's MailApp method and records UTC time and remaining recipient slots in one execution-log entry. [Google MailApp recipient quota](https://developers.google.com/apps-script/reference/mail/mail-app#getRemainingDailyQuota())
 
 After review and authorization to add the separate file to the existing Apps Script project, verify the Marketing trigger owner in the native UI. Run `inspectBsreReceiverMailQuota` from the editor as that account. Preserve the existing manifest, scopes, triggers and deployment. If Google requests a new permission, stop and retain the existing project configuration. Store the aggregate log privately with the verified trigger owner, project and observation time. Use the same time window as the shift and carry-in review.
 
 The result is the remaining recipient quota for that execution. Receiver capacity evidence still needs the same-period queue, existing commitments and actual delivery timing. The current receiver defers a quota-blocked row for 60 minutes. The staff review must account for whether enquiries can meet the 30-minute first-contact target when email is delayed. [Google Apps Script quotas](https://developers.google.com/apps-script/guides/services/quotas)
+
+For a representative shift, `inspectBsreReceiverOpeningWindow` reads the existing validated queue's status, attempt count and next attempt columns immediately before and after one quota lookup. Use the private workbook fingerprint, independent operator identity and recorded window to bind the observation to the intended Marketing project and staffed shift. It logs aggregate queue counts and the mail-enabled state. A changed projection returns the quota observation with the queue counts withheld. Matching projections describe the visible queue fields around the quota call, with separate reconciliation for unresolved and invalid schedules.
+
+Use the existing editor approval described above for the exact diagnostic bytes. Preserve the approved scope, manifest and deployed receiver. Match separately observed genuine delivery and first-contact times before accepting representative capacity. Keep the worksheet, mailbox, addresses and source references private.
 
 ### Replay a receiver shift for capacity review
 

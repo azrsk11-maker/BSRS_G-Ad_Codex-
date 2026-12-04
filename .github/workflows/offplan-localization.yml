@@ -34,7 +34,7 @@ jobs:
       - name: Verify localized copy and inert draft artifacts
         run: |
           python3 -B -m unittest discover -s tools/offplan-lead-first -p 'test_*.py' -v
-          node --test tools/offplan-lead-first/receiver-quota/inspect.test.mjs tools/offplan-lead-first/staff-assignment/build_assignment.test.mjs tools/offplan-lead-first/receiver-outbox-candidate/*.test.mjs
+          node --test tools/offplan-lead-first/receiver-quota/*.test.mjs tools/offplan-lead-first/staff-assignment/build_assignment.test.mjs tools/offplan-lead-first/receiver-outbox-candidate/*.test.mjs
           python3 -B tools/offplan-lead-first/compile.py --verify
       - name: Verify guarded localized form text candidates
         env:
