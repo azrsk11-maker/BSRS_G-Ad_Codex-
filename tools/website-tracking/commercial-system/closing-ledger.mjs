@@ -1,7 +1,7 @@
-/** Validate complete Dubai-month closing evidence against a specific Finance cohort. */
+/** Match approved closing evidence to one complete Dubai reporting period. */
 import {createHash} from 'node:crypto';
 import {parseStrictJSON} from '../evidence-json.mjs';
-import {reportDubaiMonth, reportInstantMicros} from './report.mjs';
+import {reportDubaiMonth, reportInstantMicros, reportWindow} from './report.mjs';
 import {segmentFinanceInputHash} from './segments.mjs';
 
 const CLOSE_REVIEW_FIELDS = [
@@ -15,6 +15,9 @@ const CLOSE_ROW_FIELDS = [
 const MAX_REVIEW_BYTES = 16 * 1024;
 const MAX_CLOSE_LEDGER_BYTES = 8 * 1024 * 1024;
 const MAX_TRANSACTIONS = 10_000;
+const WEEK_MS = 7 * 86_400_000;
+const MONTH_REVIEW = 'bsre-monthly-closing-ledger-review-v1';
+const WEEK_REVIEW = 'bsre-weekly-closing-ledger-review-v1';
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
 const digest = value => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
 const opaque = value => typeof value === 'string' && /^[a-zA-Z][a-zA-Z0-9:_-]{0,100}$/.test(value);
@@ -45,7 +48,7 @@ function evidenceInstant(value) {
 }
 
 export function reconcileClosingLedger({ledgerBytes, reviewBytes, approvedReviewSha256} = {},
-  {boundReviewHash, bounds, asOf, nowUtc}, cohort) {
+  {boundReviewHash, bounds, asOf, nowUtc, reviewSchema = MONTH_REVIEW}, cohort, onOutcomeIds) {
   require(Buffer.isBuffer(reviewBytes) && reviewBytes.length <= MAX_REVIEW_BYTES &&
     Buffer.isBuffer(ledgerBytes) && ledgerBytes.length <= MAX_CLOSE_LEDGER_BYTES,
   'COLLECTION_LAG_CLOSE_LEDGER_REQUIRED');
@@ -54,11 +57,11 @@ export function reconcileClosingLedger({ledgerBytes, reviewBytes, approvedReview
   require(reviewHash === approvedReviewSha256 && (boundReviewHash === undefined || reviewHash === boundReviewHash),
     'COLLECTION_LAG_CLOSE_REVIEW_HASH_MISMATCH');
   const closure = readJson(reviewSnapshot);
-  require(exact(closure, CLOSE_REVIEW_FIELDS) && closure.schema === 'bsre-monthly-closing-ledger-review-v1' &&
+  require(exact(closure, CLOSE_REVIEW_FIELDS) && closure.schema === reviewSchema &&
     ledgerRef(closure.approval_ref) && ledgerRef(closure.source_ref) && digest(closure.ledger_sha256),
   'COLLECTION_LAG_CLOSE_REVIEW_INVALID');
   require(utc(closure.coverage_from_utc) === bounds.from && utc(closure.coverage_to_utc) === bounds.to,
-    'COLLECTION_LAG_CLOSE_REVIEW_MONTH_MISMATCH');
+    reviewSchema === MONTH_REVIEW ? 'COLLECTION_LAG_CLOSE_REVIEW_MONTH_MISMATCH' : 'WEEKLY_CLOSE_REVIEW_WEEK_MISMATCH');
   const reviewedAt = utc(closure.reviewed_at_utc);
   const now = utc(nowUtc);
   require(closure.complete === true && utc(closure.evidence_as_of_utc) === asOf &&
@@ -96,6 +99,7 @@ export function reconcileClosingLedger({ledgerBytes, reviewBytes, approvedReview
     matched.add(row.transaction_ref);
   }
   require(matched.size === cohort.size, 'COLLECTION_LAG_CLOSE_LEDGER_COHORT_MISMATCH');
+  onOutcomeIds?.(outcomes.keys());
   return {review_sha256: reviewHash, ledger_sha256: ledgerHash};
 }
 
@@ -117,19 +121,52 @@ export function closeCohort(input, {from, to}) {
   return {transactions, cohort};
 }
 
-export function assessMonthlyClosingLedger(input, packet, nowUtc, evidenceAsOfUtc) {
+function assessClosingLedger(input, packet, nowUtc, evidenceAsOfUtc, reviewSchema, onOutcomeIds) {
   if (packet == null) return {status: 'HOLD', count: null, hold: 'COLLECTION_LAG_CLOSE_LEDGER_REQUIRED'};
   try {
-    const {from, to, month} = reportDubaiMonth(input);
-    require(month !== null, 'COLLECTION_LAG_CALENDAR_MONTH_REQUIRED');
+    const monthly = reviewSchema === MONTH_REVIEW;
+    const {from, to, month} = monthly ? reportDubaiMonth(input) : reportWindow(input);
+    require(monthly ? month !== null : to - from === WEEK_MS,
+      monthly ? 'COLLECTION_LAG_CALENDAR_MONTH_REQUIRED' : 'COMPLETE_DUBAI_WEEK_REQUIRED');
     const bounds = {from: BigInt(from) * 1000n, to: BigInt(to) * 1000n};
     const asOf = utc(evidenceAsOfUtc);
     require(bounds.to <= asOf, 'COLLECTION_LAG_CLOSE_REVIEW_INCOMPLETE_OR_STALE');
     const {cohort} = closeCohort(input, bounds);
-    const evidence = reconcileClosingLedger(packet, {bounds, asOf, nowUtc}, cohort);
-    return {status: 'MATCHED_REVIEWED_CLOSINGS', count: cohort.size, ...evidence};
+    const evidence = reconcileClosingLedger(packet, {bounds, asOf, nowUtc, reviewSchema}, cohort, onOutcomeIds);
+    return {status: 'MATCHED_REVIEWED_CLOSINGS', count: cohort.size, evidence_as_of_utc: evidenceAsOfUtc, ...evidence};
   } catch (error) {
     return {status: 'HOLD', count: null,
       hold: error instanceof CohortEvidenceError ? error.message : 'COLLECTION_LAG_CLOSE_LEDGER_INVALID'};
   }
+}
+
+export function assessMonthlyClosingLedger(input, packet, nowUtc, evidenceAsOfUtc) {
+  return assessClosingLedger(input, packet, nowUtc, evidenceAsOfUtc, MONTH_REVIEW);
+}
+
+export function assessWeeklyClosingLedger(input, packet, nowUtc, evidenceAsOfUtc, onOutcomeIds) {
+  return assessClosingLedger(input, packet, nowUtc, evidenceAsOfUtc, WEEK_REVIEW, onOutcomeIds);
+}
+
+const holdCloseWeight = row => ({...row, allocated_transaction_weight_in_window_ppm: null});
+
+export function withClosingEvidence(report, proof) {
+  if (report.status === 'BLOCKED') return report;
+  if (proof.status === 'MATCHED_REVIEWED_CLOSINGS') return {...report, transaction_close: proof};
+  const segment = report.segment_report;
+  return {
+    ...report,
+    transaction_close: proof,
+    totals: {...report.totals, transactions_closed_in_window: null},
+    campaigns: report.campaigns.map(holdCloseWeight),
+    ...(segment?.segments == null ? {} : {segment_report: {
+      ...segment,
+      segments: segment.segments.map(row => ({
+        ...holdCloseWeight(row),
+        by_source_class: Object.fromEntries(Object.entries(row.by_source_class).map(([key, totals]) =>
+          [key, holdCloseWeight(totals)])),
+        by_attribution_source: row.by_attribution_source.map(holdCloseWeight),
+      })),
+    }}),
+  };
 }
