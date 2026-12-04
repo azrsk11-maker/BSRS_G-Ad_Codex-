@@ -1,3 +1,7 @@
+## Authorized contribution close counts · 4 December 2026
+
+The monthly contribution report now matches its own contractual closing ledger against the exact Finance cohort and settlement cutoff. Missing or mismatched proof suppresses the close count and allocated close weights. Settled cash and geography still calculate from independently approved Finance data. The owner report signals partial evidence and preserves the independent collection-lag and payback results. Actual Finance and closing-ledger approvals remain open under decision #3. [Closing evidence contract](../tools/website-tracking/commercial-system/README.md#monthly-time-to-first-settled-commission)
+
 ## Authorized transaction-close reconciliation · 4 December 2026
 
 The monthly owner report now holds collection lag unless the exact Dubai-month Finance cohort matches a separately approved contractual closing ledger. Settlement amounts continue to come from Finance evidence. The report retains unaffected sections when closing evidence is held. Local tests reproduce the prior unsupported close and check exact timestamps, the common cutoff, pre-close deposits, installments and opaque output. Authentic closing and Finance evidence remains open under owner decision #3. [Report evidence contract](../tools/website-tracking/commercial-system/README.md#monthly-time-to-first-settled-commission)

@@ -4,6 +4,7 @@ import {createHash} from 'node:crypto';
 import test from 'node:test';
 import {financeFixture, policy, reconcileFixture} from './collection-postings.fixture.mjs';
 import {collectionPostingCrosswalkHash} from './collection-postings.mjs';
+import {closingLedgerFixture} from './monthly-closing-ledger.fixture.mjs';
 import {monthlyCommercialContribution} from './monthly-contribution.mjs';
 import {commercialReportBySegment} from './report.mjs';
 import {segmentClassificationHash, segmentFinanceInputHash} from './segments.mjs';
@@ -193,4 +194,22 @@ test('monthly contribution requires independent settlement proof before presenti
 
   const result = await monthlyCommercialContribution(input, approvedPolicy, {...options, settlement});
   assertGeography(result);
+  assert.equal(result.totals.transactions_closed_in_window, null);
+  assert.equal(result.transaction_close.status, 'HOLD');
+  for (const row of result.campaigns) assert.equal(row.allocated_transaction_weight_in_window_ppm, null);
+  for (const row of result.segment_report.segments) {
+    assert.equal(row.allocated_transaction_weight_in_window_ppm, null);
+    for (const source of [...Object.values(row.by_source_class), ...row.by_attribution_source]) {
+      assert.equal(source.allocated_transaction_weight_in_window_ppm, null);
+    }
+  }
+  const closingLedger = closingLedgerFixture(input, {
+    asOf: '2026-12-01T20:00:00Z', reviewedAt: '2026-12-02T12:00:00Z', expires: '2026-12-04T20:00:00Z',
+  });
+  const supported = await monthlyCommercialContribution(input, approvedPolicy, {...options, settlement, closingLedger});
+  assert.equal(supported.transaction_close.status, 'MATCHED_REVIEWED_CLOSINGS');
+  assert.equal(supported.totals.transactions_closed_in_window, 6);
+  assert.equal(supported.campaigns.find(row => row.campaign_key === 'BSRE-C0001').allocated_transaction_weight_in_window_ppm,
+    600000);
+  assert.deepEqual(supported.segment_report.collected_contribution_geography, result.segment_report.collected_contribution_geography);
 });
