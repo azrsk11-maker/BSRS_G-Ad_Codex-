@@ -16,6 +16,8 @@ on:
       - 'tools/offplan-lead-first/receiver-outbox-candidate/**'
       - 'tools/closed-enquiry-retention/receiver-fence/**'
       - 'tools/website-tracking/g5-receiver-runtime/**'
+      - 'tools/website-tracking/tracking-system/archive-admission-*'
+      - 'tools/website-tracking/tracking-system/prepare-archive-admission-review.py'
       - 'tools/website-tracking/tracking-system/bsre-uae-receipt-recovery.php'
       - 'tools/website-tracking/tracking-system/bsre-uae-receipt-recovery.test.php'
       - 'tools/website-tracking/tracking-system/build-reload-guard-candidate.mjs'
@@ -74,6 +76,11 @@ jobs:
         run: node --test receipt-reservation-join.test.mjs ../../offplan-lead-first/receiver-outbox-candidate/{durable-reservation,durable-burst}.test.mjs
       - name: Verify reserved email and retirement controls
         run: node --test ../g5-receiver-runtime/tests/{authority-boundary,clock-advance,control,legacy-differential,native-bridge,reserved-retirement}.test.mjs
+      - name: Verify public admission review inputs
+        run: |
+          php -l archive-admission-runtime.php
+          node --test archive-admission-client.test.mjs
+          python3 -B prepare-archive-admission-review.py --help > /dev/null
       - name: Verify PHP proof and status contracts
         run: |
           php -l receipt-recovery-wordpress.php
