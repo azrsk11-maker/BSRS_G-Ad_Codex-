@@ -1,3 +1,7 @@
+## Bounded batch for the joined receiver · 4 December 2026
+
+The held successor applies the existing nine-attempt and 60-second claim bounds to the exact joined receiver. It preserves authenticated receipt lookup and the same-ID retry path while an email remains reserved. The worker still stops on ambiguous delivery, including on the ninth attempt. Hosted provider timing, quota and staffing evidence remain open.
+
 ## Signed intake during reserved receiver email · 4 December 2026
 
 The isolated successor joins the existing durable delivery reservation with the exact narrow receipt reads and retry safeguards. Signed intake and receipt lookup can take the lock while a reserved email is in progress. The worker still reconciles an uncertain delivery before another send and preserves the five-attempt batch limit. Direct worksheet edits can leave the reservation held for manual resolution. Hosted Script Properties, queue capacity and review remain open.
