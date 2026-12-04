@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
+import {execFileSync} from 'node:child_process';
 import {createHash, createHmac, verify} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import {test} from 'node:test';
+import {fileURLToPath} from 'node:url';
 import {runInContext} from 'node:vm';
 import {buildNoMailCopyReceiver} from '../../../closed-enquiry-retention/receiver-fence/build-candidate.mjs';
 import {deriveJoinedDurableBurstReceiver} from '../../../offplan-lead-first/receiver-outbox-candidate/durable-burst.mjs';
@@ -12,7 +14,7 @@ import {buildReceiptStatusCandidate} from '../../tracking-system/build-receipt-s
 import {buildReceiptStatusNarrowReadCandidate} from '../../tracking-system/build-receipt-status-narrow-read-candidate.mjs';
 import {buildActualRetirementReceiver} from '../build-candidate.mjs';
 import {deriveReservedRetirementReceiver} from '../compose-reserved-receiver.mjs';
-import {createActualControlFixture as fixture, hash, INTENT, TEST_PUBLIC} from './control-fixture.mjs';
+import {createActualControlFixture as fixture, hash, INTENT, NOW, TEST_PUBLIC} from './control-fixture.mjs';
 
 const versionTwo = readFileSync(new URL('../../../staging-lab/fixtures/receiver-v2/Code.gs', import.meta.url));
 const quarantined = buildReceiptStatusCandidate(versionTwo, {quarantineInvalidAttempts: true});
@@ -22,6 +24,7 @@ const joined = deriveReceiptReservationReceiver(schedule, versionTwo);
 const bounded = deriveJoinedDurableBurstReceiver(joined);
 const actual = buildActualRetirementReceiver(buildNoMailCopyReceiver(versionTwo));
 const candidate = deriveReservedRetirementReceiver(actual, bounded);
+const candidateSource = createHash('sha256').update(candidate).digest('hex');
 const unconfirmed = {status: 'UNCONFIRMED'};
 const held = {
   control_contract: 'bsre-receiver-control-v1', accepted: false,
@@ -30,7 +33,7 @@ const held = {
 const column = {status: 6, attempt: 7, started: 25};
 
 function reservedFixture(options) {
-  const receiver = fixture(options);
+  const receiver = fixture({...options, sourceHash: candidateSource});
   // Install the composed code only into the existing synthetic authority lab.
   runInContext(candidate.toString('utf8'), receiver.context, {timeout: 1000});
   return receiver;
@@ -40,10 +43,9 @@ function retiredScope(receiver) {
   return {scope: receiver.knownScope, intent_digest: INTENT};
 }
 
-function signedStatus(receiver) {
+function signedStatus(receiver, requestId = receiver.knownScope.request_id) {
   const purpose = 'bsre-receipt-status-v1';
   const timestamp = String(receiver.state.clock * 1000);
-  const requestId = receiver.knownScope.request_id;
   const signature = createHmac('sha256', receiver.properties.HMAC_SECRET)
     .update(`${purpose}\n${timestamp}\n${requestId}`).digest('hex');
   return receiver.postWire(JSON.stringify({version: 1, purpose, request_id: requestId, timestamp, signature}));
@@ -224,6 +226,89 @@ test('a hosted-shaped receiver with retirement disabled holds original intake, s
   assert.deepEqual(receiver.rows, before);
   assert.deepEqual(receiver.calls, []);
   assert.equal(receiver.mail.length, 0);
+  assert.equal(receiver.properties[ACTIVE_MAIL_RESERVATION_KEY], undefined);
+  assert.equal(receiver.state.held, false);
+});
+
+test('PHP admission wire preserves an off-plan receipt through the exact enrolled receiver', () => {
+  const descriptor = {
+    contract: 'bsre-retention-admission-v1', mode: 'ENFORCED', generation: 'a'.repeat(64),
+    activated_at: NOW - 2000, max_age_seconds: 900,
+    audience: hash('https://receiver.example.invalid/enquiries'),
+  };
+  const receiver = reservedFixture({descriptor});
+  receiver.context.ScriptApp = Object.freeze({});
+  receiver.properties.MAIL_ENABLED = 'true';
+  assert.equal(receiver.sourceHash, 'f8094f9386b582339db315c4dca391622a1b701f92759d67f267b37ff6b17cb1');
+  assert.equal(receiver.properties.BSRE_RECEIVER_SOURCE_SHA256, candidateSource);
+  assert.equal(JSON.parse(receiver.properties[receiver.context.ACTUAL_CONTROL_ACTIVATION]).source, candidateSource);
+  assert.equal(JSON.parse(receiver.properties[receiver.context.ACTUAL_NO_COPY_FLOOR]).source_hash, candidateSource);
+
+  const payload = {...receiver.payload(), role: 'off_plan', timeline: 'In 1–3 months',
+    landing_page: 'https://blackswanrealestate.ae/enquire/off-plan/', started_at: NOW * 1000 - 5000,
+  };
+  const crossed = {...payload, request_id: receiver.payload().request_id};
+  const expired = {...payload, request_id: receiver.payload().request_id};
+  const body = JSON.stringify(payload);
+  const cases = [
+    {body, proof_request_id: payload.request_id, issued_at: NOW, wire_at: NOW},
+    {body: JSON.stringify(crossed), proof_request_id: payload.request_id, issued_at: NOW, wire_at: NOW},
+    {body: JSON.stringify(expired), proof_request_id: expired.request_id, issued_at: NOW - 900, wire_at: NOW},
+    {body, proof_request_id: payload.request_id, issued_at: NOW, wire_at: NOW + 901},
+  ];
+  const script = fileURLToPath(new URL('./admission-wire.php', import.meta.url));
+  const output = execFileSync(process.env.BSRE_ADMISSION_TEST_PHP || 'php', ['-n', script], {
+    input: JSON.stringify({activated_at: descriptor.activated_at, cases}), encoding: 'utf8',
+    timeout: 5000, maxBuffer: 32 * 1024, windowsHide: true,
+  });
+  const generated = JSON.parse(output);
+  assert.deepEqual(generated.descriptor, descriptor);
+  assert.deepEqual(generated.wires.map(wire => wire.body), cases.map(wire => wire.body));
+  assert.ok(generated.wires.every(wire => wire.version === 1 && wire.admission && !JSON.parse(wire.body).admission));
+
+  const [first, invalid, stale, late] = generated.wires;
+  const post = wire => receiver.postWire(JSON.stringify(wire));
+  const seedCount = receiver.rows.length;
+  const denied = {accepted: false, code: 'ADMISSION_REQUIRED', retryable: false};
+  assert.deepEqual(post(invalid), denied);
+  assert.deepEqual(post(stale), denied);
+  const {admission, ...legacy} = first;
+  assert.deepEqual(post(legacy), denied);
+  assert.equal(receiver.rows.length, seedCount);
+
+  let arrival;
+  receiver.context.MailApp.sendEmail = message => {
+    receiver.mail.push(message);
+    if (receiver.mail.length !== 1) return;
+    arrival = {
+      marker: receiver.properties[ACTIVE_MAIL_RESERVATION_KEY],
+      lockReleased: !receiver.state.held,
+      accepted: post(first),
+      repeated: post(first),
+      status: signedStatus(receiver, payload.request_id),
+    };
+  };
+  assert.equal(receiver.context.processLeadOutbox().sent, 1);
+  assert.ok(arrival.marker && arrival.lockReleased);
+  assert.equal(arrival.accepted.accepted, true);
+  assert.deepEqual(arrival.repeated, arrival.accepted);
+  const receipt = {status: 'ACCEPTED', request_id: payload.request_id,
+    lead_id: arrival.accepted.lead_id, event_id: arrival.accepted.event_id};
+  assert.deepEqual(arrival.status, receipt);
+  assert.equal(receiver.rows.length, seedCount + 1);
+  receiver.state.clock += 901;
+  assert.deepEqual(post(late), arrival.accepted);
+  assert.equal(receiver.rows.length, seedCount + 1);
+  assert.equal(receiver.context.processLeadOutbox().sent, 1);
+  const row = receiver.rows.at(-1);
+  assert.equal(row.length, 26);
+  assert.deepEqual(row.slice(0, 3), [receipt.request_id, receipt.lead_id, receipt.event_id]);
+  assert.equal(row[column.status], 'SENT');
+  assert.equal(row[column.attempt], 1);
+  assert.equal(receiver.mail.filter(message => message.subject.endsWith(receipt.lead_id) &&
+    message.body.includes(`Event ID: ${receipt.event_id}\n`)).length, 1);
+  assert.deepEqual(signedStatus(receiver, payload.request_id), receipt);
+  assert.equal(receiver.context.processLeadOutbox().sent, 0);
   assert.equal(receiver.properties[ACTIVE_MAIL_RESERVATION_KEY], undefined);
   assert.equal(receiver.state.held, false);
 });
