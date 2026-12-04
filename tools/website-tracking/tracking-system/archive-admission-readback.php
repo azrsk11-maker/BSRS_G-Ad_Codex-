@@ -7,15 +7,23 @@ use BSRE\Enquiries as Enquiries;
 use BSRE\RetentionAdmission as Admission;
 
 const REVIEW_MANIFEST_SHA256 = 'e478619cf6f38a4ca6603cfaec890ace36f48cf2b0071c173d18f6969e569d2f';
+const PARENT_CSP_MANIFEST_SHA256 = 'df7399edb6c1261480d6fd150c8e2568d521f97b09a39b87853cee64306daf48';
+const RECEIPT_RECOVERY_MANIFEST_SHA256 = 'd35fa9aa62b4698cdb3f8c19ddd47445937be9ec578457e3c59740576756f4d0';
 
 function require_match(bool $matched, string $condition): void {
     if (!$matched) throw new \RuntimeException($condition);
 }
 
 /** Inspect the exact mounted source and local REST registry. This is not a REST endpoint. */
-function readback(string $pluginDirectory, string $manifest): array {
+function readback(string $pluginDirectory, string $manifest, string $profile = 'admission'): array {
     require_match(defined('ABSPATH'), 'WORDPRESS_NOT_BOOTSTRAPPED');
-    require_match(hash_equals(REVIEW_MANIFEST_SHA256, hash('sha256', $manifest)), 'REVIEW_MANIFEST_CHANGED');
+    $manifestPin = match ($profile) {
+        'admission' => REVIEW_MANIFEST_SHA256,
+        'parent-csp' => PARENT_CSP_MANIFEST_SHA256,
+        'receipt-recovery' => RECEIPT_RECOVERY_MANIFEST_SHA256,
+        default => throw new \RuntimeException('REVIEW_PROFILE_UNVERIFIED'),
+    };
+    require_match(hash_equals($manifestPin, hash('sha256', $manifest)), 'REVIEW_MANIFEST_CHANGED');
     $review = json_decode($manifest, true, 16, JSON_THROW_ON_ERROR);
     $expected = $review['forward_members'];
     $root = realpath($pluginDirectory);
@@ -40,6 +48,9 @@ function readback(string $pluginDirectory, string $manifest): array {
     require_match($config->getFileName() === $files['includes/retention-admission-crypto.php'], 'ADMISSION_RUNTIME_CHANGED');
     $descriptor = Admission\configuration();
     $enabled = $descriptor['mode'] === 'ENFORCED';
+    $recoveryProfile = $profile === 'receipt-recovery';
+    $recoveryEnabled = $recoveryProfile && $enabled && defined('BSRE_ARCHIVE_ADMISSION_RECEIPT_RECOVERY_ENABLED')
+        && BSRE_ARCHIVE_ADMISSION_RECEIPT_RECOVERY_ENABLED === true;
     $handlers = rest_get_server()->get_routes();
 
     $routes = [
@@ -64,6 +75,11 @@ function readback(string $pluginDirectory, string $manifest): array {
         $routes[$route . '/ad-choice'] = ['POST', 204, $advertising, 204, $capture];
         $routes[$route . '/ad-runtime'] = ['GET', 205, $advertising, 205, $capture];
         $routes[$route . '/ad-status'] = ['POST', 206, $advertising, 206, $capture];
+    }
+    if ($recoveryEnabled) {
+        $routes['/offplan-country/off-plan-dubai-de-de/receipt-recovery/status'] = [
+            'POST', 'archive_receipt_recovery_status', 'includes/retention-admission-archive.php',
+        ];
     }
     $prefix = '/bsre/v1';
     $observed = array_keys(array_filter($handlers, static fn ($route) => str_starts_with($route, $prefix . '/'), ARRAY_FILTER_USE_KEY));
@@ -96,11 +112,13 @@ function readback(string $pluginDirectory, string $manifest): array {
     $storeFile = (new \ReflectionClass($store))->getFileName();
     require_match($storeFile === $files['includes/consent-store.php'], 'CAPTURE_STORE_FILE_CHANGED');
 
-    return [
+    $result = [
         'wp' => $descriptor + ['routes_installed' => $enabled, 'store_installed' => true],
         'reviewed_archive_sha256' => $review['forward_sha256'],
-        'review_manifest_sha256' => REVIEW_MANIFEST_SHA256,
+        'review_manifest_sha256' => $manifestPin,
         'verified_members' => count($files),
         'verified_routes' => count($routes),
     ];
+    if ($recoveryProfile) $result['receipt_recovery_route_installed'] = $recoveryEnabled;
+    return $result;
 }
