@@ -1,3 +1,11 @@
+## Reviewed copy with native off-plan preview forms · 4 December 2026
+
+The isolated preview now displays the exact reviewed title, introduction, buyer guidance and FAQs beside the native enquiry form. The compiler selects the editorial elements from the pinned draft, escapes their text and uses the stock layout and form. The private copy asset is hash-bound to the same draft identity, protected against direct access and served only after the existing editor and draft checks. Phone, WhatsApp, measurement and the duplicate inert controls in the editor body are excluded from this copy projection.
+
+The exact WordPress run passed 345 checks in 80.440 seconds. All 59 rendered previews showed their reviewed content, exact language and disabled form. The native form bytes before preview wrapping were preserved. Eleven native root requests exercised access, tamper and existing-route controls. An independent comparison confirmed the structure and attributes of all 59 generated copy assets. A direct CGI request for the Filipino copy returned HTTP 404 with an empty body. Three projection tests and the existing 15-case PHP policy suite passed. The native receipt SHA-256 is `b22acdee167004b96dcbb6ceabda598d9c9770d906188f97211c2125e107ba46`.
+
+The stock navigation, privacy article and some shared fallback text retain their existing language. Translation and business review, hosted binding, publication and Ads activation remain separate.
+
 ## Native form previews for 59 off-plan drafts · 4 December 2026
 
 The [isolated preview compiler](../tools/offplan-lead-first/global-localization/compile_native_previews.py) joins the exact editor and form packets on locale and route. A local WordPress lab can bind verified draft IDs using `bsre_offplan_global_review_draft_ids_v1`. The renderer checks editor access, draft status, the exact locale metadata, and the reviewed title and body hashes. The preview registry adds no enquiry REST routes and supplies no submission or measurement endpoints. The stored editor body is preserved while the preview displays the native form.

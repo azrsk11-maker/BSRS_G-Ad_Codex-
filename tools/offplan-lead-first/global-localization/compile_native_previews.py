@@ -1,9 +1,11 @@
 """Attach pinned native form overlays to isolated, authenticated WordPress draft previews."""
 
 from argparse import ArgumentParser
+from html import escape
 from io import BytesIO
 import json
 from pathlib import Path
+from xml.etree import ElementTree
 from zipfile import ZipFile
 
 from compile_native_drafts import LOCALE, MANIFEST_NAME as EDITOR_NAME, RELEASE_COUNTRIES, digest, require
@@ -15,6 +17,8 @@ FORMS_SHA = "1d94022abc7714f349d9c6b1636daf0b859fa869a5d2537c4fd5497b53dd12c9"
 MANIFEST = "ISOLATED-NATIVE-PREVIEWS.private.json"
 TEXT_KEYS = {"live_note", "preview", "preview_legend", "privacy_after", "privacy_before", "privacy_link", "privacy_notice",
              "unavailable"}
+EDITOR_TAGS = ("p", "p", "h2", "p", "div", "h2", "p", "h2", "ul", "h2", "ol",
+               "details", "details", "details", "p", "div", "p", "details")
 
 
 def replace_one(data, old, new):
@@ -29,6 +33,38 @@ def pinned_child(parent, name, expected):
     return pinned(file.read_bytes(), expected, name)
 
 
+def reviewed_copy(body, locale, direction, title):
+    require(b"<!DOCTYPE" not in body and b"<!ENTITY" not in body, "Unexpected declaration in editor draft")
+    root = ElementTree.fromstring(body)
+    nodes = list(root)
+    require(root.tag == "div" and root.attrib == {"lang": locale, "dir": direction} and not (root.text or "").strip()
+            and tuple(node.tag for node in nodes) == EDITOR_TAGS, "Unexpected reviewed draft structure")
+
+    def text(node):
+        require(not node.attrib and not len(node) and bool((node.text or "").strip())
+                and not (node.tail or "").strip(), "Reviewed copy must be plain text")
+        return escape(node.text, quote=False)
+
+    def children(node, shape):
+        require(not node.attrib and not (node.text or "").strip() and not (node.tail or "").strip()
+                and tuple(child.tag for child in node) == shape, "Unexpected reviewed list or disclosure structure")
+        return "".join(f"<{child.tag}>{text(child)}</{child.tag}>" for child in node)
+
+    eyebrow, heading, intro = [text(nodes[index]) for index in (1, 2, 3)]
+    require(nodes[2].text == title, "The reviewed heading and title differ")
+    hero = f'<p class="eyebrow">{eyebrow}</p><h1 id="hero-title">{heading}</h1><p class="lead">{intro}</p>'
+    plans, context, topics, steps = [text(nodes[index]) for index in (5, 6, 7, 9)]
+    bullets = children(nodes[8], ("li",) * 4)
+    sequence = children(nodes[10], ("li",) * 3)
+    faqs = "".join(f'<details>{children(node, ("summary", "p"))}</details>' for node in nodes[11:14])
+    guidance = ('<section class="steps-section" aria-labelledby="steps-title"><div class="steps-heading">'
+                f'<h2 id="steps-title">{plans}</h2><p>{context}</p></div><h2>{topics}</h2><ul>{bullets}</ul>'
+                f'<h2>{steps}</h2><ol>{sequence}</ol></section><div class="faq-section">{faqs}</div>')
+    payload = json.dumps({"title": title, "hero": hero, "guidance": guidance}, ensure_ascii=False).encode("utf-8")
+    require(b"<?" not in payload, "Unexpected PHP opening marker in protected copy data")
+    return GUARD + payload
+
+
 def attach(editor_root, form_root, archive):
     editor = json.loads(pinned_child(editor_root, EDITOR_NAME, EDITOR_SHA))["drafts"]
     forms = json.loads(pinned_child(form_root, FORMS_NAME, FORMS_SHA))["drafts"]
@@ -41,7 +77,7 @@ def attach(editor_root, form_root, archive):
         require(LOCALE.fullmatch(locale) and route == f"/off-plan-dubai-{locale.lower()}/"
                 and country == locale.rsplit("-", 1)[-1] and country not in RELEASE_COUNTRIES | {"BD", "PK"},
                 "Unexpected locale or launch-market overlap")
-        pinned_child(editor_root, draft["editor_body_file"], draft["editor_body_sha256"])
+        body = pinned_child(editor_root, draft["editor_body_file"], draft["editor_body_sha256"])
         title_sha = digest(draft["editor_title"].encode("utf-8"))
         require(title_sha == draft["editor_title_sha256"], "Unbound draft title")
         template = pinned_child(form_root, form["template_file"], form["template_sha256"])
@@ -62,9 +98,13 @@ def attach(editor_root, form_root, archive):
             files[f"templates/offplan-locales/{locale}.json"] = text_data
         else:
             require(direction == "ltr" and digest(template) == NATIVE_FORM_SHA, "English must use the stock form")
+        copy = reviewed_copy(body, locale, direction, draft["editor_title"])
+        require(len(copy) <= 16384, "Reviewed draft copy exceeds the preview read limit")
+        files[f"templates/global-draft-copy/{locale}.php"] = copy
         routes.append({"locale": locale, "path": route, "direction": direction, "localized": localized})
         registry.append(f"    '{route}' => ['locale' => '{locale}', 'localized' => {str(localized).lower()},"
-                        f" 'title_sha256' => '{title_sha}', 'body_sha256' => '{draft['editor_body_sha256']}'],")
+                        f" 'title_sha256' => '{title_sha}', 'body_sha256' => '{draft['editor_body_sha256']}',"
+                        f" 'copy_sha256' => '{digest(copy)}'],")
 
     require(len(allowed) == 29 and len({row["path"] for row in routes}) == 59, "Unexpected preview roster")
     with ZipFile(BytesIO(pinned(archive.read_bytes(), ARCHIVE_SHA, "native forward archive"))) as package:
@@ -86,6 +126,17 @@ def attach(editor_root, form_root, archive):
                               "        ? offplan_global_review_variant_files($binding) : offplan_variant_files($locale);")
         protected = replace_one(original("offplan-protected-source.php"), "'off-plan.hi-IN.php'], true)",
                                 "'off-plan.hi-IN.php', " + ", ".join(allowed) + "], true)")
+        page = package.read("bsre-enquiries/templates/page.php").decode("utf-8")
+        asset_anchor = "$html = str_replace('../assets.css',"
+        page = replace_one(page, asset_anchor, "if (($scope['global_draft_review'] ?? false) === true) {\n"
+                           "    $html = offplan_global_review_content($html, $document['binding']);\n"
+                           "    if ($html === null) {\n"
+                           "        $document['binding']['reason'] = 'This draft preview is temporarily unavailable.';\n"
+                           "        owned_parent_held($document, true);\n"
+                           "        return;\n"
+                           "    }\n"
+                           "}\n" + asset_anchor)
+        files["templates/page.php"] = page.encode("utf-8")
 
     helper = Path(__file__).with_name("isolated-draft-preview.php").read_text(encoding="utf-8")
     helper = replace_one(helper, "/* REVIEW_DRAFT_REGISTRY */",
@@ -93,7 +144,7 @@ def attach(editor_root, form_root, archive):
     for member, source in (("offplan-country-pages.php", country), ("offplan-variant.php", variant),
                            ("offplan-protected-source.php", protected), ("offplan-global-draft-review.php", helper)):
         files[f"includes/{member}"] = source.encode("utf-8")
-    manifest = {"schema": "bsre.offplan.isolated-native-preview.v1", "installable": False, "deployment_authorized": False,
+    manifest = {"schema": "bsre.offplan.isolated-native-preview.v2", "installable": False, "deployment_authorized": False,
                 "archive_sha256": ARCHIVE_SHA, "editor_manifest_sha256": EDITOR_SHA, "form_manifest_sha256": FORMS_SHA,
                 "drafts": routes, "files": {name: digest(raw) for name, raw in sorted(files.items())}}
     files[MANIFEST] = (json.dumps(manifest, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
@@ -123,7 +174,7 @@ def main():
                 destination.parent.mkdir(parents=True, exist_ok=True)
                 with destination.open("xb") as stream:
                     stream.write(data)
-    except (OSError, ValueError) as error:
+    except (OSError, ValueError, ElementTree.ParseError) as error:
         parser.error(str(error))
     print(json.dumps({"verified": args.verify, "drafts": 59, "manifest_sha256": digest(files[MANIFEST])}))
 
