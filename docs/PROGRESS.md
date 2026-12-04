@@ -1,3 +1,7 @@
+## Original Apply evidence for first-paid groups · 4 December 2026
+
+The saved purchase handoff can now bind the exact five paused group creations to the separately approved native Apply request and response. The response's five IDs must match the original complete after Search. The request may differ from validation only by its execution flag, and the approval and response must precede the after Search. The v1 held projection remains available for its existing review scope. A matched v2 packet records evidence without granting Ads write or activation authority.
+
 ## Joined off-plan release evidence · 4 December 2026
 
 The current release verifier recognizes the exact joined WordPress forward, immediate inverse and retained first-install preimage by archive role and digest. The forward and inverse both report 0.2.35. Hosted route, privacy, transport and provider checks retain separate exact evidence and reject a crossed archive. The candidate-specific Tag Manager check retains its own authenticated export window. The original TEST stays excluded. Hosted review, genuine candidate delivery and Ads attribution remain open. [Release procedure](../tools/offplan-lead-first/README.md#current-off-plan-release-review)
