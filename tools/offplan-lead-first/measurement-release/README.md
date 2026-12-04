@@ -423,3 +423,7 @@ The combined release check requires a route-specific SDK observation tied to tho
 The business v2 manifest pins `gtm_live_export.json`, `gtm_live_observation.json` and `gtm_original_capture.json`. Collect the actual published-version export and the independently observed native Versions readback for the owned container. Keep the original captured workspace and rollback binding. Every selected route's GTM projection cites the same exact observation digest and whole-second UTC time within the hosted cutover review window. Archived paid evidence cites the verified live version.
 
 The version 1 empty rollback export and the workspace draft remain recovery and review evidence. A current business release requires a verified published bootstrap version. Historical v1 review retains its original inputs.
+
+## Existing service form phone validation
+
+`python3 -B tools/offplan-lead-first/measurement-release/prepare_service_phone_review.py WEBSITE_REVIEW.zip SERVICE_PHONE_REVIEW` creates a review and inverse for the four existing resale, rental, seller and landlord templates. Add `--verify` to compare the exact output roster and bytes. The builder pins the source archive and each template. It applies the same HTML phone pattern as the off-plan correction and records hashes for all other members. The output is for review as a separate change after the website cutover package is approved in its original scope.

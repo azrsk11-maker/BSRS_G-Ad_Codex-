@@ -1,3 +1,7 @@
+## Phone validation on four existing enquiry forms · 4 December 2026
+
+The exact held website archive contains the older phone pattern on the resale, rental, seller and landlord forms. HTML's Unicode-sets compiler rejects that pattern, so it cannot enforce the intended phone format. A separate overlay applies the established off-plan pattern to those four templates and retains the other 58 members, including the off-plan forms and their release controls. The overlay includes the four exact originals for rollback and stays outside the existing website review. [HTML pattern standard](https://html.spec.whatwg.org/multipage/input.html#the-pattern-attribute)
+
 ## Private review kit for German withdrawal · 30 November 2026
 
 The v3 kit pins the 0.2.35 forward, 0.2.36 recovery, dated preimage, optional discovery companion and the four notice review items. Direct derivation from 0.2.35 reproduces the retained 0.2.36 bytes exactly. Earlier kit profiles remain available under their own digests. Current hosted and provider evidence checks retain their existing version scope. [Review guide](../tools/offplan-lead-first/wordpress-withdrawal-review-kit.md)
