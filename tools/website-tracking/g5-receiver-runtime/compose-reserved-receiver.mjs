@@ -1,6 +1,6 @@
 import {createHash} from 'node:crypto';
 
-const RETIREMENT_SHA256 = '2720962e05a847b57eefaa7c12d477c21f70783518375e0585c5edc50e551664';
+const RETIREMENT_SHA256 = '6055f30d7499c0a80fea43a04a570ea3bf7d2956108f53340a0f5fb98e90fa76';
 const BOUNDED_SHA256 = '1c328f10c8c547bfe468463b3798643cd6f118b96041d60430a8b8e542086ffb';
 
 function pinned(bytes, expected) {

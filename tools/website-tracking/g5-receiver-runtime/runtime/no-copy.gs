@@ -44,7 +44,8 @@ function actualNoCopyControl_() {
   var gate = BSREActualNoCopyRuntime.readback(actualNoCopyNow_()), now = actualNoCopyNow_();
   actualNoCopyKeys_(gate,['contract','namespace','epoch','revision','pruned_through','admission_hash','admission_descriptor_hash','source_hash',
     'restore_policy_hash','observed_at','expires_at','recovery']);
-  if (gate.contract !== ACTUAL_NO_COPY_CONTRACT || gate.namespace !== actualReceiverAuthorityConfig_().namespace
+  var receiver = actualReceiverAuthorityConfig_();
+  if (gate.contract !== ACTUAL_NO_COPY_CONTRACT || gate.namespace !== receiver.namespace || gate.source_hash !== receiver.source
       || !Number.isSafeInteger(gate.revision) || gate.revision < 1 || !Number.isSafeInteger(gate.pruned_through)
       || gate.pruned_through < 0 || gate.pruned_through > gate.revision) actualNoCopyFail_('NO_COPY_RUNTIME_UNVERIFIED');
   ['epoch','admission_hash','source_hash','restore_policy_hash','admission_descriptor_hash'].forEach(function(key) {
