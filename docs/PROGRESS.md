@@ -1,3 +1,7 @@
+## Receiver retry schedules · 4 December 2026
+
+An isolated replay of the combined receiver reproduced a premature email attempt when the saved retry time was malformed. This review changes only the worker's schedule check. Each row starts with a fresh parser state, so an unsupported numeric or Boolean cell cannot inherit its predecessor's schedule. Malformed rows keep their attempts and receipts while healthy rows continue processing. The separate overlay verifies the 21 other forward files and restores the exact combined receiver on rollback. The hosted worker remains outside this verification.
+
 ## Combined outbox and receipt-status review · 4 December 2026
 
 The held package combines the current India receipt recovery overlay with selective Sheet reads and quarantine for invalid outbox timestamps. The new package changes one forward receiver file and preserves all six original inverse files. A paired four-scenario replay at 345 synthetic rows reduced read volume per successful status lookup from 8,996 cells to 377. It retained the same mock sends and pending counts. The exact signed wire recovered one receipt without replaying intake. Hosted workload and independent review remain open.
