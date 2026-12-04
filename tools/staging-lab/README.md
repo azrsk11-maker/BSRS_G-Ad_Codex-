@@ -1,5 +1,13 @@
 # Disposable native WordPress lab
 
+## Global off-plan editor drafts
+
+The [global preview compiler](../offplan-lead-first/global-localization/compile_native_drafts.py) checks the retained 35-market package from [PR #15](https://github.com/azrsk11-maker/BSRS_G-Ad_Codex-/pull/15). It emits 59 root-page editor drafts for the 30 markets outside the five-market release. All 69 source previews must match their pins. Both UAE identities and the other eight release locale previews stay outside this exchange, which preserves the existing UAE destination and the six-draft package in [PR #210](https://github.com/azrsk11-maker/BSRS_G-Ad_Codex-/pull/210).
+
+Run `compile_native_drafts.py --review <retained-review-dir> --out <new-private-packet-dir>` with Python. Use the same arguments plus `--verify` to replay the files without writing. The output preserves the localized copy and reading direction, presents form and consent labels as inert text, and retains one reviewed first-party enquiry link per draft.
+
+Use the existing SQLite-only [native editor verifier](verify_isolated_community_editor.php) with the generated private manifest and its SHA-256. Run its `wxr-export` and `wxr-import` modes in separate empty scratch directories with the same pinned stock WordPress, SQLite driver and Importer 0.9.7 used for the regional replay. The verifier checks the ordered 59-locale scope before boot, rejects non-editorial markup and verifies the stored drafts, anonymous exclusions and scoped rollback. Keep the manifest, WXR and native receipts in private review storage. The package is for isolated editing. Functional localized forms, hosted templates and publication require their own implementation and review.
+
 ## Coupled canonical contact V3
 
 The separate G36 tree uses the [explicit held V3 composer](../website-tracking/coupled-package-v3/README.md), with the public synthetic contact only. Its 67-file site binds all 64 final post-contact source members; the V2-derived receiver stays outside the site. Eight bootstrap modes and two route/custody journeys retain the G35 checks in this coupled tree. Six additional fresh processes exercise actual native query, owned template and script/config rendering for the hub and five services, preserving the once-per-request guard. Hub reconciliation preflights old and prospective page/attachment children before any fixture mutation; extra modules retain their original operational guards. The same two real retention ports remain missing.

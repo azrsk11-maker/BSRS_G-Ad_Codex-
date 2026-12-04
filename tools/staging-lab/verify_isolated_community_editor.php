@@ -92,6 +92,49 @@ function readRegionalDrafts(array $manifest, string $directory): array {
     return $drafts;
 }
 
+function readGlobalDrafts(array $manifest, string $directory): array {
+    $previewPin = 'dd0ef4325020f0d6e55207c602811fa02bf82aaf93c988457478f571b31c1213';
+    $rosterPin = 'd380f3fa208719645d3f81532ba3bb22e1d9f93322d99750c8a0f163247d9bd0';
+    $cta = 'https://blackswanrealestate.ae/enquire/off-plan/';
+    $link = '<a href="' . $cta . '">';
+    verify(count($manifest) === 3 && ($manifest['source_manifest_sha256'] ?? null) === $previewPin &&
+        is_array($manifest['drafts'] ?? null) && array_is_list($manifest['drafts']) && count($manifest['drafts']) === 59,
+        'Unexpected global preview scope.');
+    $drafts = [];
+    foreach ($manifest['drafts'] as $index => $row) {
+        $locale = $row['locale'] ?? '';
+        verify(is_string($locale) && preg_match('/^[a-z]{2,3}(?:-[A-Z][a-z]{3})?-[A-Z]{2}$/D', $locale) &&
+            !isset($drafts[$locale]), 'Invalid or repeated global review locale.');
+        $slug = 'off-plan-dubai-' . strtolower($locale);
+        $date = sprintf('2000-01-02 00:00:%02d', $index + 1);
+        $title = $row['editor_title'] ?? '';
+        verify(($row['path'] ?? null) === "/$slug/" && ($row['editor_body_file'] ?? null) === "$slug.private.html" &&
+            ($row['fixture_date'] ?? null) === $date && is_string($title) && trim($title) !== '' &&
+            hash('sha256', $title) === ($row['editor_title_sha256'] ?? null) &&
+            is_string($row['editor_body_sha256'] ?? null), 'Unexpected global draft title, route or date.');
+        $path = realpath("$directory/$slug.private.html");
+        verify($path !== false && str_starts_with($path, $directory . DIRECTORY_SEPARATOR), 'Unsafe global draft path.');
+        $body = exact($path, $row['editor_body_sha256']);
+        $direction = str_starts_with($locale, 'ar-') ? 'rtl' : 'ltr';
+        $root = '<div lang="' . $locale . '" dir="' . $direction . '">';
+        $markup = trim($body);
+        if (str_starts_with($markup, '<!-- wp:html -->') && str_ends_with($markup, '<!-- /wp:html -->')) {
+            $markup = trim(substr($markup, strlen('<!-- wp:html -->'), -strlen('<!-- /wp:html -->')));
+        }
+        verify(str_starts_with($markup, $root) && str_ends_with($markup, '</div>') &&
+            substr_count($markup, $root) === 1 && substr_count($markup, $link) === 1,
+            'Global draft language, direction or enquiry link changed.');
+        $inner = substr($markup, strlen($root), -strlen('</div>'));
+        $textOnly = preg_replace('~</?(?:div|p|h[2-6]|ul|ol|li|details|summary|strong|em|span|dl|dt|dd)>|</a>|' .
+            preg_quote($link, '~') . '~', '', $inner);
+        verify($textOnly !== null && !str_contains($textOnly, '<'), 'Unexpected active or non-editorial global markup.');
+        $drafts[$locale] = ['route' => "/$slug/", 'body' => $body, 'title' => $title, 'date' => $date,
+            'body_sha256' => $row['editor_body_sha256'], 'links' => [$cta], 'stage_ctas' => 1];
+    }
+    verify(hash('sha256', implode("\n", array_keys($drafts))) === $rosterPin, 'Global draft roster changed.');
+    return $drafts;
+}
+
 function scopeBody(string $root, string $relative, string $pin): string {
     verify((bool) preg_match('~^[a-zA-Z0-9-]+/(?:COMMUNITY-[0-9]{3}/)?DRAFT\.private\.html$~D', $relative),
         'Invalid guide body path.');
@@ -127,7 +170,8 @@ if ($mode === 'wxr-export') {
     exact($argv[10], 'd1b4d5c516351a5433fd98a58e1ff965c7822048d63de38840b6c7c506f422a6');
 }
 $manifest = json_decode(exact($manifestFile, $manifestPin), true, 20, JSON_THROW_ON_ERROR);
-$regional = ($manifest['schema'] ?? null) === 'bsre.offplan.native-editor-review-packet.v1';
+$global = ($manifest['schema'] ?? null) === 'bsre.offplan.global-editor-review-packet.v1';
+$regional = $global || ($manifest['schema'] ?? null) === 'bsre.offplan.native-editor-review-packet.v1';
 verify($regional || (is_array($manifest) && count($manifest) === 2 &&
     ($manifest['schema'] ?? null) === 'bsre-isolated-guide-editor-v1' &&
     is_array($manifest['subjects'] ?? null) && count($manifest['subjects']) > 0 &&
@@ -136,7 +180,8 @@ verify($regional || (is_array($manifest) && count($manifest) === 2 &&
 $stageCtas = ['/enquire/resale/', '/enquire/off-plan/'];
 $allowedPublishers = ['nshama.ae', 'nshamacommunity.ae', 'rta.ae'];
 $routes = [];
-$guides = $regional ? readRegionalDrafts($manifest, dirname(realpath($manifestFile))) : [];
+$guides = $global ? readGlobalDrafts($manifest, dirname(realpath($manifestFile))) :
+    ($regional ? readRegionalDrafts($manifest, dirname(realpath($manifestFile))) : []);
 foreach ($manifest['subjects'] ?? [] as $id => $row) {
     verify((bool) preg_match('/^COMMUNITY-[0-9]{3}$/D', $id) && is_array($row) && count($row) === 4 &&
         is_string($row['route'] ?? null) && preg_match('~^/communities/[a-z0-9-]+/$~D', $row['route']) &&
@@ -250,6 +295,12 @@ if ($regional) {
     $uae = insertDraft('off-plan', $hub->ID, '<p>Unrelated UAE fixture.</p>');
     $controls += [$notice->ID => $notice, $hub->ID => $hub, $uae->ID => $uae];
 }
+if ($global) {
+    foreach (['en-ae', 'ar-ae', 'en-de', 'de-de', 'en-fr', 'fr-fr', 'hi-in', 'en-tw', 'zh-hant-tw'] as $held) {
+        $controlLocale = insertDraft('off-plan-dubai-' . $held, 0, '<p>Existing review scope fixture.</p>');
+        $controls[$controlLocale->ID] = $controlLocale;
+    }
+}
 if ($mode === 'wxr-import') {
     verify($control->ID === 1 && get_page_by_path('communities') === null, 'Import target is not the expected review fixture.');
     foreach ($guides as $row) {
@@ -306,6 +357,12 @@ foreach ($guides as $guideId => $row) {
     setup_postdata($post);
     $markup = apply_filters('the_content', $post->post_content);
     verify(trim($markup) !== '', 'Stored guide rendered empty.');
+    if ($global) {
+        $localeMarkup = new WP_HTML_Tag_Processor($markup);
+        verify($localeMarkup->next_tag('DIV') && $localeMarkup->get_attribute('lang') === $guideId &&
+            $localeMarkup->get_attribute('dir') === (str_starts_with($guideId, 'ar-') ? 'rtl' : 'ltr'),
+            'Rendered global locale or reading direction changed.');
+    }
     $html = new WP_HTML_Tag_Processor($markup);
     $links = [];
     while ($html->next_tag('A')) {
@@ -356,7 +413,8 @@ verify(count($owned) === count($guides) && $retained === $expectedRetained &&
     $GLOBALS['bsre_transport_attempts'] === 0, 'Rollback affected fixture controls or tried a transport.');
 
 echo json_encode([
-    'status' => $regional ? 'MATCHED_ISOLATED_OFFPLAN_DRAFTS_AND_ROLLBACK' : 'MATCHED_ISOLATED_GUIDE_DRAFTS_AND_ROLLBACK',
+    'status' => $global ? 'MATCHED_ISOLATED_GLOBAL_OFFPLAN_DRAFTS_AND_ROLLBACK' :
+        ($regional ? 'MATCHED_ISOLATED_OFFPLAN_DRAFTS_AND_ROLLBACK' : 'MATCHED_ISOLATED_GUIDE_DRAFTS_AND_ROLLBACK'),
     'mode' => $mode, 'wxr_sha256' => $archiveHash,
     'manifest_sha256' => $manifestPin, 'wordpress' => $wp_version, 'php' => PHP_VERSION,
     'stored_drafts' => count($subjects), 'anonymous_query_exclusions' => count($subjects),
