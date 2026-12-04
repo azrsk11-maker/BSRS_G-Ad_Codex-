@@ -1,0 +1,22 @@
+name: Daily lead operations checks
+on:
+  pull_request:
+    branches: [main, 'codex/**']
+    paths:
+      - '.github/workflows/daily-lead-operations.yml'
+      - 'tools/release-control/**'
+permissions:
+  contents: read
+concurrency:
+  group: daily-lead-operations-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  daily-lead-operations:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Check daily reporting and release controls against local fixtures
+        run: python3 -B -m unittest discover -s tools/release-control -p 'test_*.py'

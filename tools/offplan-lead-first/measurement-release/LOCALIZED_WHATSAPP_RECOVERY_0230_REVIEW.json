@@ -1,0 +1,183 @@
+{
+  "base_archive_sha256": "6ecf1ad37d3002bf6bb59835e700707bb82d00bdeb40e58271e507eb79683623",
+  "base_member_count": 59,
+  "candidate_member_count": 59,
+  "candidate_members": {
+    "assets/ar-AE/lead.js": "81ef3ba2322e37a257994d5aa0f60c3e8b867ba80181f6b6ecd9cbfc2a863f32",
+    "assets/assets.css": "c31c60f01ef46fc19086dd76a6c6a823ba71b4e6ed4e95faa774db1fe68db975",
+    "assets/consent-bridge.js": "490b50be1fa1113f8a152bd0fcb8899efc9d7a1f9e5a149798a851e342f1f993",
+    "assets/consent.css": "af2ff77a09eaa4e8d5ee5d94792b04caa8b5a60d1cf6e21de60a00b0dce5c75d",
+    "assets/country-advertising-consent.js": "c1a1c5c1030a3c6d5874adccbed49fc5c7f19fecfba684bb70ea9c93129f4832",
+    "assets/de-DE/consent-bridge.js": "7867801c9caa61e1f3bc1024851301d85541549b41141d7e9339fcdd27e4244e",
+    "assets/de-DE/lead.js": "ce2b24c130fcfe22dac481e10e0facffb4960e092350aa4c561ed38fef01927d",
+    "assets/en-IN/lead.js": "73829d0e009b91a732abe09a8e253880169bb570914f141da508400393a40941",
+    "assets/fr-FR/consent-bridge.js": "54be82cf6c97ad06853e08a05a60fdb4cb73d1c3d48cfbbb0610cbbf0a05a699",
+    "assets/fr-FR/lead.js": "e2c8f2e2f19b6f5cbb564acb1ed1598160f123b28ed4b1d1ac52137023332ab5",
+    "assets/google-measurement.js": "57abdda0d74465a12c8c538893b84539c551c5d8fdabe34008c040ccfd4399a3",
+    "assets/google-runtime.js": "55551391bd9619ed1d1c30189da8a143f76a52a5e725eabce0c1f034d5d08e15",
+    "assets/hi-IN/lead.js": "1371c9932e6be7ae59da4bed297f05dfd831691c80a3ca7600ed241219010f03",
+    "assets/hub.css": "7b0c700810cf63d4e2b18673a0f972169f79d3edefae74f12d6d26ba0449b093",
+    "assets/lead.js": "2f23fbcf576cda279b6ac7825ca1d34369a26ec27a45eda758654cc094342c72",
+    "assets/wordpress.js": "9de3fb930c1f865425c7ba28f63c693e4d1122ca15dec4bd5c2c1e98b72030d4",
+    "assets/zh-Hant-TW/consent-bridge.js": "ffff43bd37d0d9da5a4efc9b70b7b3719d2b2697c6947678a640728b7048d4ec",
+    "assets/zh-Hant-TW/lead.js": "e816e2b98d6c0ac71c91d3d375a38373f77e84a8c1d40158623c306021bc8f02",
+    "bsre-enquiries.php": "30dce14c156aa97c69504bd648348c1e21950ad6cce308b1f63e525e31a697a8",
+    "includes/admin.php": "b9085de788b5172ec82f30b3664487ce35774cde44c8c80772cb5b453cc683f3",
+    "includes/cli.php": "f0fcc427f52d7931708975272e0b2a21d327dabdf626e4777b345d429f54b0e0",
+    "includes/consent-export.php": "d93394f037a8391e64131fb0f5080064cbc6372017c04f681edd0d69d5b9c215",
+    "includes/consent-store.php": "0f4e59764f9a0c00ac435f49bef5b9e85d8d9d605bfe47f0fbe1075b9490fcd3",
+    "includes/consent.php": "dd882c372f76241d3d6dda7f9346e197f4f621e3421aff41c89881db426903af",
+    "includes/drafts.php": "d4021ae8572da12111d74e0a9b54daba38a1beb34badb8b07930a8c73a784632",
+    "includes/enquiry-seo.php": "1c9f12e016f9437f7d6fc62cb61a25fcf0e605829120dfa04349f47fd10b827b",
+    "includes/measurement-runtime.php": "fa2cb86d4303210303fe4b928236b55d16dc2c31bb75201a01534dfab1a371ca",
+    "includes/measurement-settings.php": "6920491c93e3e895d63d876a80da0c04fe6b127771401725d7b57ae114b29132",
+    "includes/measurement.php": "20acce22509af07e18257a3fcbbb2b0ae489717068528f687db28557219830e5",
+    "includes/offplan-country-advertising.php": "3a1e9538887651b86e7b3bc06659778ed4cafc2856c5e61f05de8a3c0daf61b7",
+    "includes/offplan-country-pages.php": "429fcd78308d0def2c4ac53e5e6a40b2550a8d3cfbebabf0b6bb53a655173590",
+    "includes/offplan-country-transport.php": "e7affabcad21256e31db1028e761d59e137e8d65569b8233b435f40b617266f5",
+    "includes/offplan-india-measurement.php": "87930937ad53233bf3e14a6d3f2736c159019338f434f116c868aea1b70ec544",
+    "includes/offplan-india.php": "7d07b8f43e7bef18ef3ae6691fb3b3d3265409f52ea9a6f43bc0ec32fe955c43",
+    "includes/offplan-locale.php": "7468641661300006611d866693680a091ab0c49495dbb7ca5a62a648d7f8fb84",
+    "includes/offplan-protected-source.php": "1ad335ed46e3b18c3cfbd8d8089ee4b7ee185a5bab6b43718b52f92258261274",
+    "includes/offplan-variant.php": "7b81c14f1070b0bddff568d5a305df091a7cf76c35ebab7d0efd60188ebdbcbe",
+    "includes/parent-isolation.php": "da7fb03d64b55ab6396a10ae0d39c9cfd768a1871ec1ef1be781b13fb925694a",
+    "includes/presentation.php": "a32c0bdbe77b475f5267c148456b0789e328ea85541ddfc4e7c4fff677cc785a",
+    "includes/protocol.php": "347fb027ff4f5288fcd0844e67ad7f6b6aa971ba3460952d90bbec2d23737e54",
+    "templates/hub.php": "7aff5a42cb1e8c90d347eb7f358f4fd44da22e13889811d74420c56807994d82",
+    "templates/offplan-locales/ar-AE.json": "3c78c4bb394685b817c0e8687192353b9ebd4e984feff71a27655ba1a8fad865",
+    "templates/offplan-locales/de-DE.json": "694438a751e1e89bd7e29c7d8a3ad799871537b47349c3b2ccee646f874d3d98",
+    "templates/offplan-locales/fr-FR.json": "d6879221be9d926f5188f1261bf7c523a08a24d5c16273eb93e6c172d41a3178",
+    "templates/offplan-locales/hi-IN.json": "e5db72d8ccdde6497f12f348ac4ee25d3c746f04ebd6e5eb6e00c21c022d5584",
+    "templates/offplan-locales/zh-Hant-TW.json": "064b158471b1527f25b002edd9625df868cf8496b4eab2b51d3ed6a8b113e56c",
+    "templates/page.php": "f54e908bdf3a0527bb921e9ca558cc906701c7124cf3ff836dc584d39e67827e",
+    "templates/source/hub.html": "4a20726a828e72b581d4e717dfee31d2f9b62c3d3f7a49a87199b5e5472ab6ff",
+    "templates/source/let.html": "f10999b657d5f15c27e29a891361f6efc936766bd612fcdfcde14f6c9b18c08e",
+    "templates/source/off-plan.ar-AE.php": "7b6156a27e482ad9f7d58896cd1e81645284a4decbd8c971c4850583cd8f9678",
+    "templates/source/off-plan.de-DE.php": "061b88c3a5d6e5a91b9fbb29c1305e1d98cab0ff472db43eebb1c6dd5bbe39bf",
+    "templates/source/off-plan.en-IN.php": "d6cf490f79e18260964df21953e1f89c628f2d48938f165bbcd6ce5910b95f6d",
+    "templates/source/off-plan.fr-FR.php": "552259d82f417d0869cb2c6c4151508ba602328d046e29fb95233dca3826a826",
+    "templates/source/off-plan.hi-IN.php": "040bc4549442e2589d9b4cf7327e4f39e7131e31cba97d65a3cb8a9c91dde067",
+    "templates/source/off-plan.html": "78e2349a7e1b1e2acee94e65d592d72a9d1902d6881040ec89bf7c38c5d8e05f",
+    "templates/source/off-plan.zh-Hant-TW.php": "489038216a08af5dce378cab7cc22f1b54aae21780a41466cc171a3b2d2b0c17",
+    "templates/source/rent.html": "e33e28ce93b742b757de41899e68841e3b3425dc28b0a5955486372aec49e947",
+    "templates/source/resale.html": "7419cbd288b4b9331e231afde6709eb26487f417f1e9732334774cb500de3172",
+    "templates/source/sell.html": "529d786aafa48cd85a66e05ca43f9997c48c90318051131fc3842efdc4bc50a0"
+  },
+  "changes": {
+    "bsre-enquiries.php": {
+      "before": "09158bc2cd32058a0d03ab8ba0bbd8ade1e83e60a2d116e5cc7354ba08f5482a",
+      "edits": [
+        {
+          "lines": [
+            "0.2.30"
+          ],
+          "offset": 191,
+          "remove": 6
+        },
+        {
+          "lines": [
+            "0.2.30"
+          ],
+          "offset": 330,
+          "remove": 6
+        }
+      ]
+    },
+    "templates/source/off-plan.ar-AE.php": {
+      "before": "9b29713a86694804bba7cc490690bf774ee16a403a359193200c5030dab44779",
+      "edits": [
+        {
+          "lines": [
+            "https://wa.me/971506878663?text=%D9%85%D8%B1%D8%AD%D8%A8%D9%8B%D8%A7%20Black%20Swan%20Real%20Estate.%20%D8%A3%D9%88%D8%AF%20%D8%A7%D9%84%D8%AA%D8%AD%D8%AF%D8%AB%20%D9%85%D8%B9%D9%83%D9%85%20%D8%B9%D9%86%20%D8%B4%D8%B1%D8%A7%D8%A1%20%D8%B9%D9%82%D8%A7%D8%B1%20%D8%B9%D9%84%D9%89%20%D8%A7%D9%84%D8%AE%D8%A7%D8%B1%D8%B7%D8%A9%20%D9%81%D9%8A%20%D8%AF%D8%A8%D9%8A.%20%D9%85%D8%B1%D8%AC%D8%B9%20%D8%A7%D9%84%D8%B5%D9%81%D8%AD%D8%A9%3A%20%2Fenquire%2Foff-plan%2F"
+          ],
+          "offset": 1339,
+          "remove": 187
+        },
+        {
+          "lines": [
+            "https://wa.me/971506878663?text=%D9%85%D8%B1%D8%AD%D8%A8%D9%8B%D8%A7%20Black%20Swan%20Real%20Estate.%20%D8%A3%D9%88%D8%AF%20%D8%A7%D9%84%D8%AA%D8%AD%D8%AF%D8%AB%20%D9%85%D8%B9%D9%83%D9%85%20%D8%B9%D9%86%20%D8%B4%D8%B1%D8%A7%D8%A1%20%D8%B9%D9%82%D8%A7%D8%B1%20%D8%B9%D9%84%D9%89%20%D8%A7%D9%84%D8%AE%D8%A7%D8%B1%D8%B7%D8%A9%20%D9%81%D9%8A%20%D8%AF%D8%A8%D9%8A.%20%D9%85%D8%B1%D8%AC%D8%B9%20%D8%A7%D9%84%D8%B5%D9%81%D8%AD%D8%A9%3A%20%2Fenquire%2Foff-plan%2F"
+          ],
+          "offset": 12112,
+          "remove": 187
+        }
+      ]
+    },
+    "templates/source/off-plan.de-DE.php": {
+      "before": "308b2a88870fa01f4669db10e5f9e2011b965d19f423aae36c9d3b87d5b39866",
+      "edits": [
+        {
+          "lines": [
+            "https://wa.me/971506878663?text=Hallo%20Black%20Swan%20Real%20Estate.%20Ich%20w%C3%BCrde%20gern%20mit%20Ihnen%20%C3%BCber%20den%20Kauf%20einer%20Off-Plan-Immobilie%20in%20Dubai%20sprechen.%20Seitenverweis%3A%20%2Fenquire%2Foff-plan%2F"
+          ],
+          "offset": 1199,
+          "remove": 187
+        },
+        {
+          "lines": [
+            "https://wa.me/971506878663?text=Hallo%20Black%20Swan%20Real%20Estate.%20Ich%20w%C3%BCrde%20gern%20mit%20Ihnen%20%C3%BCber%20den%20Kauf%20einer%20Off-Plan-Immobilie%20in%20Dubai%20sprechen.%20Seitenverweis%3A%20%2Fenquire%2Foff-plan%2F"
+          ],
+          "offset": 10383,
+          "remove": 187
+        }
+      ]
+    },
+    "templates/source/off-plan.fr-FR.php": {
+      "before": "5e6eccdbda763841ec7a13abd88de55c37ac308830e42aa0aa60d08dafe6407d",
+      "edits": [
+        {
+          "lines": [
+            "https://wa.me/971506878663?text=Bonjour%20Black%20Swan%20Real%20Estate.%20J%E2%80%99aimerais%20discuter%20avec%20vous%20de%20l%E2%80%99achat%20d%E2%80%99un%20bien%20immobilier%20sur%20plan%20%C3%A0%20Duba%C3%AF.%20R%C3%A9f%C3%A9rence%20de%20la%20page%20%3A%20%2Fenquire%2Foff-plan%2F"
+          ],
+          "offset": 1180,
+          "remove": 187
+        },
+        {
+          "lines": [
+            "https://wa.me/971506878663?text=Bonjour%20Black%20Swan%20Real%20Estate.%20J%E2%80%99aimerais%20discuter%20avec%20vous%20de%20l%E2%80%99achat%20d%E2%80%99un%20bien%20immobilier%20sur%20plan%20%C3%A0%20Duba%C3%AF.%20R%C3%A9f%C3%A9rence%20de%20la%20page%20%3A%20%2Fenquire%2Foff-plan%2F"
+          ],
+          "offset": 10502,
+          "remove": 187
+        }
+      ]
+    },
+    "templates/source/off-plan.hi-IN.php": {
+      "before": "16edfbb0adaa69cbe9407cfd30d161f602f26d2ddf70964a561ae3bfd4c22882",
+      "edits": [
+        {
+          "lines": [
+            "https://wa.me/971506878663?text=%E0%A4%A8%E0%A4%AE%E0%A4%B8%E0%A5%8D%E0%A4%A4%E0%A5%87%20Black%20Swan%20Real%20Estate%E0%A5%A4%20%E0%A4%95%E0%A5%8D%E0%A4%AF%E0%A4%BE%20%E0%A4%B9%E0%A4%AE%20%E0%A4%A6%E0%A5%81%E0%A4%AC%E0%A4%88%20%E0%A4%AE%E0%A5%87%E0%A4%82%20%E0%A4%91%E0%A4%AB-%E0%A4%AA%E0%A5%8D%E0%A4%B2%E0%A4%BE%E0%A4%A8%20%E0%A4%AA%E0%A5%8D%E0%A4%B0%E0%A5%89%E0%A4%AA%E0%A4%B0%E0%A5%8D%E0%A4%9F%E0%A5%80%20%E0%A4%96%E0%A4%B0%E0%A5%80%E0%A4%A6%E0%A4%A8%E0%A5%87%20%E0%A4%95%E0%A5%87%20%E0%A4%AC%E0%A4%BE%E0%A4%B0%E0%A5%87%20%E0%A4%AE%E0%A5%87%E0%A4%82%20%E0%A4%AC%E0%A4%BE%E0%A4%A4%20%E0%A4%95%E0%A4%B0%20%E0%A4%B8%E0%A4%95%E0%A4%A4%E0%A5%87%20%E0%A4%B9%E0%A5%88%E0%A4%82%3F%20%E0%A4%AA%E0%A5%87%E0%A4%9C%20%E0%A4%95%E0%A4%BE%20%E0%A4%B8%E0%A4%82%E0%A4%A6%E0%A4%B0%E0%A5%8D%E0%A4%AD%3A%20%2Fenquire%2Foff-plan%2F"
+          ],
+          "offset": 1713,
+          "remove": 187
+        },
+        {
+          "lines": [
+            "https://wa.me/971506878663?text=%E0%A4%A8%E0%A4%AE%E0%A4%B8%E0%A5%8D%E0%A4%A4%E0%A5%87%20Black%20Swan%20Real%20Estate%E0%A5%A4%20%E0%A4%95%E0%A5%8D%E0%A4%AF%E0%A4%BE%20%E0%A4%B9%E0%A4%AE%20%E0%A4%A6%E0%A5%81%E0%A4%AC%E0%A4%88%20%E0%A4%AE%E0%A5%87%E0%A4%82%20%E0%A4%91%E0%A4%AB-%E0%A4%AA%E0%A5%8D%E0%A4%B2%E0%A4%BE%E0%A4%A8%20%E0%A4%AA%E0%A5%8D%E0%A4%B0%E0%A5%89%E0%A4%AA%E0%A4%B0%E0%A5%8D%E0%A4%9F%E0%A5%80%20%E0%A4%96%E0%A4%B0%E0%A5%80%E0%A4%A6%E0%A4%A8%E0%A5%87%20%E0%A4%95%E0%A5%87%20%E0%A4%AC%E0%A4%BE%E0%A4%B0%E0%A5%87%20%E0%A4%AE%E0%A5%87%E0%A4%82%20%E0%A4%AC%E0%A4%BE%E0%A4%A4%20%E0%A4%95%E0%A4%B0%20%E0%A4%B8%E0%A4%95%E0%A4%A4%E0%A5%87%20%E0%A4%B9%E0%A5%88%E0%A4%82%3F%20%E0%A4%AA%E0%A5%87%E0%A4%9C%20%E0%A4%95%E0%A4%BE%20%E0%A4%B8%E0%A4%82%E0%A4%A6%E0%A4%B0%E0%A5%8D%E0%A4%AD%3A%20%2Fenquire%2Foff-plan%2F"
+          ],
+          "offset": 15874,
+          "remove": 187
+        }
+      ]
+    },
+    "templates/source/off-plan.zh-Hant-TW.php": {
+      "before": "040b59a4728e458616d75c5e129461d336575a5778ada86f4e024316cd1b3a5c",
+      "edits": [
+        {
+          "lines": [
+            "https://wa.me/971506878663?text=Black%20Swan%20Real%20Estate%20%E6%82%A8%E5%A5%BD%EF%BC%8C%E6%88%91%E6%83%B3%E5%92%8C%E6%82%A8%E8%AB%87%E8%AB%87%E5%9C%A8%E6%9D%9C%E6%8B%9C%E8%B3%BC%E8%B2%B7%E9%A0%90%E5%94%AE%E5%B1%8B%E7%9A%84%E4%BA%8B%E3%80%82%E5%8F%83%E8%80%83%E9%A0%81%E9%9D%A2%EF%BC%9A%20%2Fenquire%2Foff-plan%2F"
+          ],
+          "offset": 1156,
+          "remove": 187
+        },
+        {
+          "lines": [
+            "https://wa.me/971506878663?text=Black%20Swan%20Real%20Estate%20%E6%82%A8%E5%A5%BD%EF%BC%8C%E6%88%91%E6%83%B3%E5%92%8C%E6%82%A8%E8%AB%87%E8%AB%87%E5%9C%A8%E6%9D%9C%E6%8B%9C%E8%B3%BC%E8%B2%B7%E9%A0%90%E5%94%AE%E5%B1%8B%E7%9A%84%E4%BA%8B%E3%80%82%E5%8F%83%E8%80%83%E9%A0%81%E9%9D%A2%EF%BC%9A%20%2Fenquire%2Foff-plan%2F"
+          ],
+          "offset": 9623,
+          "remove": 187
+        }
+      ]
+    }
+  },
+  "scope": "OFFPLAN_LOCALIZED_WHATSAPP_RECOVERY_0230_REVIEW_ONLY"
+}
