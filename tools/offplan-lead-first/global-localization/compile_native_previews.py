@@ -29,6 +29,7 @@ DRAFT_SKIP_LABELS = {
     "vi": "Chuyển đến nội dung chính", "zh-Hans": "跳转到主要内容", "zh-Hant-HK": "跳至主要內容",
 }
 ENGLISH_NOTICE = "The current privacy notice is in English. Translated privacy information is awaiting review."
+PREVIEW_TITLE_WRAP = b'\nmain#main[tabindex="-1"] #hero-title{overflow-wrap:anywhere}\n'
 
 
 def replace_one(data, old, new):
@@ -121,6 +122,8 @@ def attach(editor_root, form_root, archive):
 
     require(len(allowed) == 29 and len({row["path"] for row in routes}) == 59, "Unexpected preview roster")
     with ZipFile(BytesIO(pinned(archive.read_bytes(), ARCHIVE_SHA, "native forward archive"))) as package:
+        files["assets/assets.css"] = package.read("bsre-enquiries/assets/assets.css") + PREVIEW_TITLE_WRAP
+
         def original(member):
             return package.read(f"bsre-enquiries/includes/{member}").decode("utf-8")
 
