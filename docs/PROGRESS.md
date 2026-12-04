@@ -1,3 +1,7 @@
+## Saved group handoff to the paused purchase shortlist · 4 December 2026
+
+The first-paid five-group scope can now feed the purchase keyword workflow through the original group validation and creation readbacks. The handoff checks the exact selected packet and matches the original all-status before and after evidence. It retains the three English purchase groups and preserves their complete derived market snapshots. A joined offline replay passed all 18 held placements using synthetic provider observations. The current provider captures and actual saved IDs remain outstanding.
+
 ## Validation request for paused purchase keywords · 3 December 2026
 
 The held Germany, France and India English purchase shortlist now prepares one validation-only v26 batch after the original all-status empty keyword baseline. The exact 18 paused positives retain nine Exact and nine Phrase placements. The response replay shares the existing group validation checks. Thirty-two focused tests passed and the exact private review replay derived all 18 operations using synthetic saved IDs. The real null-ID proposal holds. No request was sent, no criterion was created and no campaign changed.
