@@ -1,3 +1,7 @@
+## Retirement while a receiver email is reserved · 4 December 2026
+
+The pinned review joins the bounded sender with the existing operational retention controls. A matching durable request or lead reservation now holds retirement evidence under ScriptLock even if the worksheet still shows zero attempts. The narrowed receipt lookup reads the physical retirement status, and the original authority and owner-intent checks still apply. The composed receiver remains an isolated review subject.
+
 ## Bounded batch for the joined receiver · 4 December 2026
 
 The held successor applies the existing nine-attempt and 60-second claim bounds to the exact joined receiver. It preserves authenticated receipt lookup and the same-ID retry path while an email remains reserved. The worker still stops on ambiguous delivery, including on the ninth attempt. Hosted provider timing, quota and staffing evidence remain open.
