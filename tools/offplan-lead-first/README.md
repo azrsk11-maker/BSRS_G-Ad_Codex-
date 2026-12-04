@@ -106,7 +106,7 @@ Use `bsre.offplan.effective-negative-inventory.v1` for the authenticated Google 
 
 Each view has `total`, `other_filters` and `rows`. Preserve the reported full total, use an empty `other_filters` list, and key `rows` by current criterion ID. A criterion supplies the unwrapped `text` and normalized `match_type` (`EXACT`, `PHRASE` or `BROAD`). Include the `account` view and a view under `campaigns` and `ad_groups` for every selected ID, including observed zero totals. In the `shared_lists` view, key `rows` by list ID. Each list supplies `attachment_total`, every attached ID in `campaign_ids`, and a `criteria` view if it applies to a selected campaign. Set `criteria` to null for unrelated lists. Keep the underlying native captures private for the reviewer.
 
-The local comparison checks Exact, Phrase and Broad negative matching against the reviewed positive literals in the affected groups. Unclear Han segmentation and lexical conflicts hold the keyword gate. Google matching behaviour, protected-intent review and independent approval remain separate requirements.
+The local comparison checks Exact, Phrase and Broad negative matching against the reviewed positive literals in the affected groups. It keeps ampersands as distinct tokens. Lexical conflicts, unclear Han segmentation and provider-sensitive symbols or operators such as `site:` hold the keyword gate. The check keeps the original text. Google matching behaviour, protected-intent review and independent approval remain separate requirements. [Google negative matching rules](https://support.google.com/google-ads/answer/2453972?hl=en#zippy=%2Csymbols-in-negative-keywords)
 
 #### Read the negative inventory through Google Ads Search
 

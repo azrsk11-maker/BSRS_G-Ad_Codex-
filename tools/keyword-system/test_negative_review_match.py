@@ -17,6 +17,13 @@ class NegativeReviewMatchTests(unittest.TestCase):
         self.assertEqual(json.loads(output.getvalue()), {"review": "HOLD_UNSEGMENTED_HAN",
                                                         "provider_verified": False, "deployment_authorized": False})
 
+    def test_cli_reports_provider_syntax_without_echoing_the_input(self):
+        output = StringIO()
+        with redirect_stdout(output):
+            main(["EXACT"], BytesIO(b"site:syntax-fixture.invalid villa\nvilla\n"))
+        self.assertEqual(json.loads(output.getvalue()), {"review": "HOLD_PROVIDER_SYNTAX",
+                                                        "provider_verified": False, "deployment_authorized": False})
+
     def test_legacy_english_normalization_and_match_modes(self):
         cases = (
             ("[OFFICE RENT]", "EXACT", "office-rent"),
@@ -34,6 +41,51 @@ class NegativeReviewMatchTests(unittest.TestCase):
             with self.subTest(text=text, match=match, query=query):
                 expected = ReviewResult.LEXICAL_MATCH if negative_matches(text, match, query) else ReviewResult.NO_LEXICAL_MATCH
                 self.assertIs(review_negative_match(text, match, query), expected)
+
+    def test_operator_sensitive_pairs_that_previously_cleared_need_review(self):
+        cases = (
+            ("site:syntax-fixture.invalid villa", "EXACT", "villa"),
+            ("villa -rental", "PHRASE", "new villa listings"),
+        )
+        for text, mode, query in cases:
+            with self.subTest(mode=mode):
+                self.assertFalse(negative_matches(text, mode, query))
+                self.assertIs(review_negative_match(text, mode, query), ReviewResult.HOLD_PROVIDER_SYNTAX)
+
+    def test_provider_syntax_on_either_side_holds_each_match_mode(self):
+        literals = (
+            "[site:synthetic villa]",
+            '"villa OR office"',
+            "villa -rental",
+            "villa +pool",
+            "villa*",
+            "villa.duplex",
+            "+",
+            "*",
+        )
+        for literal in literals:
+            for mode in ("EXACT", "PHRASE", "BROAD"):
+                with self.subTest(literal=literal, mode=mode):
+                    expected = ReviewResult.HOLD_PROVIDER_SYNTAX
+                    self.assertIs(review_negative_match(literal, mode, "villa"), expected)
+                    self.assertIs(review_negative_match("villa", mode, literal), expected)
+
+    def test_punctuation_and_operator_boundaries_preserve_ordinary_matches(self):
+        cases = (
+            ("office rent", "EXACT", "office-rent", ReviewResult.LEXICAL_MATCH),
+            ("villa or office", "EXACT", "villa or office", ReviewResult.LEXICAL_MATCH),
+            ("orange villa", "EXACT", "ORANGE villa", ReviewResult.LEXICAL_MATCH),
+            ("villa.", "EXACT", "villa", ReviewResult.LEXICAL_MATCH),
+            ("lease & rent", "EXACT", "lease&rent", ReviewResult.LEXICAL_MATCH),
+            ("lease & rent", "EXACT", "lease and rent", ReviewResult.NO_LEXICAL_MATCH),
+            ("lease & rent", "EXACT", "lease rent", ReviewResult.NO_LEXICAL_MATCH),
+            ("lease & rent", "PHRASE", "new lease & rent listings", ReviewResult.LEXICAL_MATCH),
+            ("lease & rent", "BROAD", "rent terms and lease", ReviewResult.NO_LEXICAL_MATCH),
+            ("lease rent", "BROAD", "rent & lease", ReviewResult.LEXICAL_MATCH),
+        )
+        for text, mode, query, expected in cases:
+            with self.subTest(text=text, mode=mode, query=query):
+                self.assertIs(review_negative_match(text, mode, query), expected)
 
     def test_hindi_vowel_signs_across_match_modes(self):
         for mode, query in (("EXACT", "की"), ("PHRASE", "घर की"), ("BROAD", "की घर")):

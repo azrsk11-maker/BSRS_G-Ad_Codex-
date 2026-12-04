@@ -20,6 +20,7 @@ SOURCE = "AUTHENTICATED_GOOGLE_ADS_NEGATIVE_KEYWORD_INVENTORY"
 INVALID = "Effective negative inventory or scope is incomplete"
 CONFLICT = "An effective negative conflicts with a reviewed positive keyword"
 AMBIGUOUS = "An effective negative needs review for unsegmented Han text"
+PROVIDER_SYNTAX = "An effective negative comparison needs review for provider syntax"
 STALE = "Effective negative inventory is outside the current keyword review window"
 VIEW_FIELDS = {"total", "other_filters", "rows"}
 MATCH_TYPES = {"EXACT", "PHRASE", "BROAD"}
@@ -115,6 +116,7 @@ def verify_effective_negatives(documents, pins, *, not_before, now):
                 matcher = cached_verdict if regular_pair else review_negative_match
                 verdict = matcher(text, match_type, query)
                 require(verdict != ReviewResult.LEXICAL_MATCH, CONFLICT)
+                require(verdict != ReviewResult.HOLD_PROVIDER_SYNTAX, PROVIDER_SYNTAX)
                 require(verdict != ReviewResult.HOLD_UNSEGMENTED_HAN, AMBIGUOUS)
                 comparisons += 1
     return {"inventory_sha256": pins[DOCUMENT], "observed_at_utc": inventory["observed_at_utc"],

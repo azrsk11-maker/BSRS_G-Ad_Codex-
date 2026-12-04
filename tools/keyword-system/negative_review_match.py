@@ -3,6 +3,7 @@
 from argparse import ArgumentParser
 from enum import Enum
 import json
+import re
 import sys
 import unicodedata
 
@@ -13,6 +14,7 @@ class ReviewResult(Enum):
     LEXICAL_MATCH = "LEXICAL_MATCH"
     NO_LEXICAL_MATCH = "NO_LEXICAL_MATCH"
     HOLD_UNSEGMENTED_HAN = "HOLD_UNSEGMENTED_HAN"
+    HOLD_PROVIDER_SYNTAX = "HOLD_PROVIDER_SYNTAX"
 
     def __bool__(self):
         raise TypeError("Compare review results explicitly")
@@ -27,11 +29,27 @@ def _words(text):
     for char in normalize(text):
         if char.isalnum() or char == "_" or (word and _mark(char)):
             word.append(char)
-        elif word:
-            yield "".join(word)
-            word.clear()
+        else:
+            if word:
+                yield "".join(word)
+                word.clear()
+            if char == "&":
+                yield char
     if word:
         yield "".join(word)
+
+
+# Google may remove search operators, periods and plus signs when matching.
+# Keep those inputs for provider review, with the original text intact.
+_SEARCH_OPERATOR = re.compile(
+    r'(?:^|[\s\["])(?:site:|(?-i:OR)(?=$|[\s\]"])|-(?=\w))', re.IGNORECASE
+)
+_NONLITERAL_SYMBOL = re.compile(r"[+*]|\w\.\w")
+
+
+def _provider_sensitive(text):
+    literal = unicodedata.normalize("NFKC", text)
+    return bool(_SEARCH_OPERATOR.search(literal) or _NONLITERAL_SYMBOL.search(literal))
 
 
 def _contains(words, phrase):
@@ -81,6 +99,8 @@ def review_negative_match(text, match_type, query):
         raise ValueError("Unsupported negative match type")
     negative = tuple(_words(text))
     actual = tuple(_words(query))
+    if _provider_sensitive(text) or _provider_sensitive(query):
+        return ReviewResult.HOLD_PROVIDER_SYNTAX
     if not negative or not actual:
         return ReviewResult.NO_LEXICAL_MATCH
     if match_type == "EXACT":
