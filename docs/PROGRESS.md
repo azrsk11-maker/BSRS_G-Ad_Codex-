@@ -1,3 +1,11 @@
+## Native form previews for 59 off-plan drafts · 4 December 2026
+
+The [isolated preview compiler](../tools/offplan-lead-first/global-localization/compile_native_previews.py) joins the exact editor and form packets on locale and route. A local WordPress lab can bind verified draft IDs using `bsre_offplan_global_review_draft_ids_v1`. The renderer checks editor access, draft status, the exact locale metadata, and the reviewed title and body hashes. The preview registry adds no enquiry REST routes and supplies no submission or measurement endpoints. The stored editor body is preserved while the preview displays the native form.
+
+The verified packet rendered all 59 forms in a stock WordPress batch with the correct 13 controls, 15 option values, labels and language direction. Ten separate native root requests exercised representative English, Filipino and Arabic drafts, the existing Germany English preview, and six denied cases. The isolated run passed 161 checks in 72.863 seconds. The focused PHP policy suite passed 15 checks and the packet reproduced byte-for-byte. The native receipt SHA-256 is `154497244c7ce67c151b736e35e4d688d1a3420c4b8d7a499b0b7f87b236e054`.
+
+Opt-in requires the WordPress `local` environment, the external HTTP block, cron disabled, and country intake transport off. The lab preempts all outbound requests. Generate a private packet with `--editor-packet`, `--form-packet`, `--archive`, and `--out`. Add `--verify` for a read-only replay. The form preview uses the reviewed localized labels and the stock page chrome and privacy fallback. Language and business review, hosted mounting, publication and Ads activation remain separate.
+
 ## Isolated native editor rehearsal · 3 December 2026
 
 [The stock WordPress rehearsal](audit/community-isolated-editor-2026-12-03.md) verified 13 exact draft bodies and routes, 29 links, no anonymous exposure and scoped rollback. Both pre-existing fixture controls survived and the run used no external transport. The private guides await hosted mapping, factual review and publication approval.
