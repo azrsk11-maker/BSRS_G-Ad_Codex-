@@ -222,6 +222,26 @@ test('retry schedule guard derives only from the pinned combined receiver', () =
   assert.throws(() => deriveReceiverRetrySchedule(Buffer.concat([combined, Buffer.from('\n')])));
 });
 
+test('numeric and Boolean cells cannot reuse the preceding row retry time', () => {
+  const source = deriveReceiverRetrySchedule(combined);
+  const now = Date.now();
+  for (const next of [12345, true, 0, false]) {
+    for (const delay of [-60000, 60000]) {
+      const fixture = lab(source);
+      const prior = enqueueSchedule(fixture, 'RETRY_WAIT', new Date(now + delay).toISOString());
+      const held = enqueueSchedule(fixture, 'RETRY_WAIT', next);
+      const later = enqueueSchedule(fixture, 'QUEUED', '');
+      runInContext(`Date.now = () => ${now}`, fixture.context);
+
+      const expected = delay < 0 ? [prior, later] : [later];
+      assert.equal(fixture.context.processLeadOutbox().sent, expected.length, `schedule ${next} after ${delay}`);
+      assert.deepEqual(fixture.rows[held.number - 1], held.original);
+      assert.deepEqual(fixture.mail.map(({subject}) => subject.split(' | ').at(-1)),
+        expected.map(({receipt}) => receipt.lead_id));
+    }
+  }
+});
+
 test('held schedules stay untouched while due rows still send and preserve signed receipt identities', () => {
   const fixture = lab(deriveReceiverRetrySchedule(combined));
   const now = Date.now();

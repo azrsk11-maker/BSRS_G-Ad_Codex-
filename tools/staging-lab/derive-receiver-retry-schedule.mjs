@@ -8,7 +8,7 @@ const GUARDED = Buffer.from([
   "      if (['QUEUED','RETRY_WAIT'].indexOf(status) < 0) continue;",
   '      var nextAttempt = r[8];',
   "      if (nextAttempt !== '') {",
-  '        var nextAt;',
+  '        var nextAt = NaN;',
   "        if (typeof nextAttempt === 'string') {",
   '          nextAt = Date.parse(nextAttempt);',
   '          if (!Number.isFinite(nextAt)) continue;',

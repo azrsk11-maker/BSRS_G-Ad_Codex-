@@ -1,6 +1,6 @@
 ## Receiver retry schedules · 4 December 2026
 
-An isolated replay of the combined receiver reproduced a premature email attempt when the saved retry time was malformed. This review changes only the worker's schedule check. Malformed rows keep their attempts and receipts while healthy rows continue processing. The separate overlay verifies the 21 other forward files and restores the exact combined receiver on rollback. The hosted worker remains outside this verification.
+An isolated replay of the combined receiver reproduced a premature email attempt when the saved retry time was malformed. This review changes only the worker's schedule check. Each row starts with a fresh parser state, so an unsupported numeric or Boolean cell cannot inherit its predecessor's schedule. Malformed rows keep their attempts and receipts while healthy rows continue processing. The separate overlay verifies the 21 other forward files and restores the exact combined receiver on rollback. The hosted worker remains outside this verification.
 
 ## Combined outbox and receipt-status review · 4 December 2026
 
