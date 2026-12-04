@@ -69,7 +69,7 @@ jobs:
       - name: Verify public client and receiver fixtures
         run: node --test lead-retry-fixture.test.mjs receipt-status-candidate.test.mjs receipt-status-narrow-read-candidate.test.mjs
       - name: Verify receipt and durable outbox interoperability
-        run: node --test receipt-reservation-join.test.mjs ../../offplan-lead-first/receiver-outbox-candidate/durable-reservation.test.mjs
+        run: node --test receipt-reservation-join.test.mjs ../../offplan-lead-first/receiver-outbox-candidate/{durable-reservation,durable-burst}.test.mjs
       - name: Verify PHP proof and status contracts
         run: |
           php -l receipt-recovery-wordpress.php

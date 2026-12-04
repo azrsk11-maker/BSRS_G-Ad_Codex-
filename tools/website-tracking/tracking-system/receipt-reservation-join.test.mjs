@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {createHash, createHmac} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import {test} from 'node:test';
+import {deriveJoinedDurableBurstReceiver} from '../../offplan-lead-first/receiver-outbox-candidate/durable-burst.mjs';
 import {ACTIVE_MAIL_RESERVATION_KEY} from '../../offplan-lead-first/receiver-outbox-candidate/durable-reservation.mjs';
 import {deriveReceiptReservationReceiver} from '../../staging-lab/derive-receiver-receipt-reservation.mjs';
 import {deriveReceiverRetrySchedule} from '../../staging-lab/derive-receiver-retry-schedule.mjs';
@@ -14,6 +15,7 @@ const quarantine = buildReceiptStatusCandidate(versionTwo, {quarantineInvalidAtt
 const combined = Buffer.from(buildReceiptStatusNarrowReadCandidate(quarantine));
 const scheduleReceiver = deriveReceiverRetrySchedule(combined);
 const candidate = deriveReceiptReservationReceiver(scheduleReceiver, versionTwo);
+const bounded = deriveJoinedDurableBurstReceiver(candidate);
 const unconfirmed = {status: 'UNCONFIRMED'};
 const busy = {accepted: false, code: 'BUSY', retryable: true};
 const uncertain = {accepted: false, code: 'ACCEPTANCE_UNCERTAIN_RETRY_SAME_ID', retryable: true};
@@ -22,7 +24,12 @@ const column = {event: 2, status: 6, attempts: 7, next: 8, error: 9, started: 25
 function trackedReceiver(source = candidate) {
   const receiver = lab(source);
   const {context, properties} = receiver;
+  let clock = Date.now();
   let owner = null;
+  context.Date = class extends Date {
+    constructor(...args) { super(...(args.length ? args : [clock])); }
+    static now() { return clock; }
+  };
   context.LockService.getScriptLock = () => {
     const token = {};
     function acquire() {
@@ -55,21 +62,24 @@ function trackedReceiver(source = candidate) {
     },
   });
   return Object.assign(receiver, {
+    advance: milliseconds => { clock += milliseconds; },
     locked: () => owner !== null,
     marker: () => properties[ACTIVE_MAIL_RESERVATION_KEY] ?? null,
+    postAtClock: payload => receiver.post(payload, {timestamp: String(clock)}),
+    timestamp: () => String(clock),
   });
 }
 
 function seed(receiver) {
   const payload = receiver.payload();
-  const receipt = receiver.post(payload);
+  const receipt = receiver.postAtClock(payload);
   assert.equal(receipt.accepted, true);
   return {payload, receipt, row: receiver.rows.at(-1)};
 }
 
 function signedStatus(receiver, {payload}) {
   const purpose = 'bsre-receipt-status-v1';
-  const timestamp = String(Date.now());
+  const timestamp = receiver.timestamp();
   const requestId = payload.request_id;
   const signature = createHmac('sha256', receiver.properties.HMAC_SECRET)
     .update(`${purpose}\n${timestamp}\n${requestId}`).digest('hex');
@@ -250,3 +260,125 @@ test('an outbox invocation sends at most five due rows', () => {
   assert.equal(receiver.context.processLeadOutbox().sent, 1);
   assert.equal(receiver.mail.length, 6);
 });
+
+test('the bounded derivation pins the exact joined receiver', () => {
+  assert.equal(createHash('sha256').update(candidate).digest('hex'),
+    'b2e8e38a14e0cc5043627aacd465d2e41e1576cc9252080519644f020e5cf6ac');
+  assert.ok(Buffer.isBuffer(bounded));
+  assert.notDeepEqual(bounded, candidate);
+  assert.deepEqual(deriveJoinedDurableBurstReceiver(candidate), bounded);
+  assert.throws(() => deriveJoinedDurableBurstReceiver(scheduleReceiver));
+  assert.throws(() => deriveJoinedDurableBurstReceiver(Buffer.concat([candidate, Buffer.from('\n')])));
+  assert.throws(() => deriveJoinedDurableBurstReceiver(candidate.toString('utf8')));
+});
+
+function assertMailReceipts(receiver, entries) {
+  assert.deepEqual(receiver.mail.map(message => message.subject.split(' | ').at(-1)),
+    entries.map(({receipt}) => receipt.lead_id));
+  assert.deepEqual(receiver.mail.map(message => message.body.split('\n')[1]),
+    entries.map(({receipt}) => `Event ID: ${receipt.event_id}`));
+}
+
+test('the bounded receiver sends nine exact notifications and resumes the remaining row once', () => {
+  const receiver = trackedReceiver(bounded);
+  const entries = Array.from({length: 10}, () => seed(receiver));
+  assert.deepEqual({...receiver.context.processLeadOutbox()}, {sent: 9});
+  assert.deepEqual(entries.slice(0, 9).map(({row}) => row.slice(column.status, column.attempts + 1)),
+    Array(9).fill(['SENT', 1]));
+  assert.deepEqual(entries[9].row.slice(column.status, column.attempts + 1), ['QUEUED', 0]);
+  assertMailReceipts(receiver, entries.slice(0, 9));
+  assert.equal(receiver.marker(), null);
+
+  assert.deepEqual({...receiver.context.processLeadOutbox()}, {sent: 1});
+  assert.deepEqual({...receiver.context.processLeadOutbox()}, {sent: 0});
+  assert.deepEqual(entries[9].row.slice(column.status, column.attempts + 1), ['SENT', 1]);
+  assertMailReceipts(receiver, entries);
+  assert.equal(receiver.marker(), null);
+});
+
+test('a claim at 59,999 ms finishes past the cutoff and leaves the next receipt queued', () => {
+  const receiver = trackedReceiver(bounded);
+  const entries = Array.from({length: 3}, () => seed(receiver));
+  const send = receiver.context.MailApp.sendEmail;
+  const startingAt = Number(receiver.timestamp());
+  const sendAt = [];
+  receiver.context.MailApp.sendEmail = message => {
+    send(message);
+    sendAt.push(Number(receiver.timestamp()) - startingAt);
+    if (receiver.mail.length === 1) receiver.advance(59999);
+    if (receiver.mail.length === 2) receiver.advance(2);
+  };
+
+  assert.deepEqual({...receiver.context.processLeadOutbox()}, {sent: 2});
+  assert.deepEqual(sendAt, [0, 59999]);
+  assert.equal(Number(receiver.timestamp()) - startingAt, 60001);
+  assert.deepEqual(entries.map(({row}) => row[column.status]), ['SENT', 'SENT', 'QUEUED']);
+  assertMailReceipts(receiver, entries.slice(0, 2));
+  assert.equal(receiver.marker(), null);
+  assert.deepEqual({...receiver.context.processLeadOutbox()}, {sent: 1});
+  assertMailReceipts(receiver, entries);
+});
+
+test('a row lookup reaching exactly 60 seconds leaves the row unchanged until the next invocation', () => {
+  const receiver = trackedReceiver(bounded);
+  const entry = seed(receiver);
+  const before = [...entry.row];
+  const locate = receiver.context.locateMailRow_;
+  receiver.context.locateMailRow_ = (...args) => {
+    const found = locate(...args);
+    receiver.advance(60000);
+    return found;
+  };
+
+  assert.deepEqual({...receiver.context.processLeadOutbox()}, {sent: 0});
+  assert.deepEqual(entry.row, before);
+  assert.equal(receiver.marker(), null);
+  assert.equal(receiver.mail.length, 0);
+
+  receiver.context.locateMailRow_ = locate;
+  assert.deepEqual({...receiver.context.processLeadOutbox()}, {sent: 1});
+  assertMailReceipts(receiver, [entry]);
+});
+
+for (const [failure, failNinth] of [
+  ['provider exception', () => { throw new Error('Synthetic ambiguous send'); }],
+  ['post-send Sheet flush failure', receiver => { receiver.failFlush(); }],
+]) {
+  test(`a ninth-send ${failure} preserves signed receipts and holds further notifications`, () => {
+    const receiver = trackedReceiver(bounded);
+    const entries = Array.from({length: 10}, () => seed(receiver));
+    const send = receiver.context.MailApp.sendEmail;
+    receiver.context.MailApp.sendEmail = message => {
+      send(message);
+      if (receiver.mail.length === 9) failNinth(receiver);
+    };
+
+    const ninth = entries[8];
+    const waiting = entries[9];
+    assert.deepEqual({...receiver.context.processLeadOutbox()}, {sent: 8, reconciliation_required: true});
+    const marker = receiver.marker();
+    assert.ok(marker);
+    assert.deepEqual(ninth.row.slice(column.status, column.attempts + 1), ['AMBIGUOUS', 1]);
+    assert.deepEqual(waiting.row.slice(column.status, column.attempts + 1), ['QUEUED', 0]);
+    assertMailReceipts(receiver, entries.slice(0, 9));
+    assert.deepEqual(receiver.postAtClock(ninth.payload), ninth.receipt);
+    assert.deepEqual(signedStatus(receiver, ninth), acceptedStatus(ninth));
+    const arrival = seed(receiver);
+    assert.deepEqual({...receiver.context.processLeadOutbox()}, {busy: true});
+
+    receiver.advance(15 * 60 * 1000 + 1);
+    assert.deepEqual({...receiver.context.processLeadOutbox()}, {sent: 0, reconciliation_required: true});
+    assert.equal(receiver.marker(), marker);
+    assert.deepEqual(receiver.postAtClock(ninth.payload), ninth.receipt);
+    assert.deepEqual(signedStatus(receiver, ninth), acceptedStatus(ninth));
+    assertMailReceipts(receiver, entries.slice(0, 9));
+
+    receiver.context.reconcileLeadEmail(ninth.receipt.lead_id, 'confirmed_sent');
+    assert.equal(receiver.marker(), null);
+    assert.deepEqual({...receiver.context.processLeadOutbox()}, {sent: 2});
+    assert.deepEqual({...receiver.context.processLeadOutbox()}, {sent: 0});
+    assertMailReceipts(receiver, [...entries, arrival]);
+    assert.deepEqual(ninth.row.slice(column.status, column.attempts + 1), ['SENT', 1]);
+    assert.deepEqual(signedStatus(receiver, ninth), acceptedStatus(ninth));
+  });
+}
