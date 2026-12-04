@@ -4,6 +4,7 @@ import {createHash} from 'node:crypto';
 import test from 'node:test';
 import {financeFixture, policy, reconcileFixture} from './collection-postings.fixture.mjs';
 import {collectionPostingCrosswalkHash} from './collection-postings.mjs';
+import {closingLedgerFixture} from './monthly-closing-ledger.fixture.mjs';
 import {monthlyOwnerReport} from './monthly-owner-report.mjs';
 import {segmentClassificationHash, segmentFinanceInputHash} from './segments.mjs';
 
@@ -102,10 +103,12 @@ function lagPacket(period, reviewFields = {}) {
   const received = posting('lag', closed, `${month}-05T08:00:00.000003Z`, 3200);
   const {input, canonical, postingCrosswalk, approvedPostingCrosswalkHash} = finance(period, [closed, waiting], [received]);
   const evidenceBytes = receiptEvidence(canonical);
-  const options = reviewPacket({schema: 'bsre-monthly-collection-lag-review-v1', source_ref: 'fixture-lag-source', complete_cohort_history: true,
+  const closingLedger = closingLedgerFixture(input, {asOf: lagAsOf, reviewedAt: reviewed, expires});
+  const options = reviewPacket({schema: 'bsre-monthly-collection-lag-review-v2', source_ref: 'fixture-lag-source', complete_cohort_history: true,
     finance_input_sha256: segmentFinanceInputHash(input), posting_crosswalk_sha256: approvedPostingCrosswalkHash,
     coverage_from_utc: from, coverage_to_utc: to, evidence_as_of_utc: lagAsOf, evidence_sha256: sha256(evidenceBytes),
-    ...reviewFields}, {postingCrosswalk, approvedPostingCrosswalkHash, evidenceBytes});
+    closing_review_sha256: closingLedger.approvedReviewSha256,
+    ...reviewFields}, {postingCrosswalk, approvedPostingCrosswalkHash, evidenceBytes, closingLedger});
   return {input, options};
 }
 
@@ -136,6 +139,23 @@ function counts(spend, cashWeight, contribution) {
   return {media_spend_minor: spend, allocated_cash_receipt_transaction_weight_ppm: cashWeight,
     allocated_contribution_before_acquisition_minor: contribution, first_ever_qualified_people: null};
 }
+
+test('an owner report with only a Finance close projection holds collection lag', async () => {
+  const input = reportInput();
+  const {closingLedger, ...options} = input.collectionLag.options;
+  const {closing_review_sha256, ...v1} = JSON.parse(options.reviewBytes);
+  v1.schema = 'bsre-monthly-collection-lag-review-v1';
+  options.reviewBytes = json(v1);
+  options.approvedReviewSha256 = sha256(options.reviewBytes);
+  input.collectionLag.options = options;
+
+  const result = await monthlyOwnerReport(input);
+  assert.equal(result.status, 'PARTIAL_OFFLINE');
+  assert.equal(result.sections.collection_lag.hold, 'OWNER_REPORT_AUTHORIZED_CLOSE_LEDGER_REQUIRED');
+  assertHeld(result.sections.collection_lag);
+  assert.equal(result.sections.contribution.status, 'CALCULATED');
+  assert.equal(result.sections.contribution.transaction_close_source, 'FINANCE_PROJECTION');
+});
 
 test('combines independently reviewed sections and keeps exact acquisition mix, attribution gaps and scopes', async () => {
   const result = await monthlyOwnerReport(reportInput());
