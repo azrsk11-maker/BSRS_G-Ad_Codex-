@@ -1,3 +1,7 @@
+## Serving budget evidence window · 4 December 2026
+
+The business postlaunch checker now bounds serving budget evidence from the verified original Settings timestamp through the attributed paid click. The shared budget checks still require exact budget IDs and amounts and the original complete provider Search. This closes a false match when a child was captured earlier than Settings and when a matching budget snapshot arrived after the click.
+
 ## Held RSA copy for the first paid international locales · 4 December 2026
 
 The first-paid ad review lists five exact locale slots across four countries. It links the original copy options to the isolated native routes and requires explicit choices to assemble a rehearsal review. The RSA validator can now require the original empty all-status ad Search and match the exact later validate-only response. All 24 held copy combinations preserved ordered assets and pins in offline replay using synthetic Ads observations. Copy approval, original Ads verification and hosted destination acceptance remain open.

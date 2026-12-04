@@ -274,6 +274,7 @@ def verify_serving_scope(documents, pins, serving_window, now):
         prior=staged, now=now, scope_sha256=pins["ads_scope"], reference_sha256=pins["ads_account_reference"],
     )
     require(rebuilt == documents["ads_serving"])
+    return instant(documents[settings]["captured_at_utc"])
 
 
 def replay_serving_destinations(documents, pins, observed_at):
@@ -352,20 +353,22 @@ def verify_postlaunch(documents, pins, ads, now, *, configured_at, live_gtm_vers
     paused_ads_at = instant(documents["ads_destinations"]["latest_ad_readback_utc"])
     serving_window = instant(transitions["not_before_utc"])
     serving_ads_at = instant(transitions["latest_ad_readback_utc"])
+    clicked_at = instant(click["clicked_at_utc"])
     require(staged_at <= paused_ads_at < serving_window <= instant(serving["earliest_readback_utc"])
             <= instant(serving["latest_readback_utc"])
             <= serving_ads_at <= now
-            and serving_window <= instant(click["clicked_at_utc"]))
+            and serving_window <= clicked_at)
+    budget_start, budget_end = instant(serving["earliest_readback_utc"]), now
     if require_original_scope or any(name in documents or name in pins for name in SERVING_SCOPE_DOCUMENTS):
-        verify_serving_scope(documents, pins, serving_window, now)
+        budget_start = verify_serving_scope(documents, pins, serving_window, now)
+        budget_end = clicked_at
     serving_keywords_at = verify_keyword_transition(documents, pins, stage="serving", not_before=serving_window, now=now)
-    require(instant(serving["latest_readback_utc"]) <= serving_keywords_at <= instant(click["clicked_at_utc"]))
+    require(instant(serving["latest_readback_utc"]) <= serving_keywords_at <= clicked_at)
     if require_original_scope or any(name in documents or name in pins for name in SERVING_AD_CAPTURES):
         replay_serving_destinations(documents, pins, serving_ads_at)
     _, pools, selected, _ = planned_scope(documents["ads_scope"])
     budgets = documents[SERVING_BUDGET_DOCUMENT]
-    check_budget_assignments(budgets, serving, ads["account_id"], pools,
-                             instant(serving["earliest_readback_utc"]), now)
+    check_budget_assignments(budgets, serving, ads["account_id"], pools, budget_start, budget_end)
     require(serving["settings_capture_sha256"] != before["settings_capture_sha256"]
             and budgets["assignments"] == documents["ads_budget_assignments"]["assignments"])
     if require_native_budget or SERVING_BUDGET_SEARCH in documents:
