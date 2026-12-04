@@ -1,3 +1,7 @@
+## Native off-plan receipts through the reviewed client · 4 December 2026
+
+The no-network command verifier joins receipt and lease responses from the isolated WordPress rehearsal with the pinned lead and runtime scripts and the reviewed Tag Manager bootstrap. All 429 local checks passed across eight routes. The six first eligible receipts each produced one inert Ads command. Repeat submissions, fresh-client retries and both intake-only routes produced zero conversion commands. The payload check verified the destination, receipt ID and approved privacy fields. Synthetic fixture inputs remain private. The scoped CI checks verifier syntax and existing contracts. Hosted Tag Manager publication and the native Ads action’s health still require separate verification.
+
 ## Shared off-plan enquiry retry and measurement · 4 December 2026
 
 The exact #93 stock archive has a review successor for the shared UAE and India English intake route. The successor returns the original enquiry receipt through an explicit or already-linked retry while allowing measurement only on the first eligible durable link. The two changed PHP members leave the signed body, notice, capture and country-specific callback contracts intact. The immediate inverse retains the original stock bytes. Hosted rollout remains subject to the established release reviews.
