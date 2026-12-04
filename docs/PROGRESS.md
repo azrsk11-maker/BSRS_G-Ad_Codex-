@@ -1,3 +1,11 @@
+## Native review drafts for four additional enquiry services · 4 December 2026
+
+The [service draft compiler](../tools/offplan-lead-first/global-localization/compile_service_drafts.py) projects the pinned resale, rental, seller and landlord previews into 276 private WordPress editor drafts. Each service retains 69 locale entries across 35 markets, with an English default in each market. The source field order, types, required flags and option values match the four retained installed Enquiries 0.2.12 templates. No proposed route overlaps the compared 360 campaign planning paths, 300 editorial briefs or 59 existing native off-plan draft paths.
+
+The [isolated WordPress verifier](../tools/staging-lab/verify_isolated_community_editor.php) exported all 276 in 56.544 seconds and imported them in 20.500 seconds. Each phase checked exact draft content, locale, route, anonymous 404 and scoped rollback. Eight unrelated controls remained and there were zero external transport attempts. The verifier refused the altered WXR with a published item before WordPress started. The isolated receipt SHA-256 is `e7ba087f2f51078410743925b16fe2b861ba5ace6b20af7c826f35960ef6dc81`. The 59 off-plan and 13 community draft regressions passed separately.
+
+The draft bodies contain inert editorial copy and form labels. Native form mounting, hosted layout, language review and authorized publication remain pending for these aliases. No production, tracking or Ads action is part of this change.
+
 ## Focused CI for off-plan draft preview reviews · 4 December 2026
 
 The [read-only preview workflow](../.github/workflows/offplan-preview-review.yml) runs the existing copy projection and PHP draft-binding checks on relevant changes targeting protected `main` or a `codex/offplan-*` review branch. Local execution passed four Python tests and 15 PHP assertions, and both PHP files passed lint. The workflow uses synthetic input, records the checked-out commit and tree, and does not use the private packet or a website or Ads connection. The existing Foundation checks and release gates remain in place.

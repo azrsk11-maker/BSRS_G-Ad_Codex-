@@ -1,5 +1,16 @@
 # Native WordPress planning adapter
 
+## Localized service draft review
+
+Use the [service draft compiler](../offplan-lead-first/global-localization/compile_service_drafts.py) with the pinned private all-service review directory. It prepares the resale, rental, seller and landlord draft bodies with the approved locale roster, registered role and field map. It rejects occupied planning paths and changed source pins. It removes active form controls, links and assets from the editor copies.
+
+```sh
+python3 -B tools/offplan-lead-first/global-localization/compile_service_drafts.py \
+  --review /path/to/retained/review --out /path/to/private/editor-packet
+```
+
+Add `--verify` to compare an existing packet. The [isolated WordPress verifier](../staging-lab/verify_isolated_community_editor.php) accepts its `bsre.service.editor-review-packet.v1` manifest for draft export and import testing. The existing draft exchange pins the fixture, verifies anonymous exclusion and rolls back owned drafts. The alias routes and bodies are held for review. The packet provides no live form binding, page ID or publication authority.
+
 ## Four-entry proposal — 13 November 2026
 
 `compile_entry_cohort.py --verify` reconstructs the [four-entry review packet](entry-drafts/four-campaign-proposal.json) from the unchanged360-slot source/manifest, held release controls, dated Ads IDs, owner primary-family choices and fresh public WordPress identities. It proposes BuyersC0121/OFP and OwnersC0336/SEL, preserving resale/letting choices, plus the previously documented TenantsC0301/RNT and BrandC0281/CMP reuse candidates. It selects four review candidates; it assigns no actual slot or CMS ownership metadata.

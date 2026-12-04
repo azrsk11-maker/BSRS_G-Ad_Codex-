@@ -44,9 +44,10 @@ def require(condition, message):
 class EditorPreview(HTMLParser):
     """Keep the reviewed visible copy and represent its controls as plain content."""
 
-    def __init__(self, source):
+    def __init__(self, source, canonical_enquiry=CANONICAL_ENQUIRY):
         super().__init__(convert_charrefs=True)
         self.source = source
+        self.canonical_enquiry = canonical_enquiry
         self.attributes = None
         self.title = []
         self.in_title = False
@@ -76,10 +77,11 @@ class EditorPreview(HTMLParser):
                       or attributes.get("aria-hidden") == "true")
         output_tag = BODY_TAGS[tag]
         output_attributes = ""
-        if not suppressed and tag == "a" and attributes.get("href") == CANONICAL_ENQUIRY:
+        if (not suppressed and tag == "a" and self.canonical_enquiry
+                and attributes.get("href") == self.canonical_enquiry):
             self.ctas += 1
             output_tag = "a"
-            output_attributes = f' href="{CANONICAL_ENQUIRY}"'
+            output_attributes = f' href="{escape(self.canonical_enquiry, quote=True)}"'
         self.frames.append((tag, output_tag, suppressed))
         if not suppressed:
             self.body.append(f"<{output_tag}{output_attributes}>")
@@ -113,7 +115,7 @@ class EditorPreview(HTMLParser):
         title = "".join(self.title)
         require(self.attributes == {"lang": locale, "dir": direction}
                 and self.read_body and not self.in_body and not self.in_title
-                and bool(title.strip()) and bool(self.body) and self.ctas == 1,
+                and bool(title.strip()) and bool(self.body) and self.ctas == int(bool(self.canonical_enquiry)),
                 f"Incomplete review page or changed document identity in {self.source}")
         content = "".join(self.body)
         body = f'<!-- wp:html -->\n<div lang="{locale}" dir="{direction}">{content}</div>\n<!-- /wp:html -->\n'
