@@ -12,6 +12,8 @@ on:
       - 'tools/staging-lab/receiver-lab.mjs'
       - 'tools/staging-lab/derive-receiver-stale-attempt.mjs'
       - 'tools/staging-lab/derive-receiver-retry-schedule.mjs'
+      - 'tools/staging-lab/derive-receiver-receipt-reservation.mjs'
+      - 'tools/offplan-lead-first/receiver-outbox-candidate/**'
       - 'tools/website-tracking/tracking-system/bsre-uae-receipt-recovery.php'
       - 'tools/website-tracking/tracking-system/bsre-uae-receipt-recovery.test.php'
       - 'tools/website-tracking/tracking-system/build-reload-guard-candidate.mjs'
@@ -41,6 +43,7 @@ on:
       - 'tools/website-tracking/tracking-system/receipt-status.test.php'
       - 'tools/website-tracking/tracking-system/receipt-status-candidate.test.mjs'
       - 'tools/website-tracking/tracking-system/receipt-status-narrow-read-candidate.test.mjs'
+      - 'tools/website-tracking/tracking-system/receipt-reservation-join.test.mjs'
       - 'tools/website-tracking/tracking-system/regional-receipt-recovery-wordpress.php'
       - 'tools/website-tracking/tracking-system/regional-receipt-recovery.test.php'
       - 'tools/website-tracking/tracking-system/bsre-regional-receipt-recovery.php'
@@ -65,6 +68,8 @@ jobs:
           persist-credentials: false
       - name: Verify public client and receiver fixtures
         run: node --test lead-retry-fixture.test.mjs receipt-status-candidate.test.mjs receipt-status-narrow-read-candidate.test.mjs
+      - name: Verify receipt and durable outbox interoperability
+        run: node --test receipt-reservation-join.test.mjs ../../offplan-lead-first/receiver-outbox-candidate/durable-reservation.test.mjs
       - name: Verify PHP proof and status contracts
         run: |
           php -l receipt-recovery-wordpress.php
