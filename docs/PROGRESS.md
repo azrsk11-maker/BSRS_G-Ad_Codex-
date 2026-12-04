@@ -1,3 +1,7 @@
+## Focused CI for off-plan draft preview reviews · 4 December 2026
+
+The [read-only preview workflow](../.github/workflows/offplan-preview-review.yml) runs the existing copy projection and PHP draft-binding checks on relevant changes targeting protected `main` or a `codex/offplan-*` review branch. Local execution passed four Python tests and 15 PHP assertions, and both PHP files passed lint. The workflow uses synthetic input, records the checked-out commit and tree, and does not use the private packet or a website or Ads connection. The existing Foundation checks and release gates remain in place.
+
 ## Browser keyboard and narrow layout for the isolated previews · 4 December 2026
 
 Chrome exercised the WordPress-rendered 59 previews at desktop and 320 px. The Tamil heading initially caused 141 px of horizontal overflow at the narrow width. The candidate adds a single wrapping rule scoped to the native review heading. The targeted Tamil probe passed, and the final rerun passed all 118 locale and viewport cases. It verified Tab and Enter focus, the visible skip link, FAQ interaction, disabled controls and the narrow layout.

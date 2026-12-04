@@ -1,0 +1,35 @@
+name: Off-plan preview review
+
+on:
+  pull_request:
+    branches: [main, 'codex/offplan-*']
+    paths:
+      - '.github/workflows/offplan-preview-review.yml'
+      - 'tools/offplan-lead-first/global-localization/**'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: offplan-preview-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  preview-contracts:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Record tested commit and tree
+        run: git rev-parse HEAD 'HEAD^{tree}'
+      - name: Test reviewed copy and locale projection
+        working-directory: tools/offplan-lead-first/global-localization
+        run: python3 -B -m unittest discover -p test_reviewed_copy.py -v
+      - name: Lint and test isolated WordPress draft policy
+        working-directory: tools/offplan-lead-first/global-localization
+        run: |
+          php -n -l isolated-draft-preview.php
+          php -n -l isolated-draft-preview.test.php
+          php -n isolated-draft-preview.test.php
