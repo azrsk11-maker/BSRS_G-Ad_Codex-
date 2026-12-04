@@ -1,0 +1,43 @@
+"""Exercise the local readback against a disposable copy of the exact private archive."""
+
+from argparse import ArgumentParser
+from hashlib import sha256
+from pathlib import Path, PurePosixPath
+import subprocess
+from tempfile import TemporaryDirectory
+from zipfile import ZipFile
+
+
+HERE = Path(__file__).resolve().parent
+ARCHIVE_SHA = "6b5390fe368f4543a15c8c3ca849575fef44ad7426492ca1b6a31d013e1895dc"
+MANIFEST_SHA = "e478619cf6f38a4ca6603cfaec890ace36f48cf2b0071c173d18f6969e569d2f"
+
+
+def main():
+    parser = ArgumentParser(description=__doc__)
+    parser.add_argument("archive", type=Path)
+    parser.add_argument("manifest", type=Path)
+    parser.add_argument("--php", default="php")
+    args = parser.parse_args()
+    manifest = args.manifest.resolve(strict=True)
+    for source, expected in ((args.archive, ARCHIVE_SHA), (manifest, MANIFEST_SHA)):
+        if sha256(source.read_bytes()).hexdigest() != expected:
+            raise ValueError("REVIEW_INPUT_CHANGED")
+    with TemporaryDirectory(prefix="bsre-local-readback-") as scratch, ZipFile(args.archive) as archive:
+        target = Path(scratch) / "bsre-archive-readback-fixture"
+        for name in archive.namelist():
+            path = PurePosixPath(name)
+            if not name.startswith("bsre-enquiries/") or ".." in path.parts or "\\" in name:
+                raise ValueError("ARCHIVE_PATH_CHANGED")
+            file = target.joinpath(*path.parts)
+            file.parent.mkdir(parents=True, exist_ok=True)
+            with file.open("xb") as output:
+                output.write(archive.read(name))
+        for mode in ("enabled", "disabled"):
+            subprocess.run([args.php, "-n", str(HERE / "archive-admission-readback.test.php"),
+                            str(target / "bsre-enquiries"), str(manifest), mode],
+                           timeout=20, check=True)
+
+
+if __name__ == "__main__":
+    main()

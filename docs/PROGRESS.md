@@ -1,3 +1,9 @@
+## Retention admission mount for WordPress 0.2.35 · 4 December 2026
+
+The opt-in review derives the mount from the exact current archive. It checks new admission inside the capture transaction and preserves the original receipt on retry. Canonical and country form preparation use server-issued IDs. The reverse archive preserves the original complete bytes. A two-connection isolated InnoDB test verified the capture lock. Hosted receiver enrollment and release authorization remain open.
+
+The reviewed mount has a server-side readback for the exact member and REST callback registry. It provides the WordPress half of the existing admission descriptor and checks the native capture repository. Receiver, floor and release authority require separate evidence.
+
 ## Retirement while a receiver email is reserved · 4 December 2026
 
 The pinned review joins the bounded sender with the existing operational retention controls. A matching durable request or lead reservation now holds retirement evidence under ScriptLock even if the worksheet still shows zero attempts. The narrowed receipt lookup reads the physical retirement status, and the original authority and owner-intent checks still apply. The composed receiver remains an isolated review subject.

@@ -29,3 +29,23 @@ Seven Node cases exercise the actual composed client and source-derived pinned r
 For lab integration, copy the builder, bridge and client driver to `/opt/lab/tracking-system/`, the runtime/tests/native PHP to `/opt/lab/retention-admission/`, derive `store.php` and `intake.php` there, then run the pure and native PHP in separate processes after existing baseline phases. The bridge uses only local synthetic capabilities. Original fixtures and production configuration are preserved.
 
 Residual gates include authenticated all-path deployment evidence, cross-store retirement ordering and restore policy, real mailbox bindings/permissions, full browser acceptance and separate production authorization. A simulated purge is evidence about replay prevention, not authority to delete business records.
+
+## WordPress 0.2.35 review archive
+
+`prepare-archive-admission-review.py` derives the opt-in mount from the exact reviewed 62-member archive and emits an original-byte reverse archive. It leaves both production controls and the receiver configuration outside the archive. Generate and verify with `python3 -B prepare-archive-admission-review.py ARCHIVE REVIEW_DIR` and the same command with `--verify`.
+
+The canonical route and each country route add a guarded sibling `/admission` while enforcement is enabled. The handler issues the UUID, binds it to the current session and places the 900-second proof outside the original signed wire body. Country issuance binds the local session to the registered country path. The capture transaction verifies a fresh proof before a new row is inserted and preserves exact existing-body reconciliation. French and Traditional Chinese verify current remote status before reusing a locally linked receipt during enforcement.
+
+The seven locale scripts preserve the original form fields and same-ID retries. The proof stays in browser memory and travels only in the admission request header. The original context shape and signed intake path remain available with enforcement off. The archive has a separate cache version for its changed browser assets.
+
+Run `node --test archive-admission-client.test.mjs` with `BSRE_ARCHIVE_ADMISSION_TEST_ARCHIVE` set to the private preimage to exercise every pinned script. Public CI checks the shared inputs without requiring that archive. The review requires current installed preimages, a matching receiver generation and audience, verified native locking and recovery, independent approval, and a separately authorized coordinated deployment.
+
+The reverse archive restores the original code bytes. After enforcement starts, a hosted rollback also requires a reviewed recovery plan that preserves the current receiver admission and retirement floor. Reconcile unresolved capture and outbox records by their original IDs before changing the receiver or reopening intake.
+
+The isolated reversal kept the receiver's admission floor in force. The original WordPress package reconciled a known request after a lost acknowledgement. A new ID staged a local capture. The enforced receiver held that request and preserved its single lead row. Hold public intake during this rollback window and reconcile the original request, lead and event IDs through the protected recovery process.
+
+### Installed WordPress readback
+
+`archive-admission-readback.php` is a server-side observer for the exact reviewed mount. An authorized caller can load it after WordPress bootstrap and pass the mounted plugin directory and exact private manifest bytes to `BSRE\ArchiveAdmissionReadback\readback()`. It compares all mounted members and the WordPress REST registry, including callback files, country bindings and the native capture repository. Its WordPress descriptor uses the existing admission contract. Join the installed file, route and configuration evidence with independent receiver and restore-floor evidence before any protected operation.
+
+`python3 -B check-archive-admission-readback.py FORWARD_ZIP MANIFEST` checks the actual package registrations under local test shims in both modes. It rejects a duplicate handler, an extra intake route, a swapped country callback, altered source and an unavailable native store. Keep the forward archive and manifest private.
