@@ -39,9 +39,11 @@ export function signEvidence(statement, keyId = 'synthetic-rfc8032') {
 }
 
 export function createActualControlFixture({now = NOW, actor = ACTOR, descriptor: admissionDescriptor,
-  admissionHash = 'd'.repeat(64), enabled = true, configured = true, enrolled = true, mutateResponse} = {}) {
+  admissionHash = 'd'.repeat(64), sourceHash = SOURCE, enabled = true, configured = true, enrolled = true,
+  mutateResponse} = {}) {
   assert.ok(Number.isSafeInteger(now) && now > 0);
   assert.match(actor, /^wp-user:[1-9][0-9]{0,17}$/); assert.match(admissionHash, /^[a-f0-9]{64}$/);
+  assert.match(sourceHash, /^[a-f0-9]{64}$/);
   const r = receiverLab({now, descriptor: admissionDescriptor, admissionHash});
   let nextUuid = 100, controlCount = 0;
   r.context.Utilities.getUuid = () => uuid(++nextUuid);
@@ -56,21 +58,21 @@ export function createActualControlFixture({now = NOW, actor = ACTOR, descriptor
   const descriptor = () => copy(r.context.retentionAdmissionDescriptor_());
   const current = () => ({contract: 'bsre-closed-no-mail-copy-v1', namespace: NAMESPACE,
     epoch: remote.epoch, revision: remote.revision, pruned_through: remote.pruned,
-    admission_hash: admissionHash, admission_descriptor_hash: hash(descriptor()), source_hash: SOURCE,
+    admission_hash: admissionHash, admission_descriptor_hash: hash(descriptor()), source_hash: sourceHash,
     restore_policy_hash: 'f'.repeat(64), observed_at: r.state.clock, expires_at: r.state.clock + 300,
     recovery: {contract: 'bsre-retention-admission-v1', window_seconds: 2592000,
       restore_fenced: true, backups_expired_through: 0}});
   const floor = () => ({contract: 'bsre-closed-no-mail-copy-v1', namespace: NAMESPACE,
     epoch: remote.epoch, revision: remote.revision, pruned_through: remote.pruned,
     generation: descriptor().generation, activated_at: descriptor().activated_at, audience: descriptor().audience,
-    admission_hash: admissionHash, restore_policy_hash: 'f'.repeat(64), source_hash: SOURCE});
+    admission_hash: admissionHash, restore_policy_hash: 'f'.repeat(64), source_hash: sourceHash});
   if (enabled) r.properties.BSRE_ACTUAL_RETIREMENT_ENABLED = 'true';
   if (configured) Object.assign(r.properties, {BSRE_RECEIVER_AUTHORITY_URL: AUTHORITY_URL,
     BSRE_RECEIVER_AUTHORITY_SECRET: AUTHORITY_SECRET, BSRE_RECEIVER_NAMESPACE: NAMESPACE,
-    BSRE_RECEIVER_SOURCE_SHA256: SOURCE, BSRE_RECEIVER_EVIDENCE_KEY_ID: 'synthetic-rfc8032'});
+    BSRE_RECEIVER_SOURCE_SHA256: sourceHash, BSRE_RECEIVER_EVIDENCE_KEY_ID: 'synthetic-rfc8032'});
   const enroll = () => {
     assert.equal(used, false, 'synthetic enrollment must precede controls');
-    r.properties[r.context.ACTUAL_CONTROL_ACTIVATION] = json({namespace: NAMESPACE, source: SOURCE});
+    r.properties[r.context.ACTUAL_CONTROL_ACTIVATION] = json({namespace: NAMESPACE, source: sourceHash});
     r.properties[r.context.ACTUAL_NO_COPY_FLOOR] = json(floor());
     const ordered = canonical(floor());
     r.metadata.splice(0, r.metadata.length, Object.keys(ordered), Object.values(ordered));
@@ -142,7 +144,7 @@ export function createActualControlFixture({now = NOW, actor = ACTOR, descriptor
     const request = JSON.parse(outer.body);
     assert.equal(json(request), outer.body);
     assert.equal(request.contract, 'bsre-receiver-authority-request-v1');
-    assert.equal(request.namespace, NAMESPACE); assert.equal(request.source, SOURCE);
+    assert.equal(request.namespace, NAMESPACE); assert.equal(request.source, sourceHash);
     assert.match(request.challenge, /^[a-f0-9]{64}$/);
     assert.equal(request.issued_at, r.state.clock);
     const operation = request.operation, args = request.arguments;
@@ -171,14 +173,14 @@ export function createActualControlFixture({now = NOW, actor = ACTOR, descriptor
       assert.equal(args.actor, actor); assert.deepEqual(args.scope, knownScope);
       result = signEvidence({contract: 'bsre-actual-receiver-evidence-v1', service: 'receiver-retirement',
         operation: args.operation, scope: hash(args.scope),
-        source: {receiver: SOURCE, namespace: NAMESPACE, admission: args.scope.admission_hash,
+        source: {receiver: sourceHash, namespace: NAMESPACE, admission: args.scope.admission_hash,
           generation: args.admission.generation}, actor: args.actor, challenge: args.challenge,
         request_hash: args.request_hash, issued_at: r.state.clock, expires_at: r.state.clock + 60,
         claims: {result: args.observed_result,
           intent_digest: args.observed_result?.owner_intent_digest || args.observed_result?.proof?.owner_intent_digest || null,
           current_history: true, receiver_only: true}});
     } else throw Error('UNEXPECTED_SYNTHETIC_AUTHORITY_OPERATION:' + operation);
-    const response = {contract: 'bsre-receiver-authority-response-v1', operation, namespace: NAMESPACE, source: SOURCE,
+    const response = {contract: 'bsre-receiver-authority-response-v1', operation, namespace: NAMESPACE, source: sourceHash,
       challenge: request.challenge, request_hash: hash(request), issued_at: r.state.clock,
       expires_at: r.state.clock + 60, result};
     if (mutateResponse) mutateResponse(response, request, calls);
@@ -199,7 +201,7 @@ export function createActualControlFixture({now = NOW, actor = ACTOR, descriptor
   const identity = () => ({...copy(knownScope), accepted_at_utc: r.rows[1][3], payload_json: r.rows[1][5]});
   return {...r, receiver: r, control, postControl, postWire: postControl, calls, trace, knownScope, current, floor,
     remote, faults, enroll, bindKnownScope, authorizeIntent, ownerIntents, fixtureAgeAcceptanceBeforeApproval,
-    identity, sourceHash: SOURCE, namespace: NAMESPACE, actor, signEvidence};
+    identity, sourceHash, namespace: NAMESPACE, actor, signEvidence};
 }
 
 
