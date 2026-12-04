@@ -1,4 +1,4 @@
-"""Replay original v26 schedule rows for the five paused off-plan parents."""
+"""Replay original v26 schedule rows for the five off-plan parents."""
 
 from argparse import ArgumentParser
 import json
@@ -35,12 +35,15 @@ def campaign_ids():
     return ids
 
 
-def prepare_requests(markets=None):
+def prepare_requests(markets=None, *, serving=False):
     ids = ", ".join(sorted((campaign_ids() if markets is None else markets).values()))
+    criteria = f"customer.id = {CUSTOMER} AND campaign.id IN ({ids}) AND campaign_criterion.type = 'AD_SCHEDULE'"
+    if serving:
+        statuses = ", ".join(f"'{status}'" for status in sorted(LIFECYCLE))
+        criteria += f" AND campaign_criterion.status IN ({statuses})"
     return {
         "time_zone": search_request(CUSTOMER, "customer", ("id", "time_zone"), f"customer.id = {CUSTOMER}"),
-        "schedule": search_request(CUSTOMER, "campaign_criterion", CRITERION_FIELDS,
-            f"customer.id = {CUSTOMER} AND campaign.id IN ({ids}) AND campaign_criterion.type = 'AD_SCHEDULE'",
+        "schedule": search_request(CUSTOMER, "campaign_criterion", CRITERION_FIELDS, criteria,
             attributed=("customer.id", "campaign.id", "campaign.status")),
     }
 
@@ -57,10 +60,13 @@ def identity_matches(row, identifier, resource):
             and row.get("resourceName", resource) == resource)
 
 
-def verify(capture, digest, not_before, *, now=None):
+def verify(capture, digest, not_before, *, now=None, enabled_ids=None):
     verify_capture_scope(capture, digest, not_before, now, schema=SCHEMA, source=SOURCE, label="staffed schedule")
     ids = campaign_ids()
-    requests = prepare_requests(ids)
+    serving = enabled_ids is not None
+    enabled = set(enabled_ids) if serving else set()
+    require(not serving or (enabled and enabled <= set(ids.values())), "Unexpected serving schedule campaign set")
+    requests = prepare_requests(ids, serving=serving)
     require(isinstance(capture["pages"], dict) and capture["pages"].keys() == requests.keys(),
             "Expected separate complete account time-zone and schedule searches")
     all_rows = {name: complete_rows(capture["pages"][name], request, require_field_mask=True)
@@ -78,8 +84,11 @@ def verify(capture, digest, not_before, *, now=None):
         require(isinstance(campaign, dict), "Expected campaign fields")
         campaign_id = str(campaign.get("id"))
         campaign_name = f"{owner}/campaigns/{campaign_id}"
+        expected_status = "ENABLED" if campaign_id in enabled else "PAUSED"
         require(campaign_id in active and identity_matches(campaign, campaign_id, campaign_name)
-                and campaign.get("status") == "PAUSED", "Schedule row has a different or non-paused parent")
+                and campaign.get("status") == expected_status,
+                "Schedule row has a different parent or serving status" if serving
+                else "Schedule row has a different or non-paused parent")
         criterion = row["campaignCriterion"]
         require(isinstance(criterion, dict), "Expected campaign criterion fields")
         criterion_id = str(criterion.get("criterionId"))
@@ -106,7 +115,8 @@ def verify(capture, digest, not_before, *, now=None):
         if exact_week(rows):
             state = "EXACT_WEEK_MATCHED"
         markets.append({"country": country, "campaign_id": identifier, "active_rows": len(rows), "state": state})
-    return {"status": "PAUSED_SCHEDULE_API_REVIEW", "account_id": ACCOUNT, "account_time_zone": ZONE,
+    return {"status": "SERVING_SCHEDULE_API_REVIEW" if serving else "PAUSED_SCHEDULE_API_REVIEW",
+            "account_id": ACCOUNT, "account_time_zone": ZONE,
             "capture_sha256": digest, "observed_at_utc": capture["observed_at_utc"], "markets": markets,
             **REVIEW_ONLY}
 
@@ -117,11 +127,12 @@ def main():
     parser.add_argument("sha256", nargs="?")
     parser.add_argument("--not-before")
     parser.add_argument("--request", action="store_true", help="Print both read-only requests without sending them")
+    parser.add_argument("--serving", action="store_true", help="With --request, include all schedule statuses")
     args = parser.parse_args()
     if args.request and not any((args.capture, args.sha256, args.not_before)):
-        print(json.dumps(prepare_requests(), indent=2))
+        print(json.dumps(prepare_requests(serving=args.serving), indent=2))
         return 0
-    if args.request or not all((args.capture, args.sha256, args.not_before)):
+    if args.request or args.serving or not all((args.capture, args.sha256, args.not_before)):
         parser.error("Provide a capture, SHA-256 and --not-before, or use --request")
     try:
         result = verify(pinned_capture(args.capture, args.sha256), args.sha256.lower(), args.not_before)

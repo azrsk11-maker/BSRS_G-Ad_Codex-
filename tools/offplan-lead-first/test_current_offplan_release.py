@@ -694,6 +694,56 @@ class CurrentOffplanReleaseTests(TestCase):
                     self.assertEqual(report["postlaunch"]["status"], expected)
                     self.assert_no_authority(report)
 
+    def test_business_replays_original_serving_schedule_from_settings_through_next_day_click(self):
+        release = checker.PHONE_RELEASE
+        docs = self.full_prelaunch_fixture(release)
+        gtm_pin = self.bind_native_gtm(docs)
+        _, pins = self.make_review(docs, scope="business", release=release)
+        self.add_paid(docs, pins, checker.UAE, 1000, release=release, clicked_at=NEXT_DAY_PAID_CLICK)
+        name = checker.SERVING_SCHEDULE_SEARCH
+        settings_name = checker.SERVING_SCOPE_DOCUMENTS[0]
+        settings_at = checker.instant(docs[settings_name]["captured_at_utc"])
+        click_at = checker.instant(NEXT_DAY_PAID_CLICK)
+        self.assertEqual(
+            checker.verify_original_serving_schedule(docs, pins, settings_at=settings_at, click_at=click_at),
+            click_at,
+        )
+        for variant in ("before_settings", "after_click", "wrong_parent", "inactive_slot", "missing_slot"):
+            with self.subTest(variant=variant):
+                capture = deepcopy(docs[name])
+                response = capture["pages"]["schedule"][0]["response"]
+                if variant == "before_settings":
+                    capture["observed_at_utc"] = utc("19:47:29")
+                elif variant == "after_click":
+                    capture["observed_at_utc"] = "2026-11-28 06:00:01 UTC"
+                elif variant == "wrong_parent":
+                    response["results"][0]["campaign"]["status"] = "PAUSED"
+                elif variant == "inactive_slot":
+                    response["results"][0]["campaignCriterion"]["status"] = "REMOVED"
+                else:
+                    response["results"].pop()
+                    response["totalResultsCount"] = str(len(response["results"]))
+                candidate = {**docs, name: capture}
+                candidate_pins = {**pins, name: self.write(name, capture)}
+                with self.assertRaises(ValueError):
+                    checker.verify_original_serving_schedule(candidate, candidate_pins,
+                                                              settings_at=settings_at, click_at=click_at)
+
+        with patch.object(hosted_review, "GTM_CAPTURE_SHA256", gtm_pin):
+            approved, _ = self.make_review(docs, scope="business", release=release)
+            good = self.report(approved, now=NEXT_DAY_PAID_REVIEW)
+            self.assertEqual(good["postlaunch"]["status"], "AWAITING_ORIGINAL_PROVIDER_ATTRIBUTION")
+            self.assert_no_authority(good)
+
+            response = docs[name]["pages"]["schedule"][0]["response"]
+            response["results"][0]["campaignCriterion"]["adSchedule"]["endHour"] = 18
+            approved, _ = self.make_review(docs, scope="business", release=release)
+            drift = self.report(approved, now=NEXT_DAY_PAID_REVIEW)
+            self.assertEqual(drift["postlaunch"], {
+                "status": "HOLD", "reason": "INCONSISTENT_OR_OUT_OF_SCOPE_EVIDENCE",
+            })
+            self.assert_no_authority(drift)
+
     def test_full_release_holds_without_pinned_capacity_or_below_the_target(self):
         inputs = self.full_prelaunch_fixture()
         capacity = inputs.pop("staffing_capacity")
@@ -1159,6 +1209,12 @@ class CurrentOffplanReleaseTests(TestCase):
         docs[checker.SERVING_BUDGET_SEARCH] = capture
         pins[checker.SERVING_BUDGET_SEARCH] = self.write(checker.SERVING_BUDGET_SEARCH, capture)
         pins[checker.SERVING_BUDGET_DOCUMENT] = self.write(checker.SERVING_BUDGET_DOCUMENT, serving_budgets)
+        rows = [schedule_row(country, day, index, parent_status="ENABLED")
+                for country in scope["markets"] for index, day in enumerate(DAYS, start=1)]
+        schedule = schedule_capture(*rows, serving=True)
+        schedule["observed_at_utc"] = click_time.strftime(checker.CAPTURE_TIME_FORMAT)
+        docs[checker.SERVING_SCHEDULE_SEARCH] = schedule
+        pins[checker.SERVING_SCHEDULE_SEARCH] = self.write(checker.SERVING_SCHEDULE_SEARCH, schedule)
         if checker.INHERITED_ASSETS_DOCUMENT in docs:
             pins[checker.SERVING_INHERITED_ASSETS_DOCUMENT] = self.add_inherited_assets(docs, serving_at=utc("19:48:03"))
             details_name = checker.SERVING_CAMPAIGN_DETAILS_DOCUMENT
@@ -1291,7 +1347,7 @@ class CurrentOffplanReleaseTests(TestCase):
             for original in (*checker.SERVING_SCOPE_DOCUMENTS, *checker.KEYWORD_STATE_DOCUMENTS,
                              checker.SERVING_KEYWORD_DOCUMENT, checker.AUTOMATION_DOCUMENT,
                              *checker.SERVING_AD_CAPTURES, checker.SERVING_INHERITED_ASSETS_DOCUMENT,
-                             checker.SERVING_CAMPAIGN_DETAILS_DOCUMENT):
+                             checker.SERVING_CAMPAIGN_DETAILS_DOCUMENT, checker.SERVING_SCHEDULE_SEARCH):
                 with self.subTest(missing=original):
                     omitted = {name: data for name, data in docs.items() if name != original}
                     approved, _ = self.make_review(omitted, scope="business", release=release)
