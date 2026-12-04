@@ -30,6 +30,12 @@ The worker releases the reservation only after reading back a unique matching ro
 
 The lab covers writes outside ScriptLock during a send. Direct edits after verified completion, real Script Properties persistence and Google service latency remain outside that proof. Before switching either way, the prior worker must be stopped and any outstanding reservation reconciled because older workers do not consult the new property.
 
+### Join the durable reservation with receipt status
+
+`deriveReceiptReservationReceiver` in `tools/staging-lab/derive-receiver-receipt-reservation.mjs` requires the exact corrected #333 receiver and the pinned Version 2 fixture. It reuses the reviewed durable worker and preserves the five-attempt cap, strict retry schedules and invalid worksheet-attempt quarantine. Both signed intake and narrow receipt status check the active reservation under the same lock. The owner can reconcile an active reservation only after its elapsed stale interval. The earlier fenced retention fixture remains under its own contract.
+
+The joined receiver is a review candidate for supported hosted inspection and a controlled cutover. Before a switch, record the current deployment and trigger, stop the prior worker and reconcile outstanding reservations. Restore the exact preceding receiver only after the same reservation condition is satisfied. The existing Sheet, email route and conversion settings carry their separate checks.
+
 ### Bound the larger batch for the reviewed opening burst
 
 `deriveDurableBurstReceiver` starts from the exact plain durable candidate. It raises the cap to nine per invocation and stops claiming new rows after 60 elapsed seconds, including after a slow row lookup. An already claimed attempt still follows the parent delivery and reconciliation path. The 60-second checkpoint is local admission control. A slow Apps Script service call can outlast it. [Apps Script quotas](https://developers.google.com/apps-script/guides/services/quotas)
