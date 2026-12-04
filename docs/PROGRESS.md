@@ -1,3 +1,7 @@
+## Paid measurement scope on native imported off-plan pages · 4 December 2026
+
+The disposable WordPress helper applies and restores the first Ads-only profile after the exact draft import. It verifies the published fixture roots and their notices before assigning the four country-specific Ads bindings. UAE and India use the shared profile. French and Traditional Chinese keep their first-party intake scope. The helper preserves the existing synthetic destination and checks the exact option and file preimages on restoration. Hosted tracking and release remain separate.
+
 ## Off-plan cutover from native imported drafts · 4 December 2026
 
 The isolated cutover helper imports the exact nine reviewed WordPress drafts into the stock Enquiries 0.2.12 fixture before mounting the reviewed 0.2.35 archive. It checks title, body, root, template, anonymous visibility and the six notice pairs. It hands the actual fixture IDs to the cutover runner and checks that existing records survived the import. The helper requires the disposable SQLite environment and locked transport settings. Hosted identities, notices and approval remain open.
