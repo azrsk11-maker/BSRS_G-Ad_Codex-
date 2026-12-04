@@ -1,3 +1,9 @@
+## Receiver-assigned Ads transaction IDs · 4 December 2026
+
+The no-network command verifier now has an explicit profile for the exact joined archive from [#353](https://github.com/azrsk11-maker/BSRS_G-Ad_Codex-/pull/353). It checks the native admission response against the browser request and uses the independent receiver event ID for the Ads transaction. The verifier locks each reviewed script to its archive profile. Focused controls refused crossed archive profiles, missing admission evidence and a browser request ID substituted for the receiver event ID. The original archive profile retains its marked and unmarked retry checks. Hosted release and actual provider attribution remain open.
+
+The joined WordPress and enrolled receiver rehearsal passed 469 checks across eight routes. Each of the six eligible routes emitted one inert command using its returned event ID. The same-runtime repeat and both intake-only routes emitted zero additional commands. The isolated payloads omitted contact details, request UUID, admission proof and tokens.
+
 ## Shared reply deduplication with German receipt recovery · 4 December 2026
 
 The shared receipt compiler can now build on the exact German reload recovery archive. The two PHP changes retain the source-bound admission arguments and the German status route while denying optional measurement on shared-route retries and already linked receipts. The other 64 members remain byte-identical. The build retains an immediate inverse to the exact reload archive, and the original stock recipe reproduces its earlier output. The candidate remains review-only. The installed-site rollback and Tag Manager rollback retain their separate preimages.
