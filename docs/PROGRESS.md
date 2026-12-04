@@ -1,3 +1,7 @@
+## Shared reply deduplication with German receipt recovery · 4 December 2026
+
+The shared receipt compiler can now build on the exact German reload recovery archive. The two PHP changes retain the source-bound admission arguments and the German status route while denying optional measurement on shared-route retries and already linked receipts. The other 64 members remain byte-identical. The build retains an immediate inverse to the exact reload archive, and the original stock recipe reproduces its earlier output. The candidate remains review-only. The installed-site rollback and Tag Manager rollback retain their separate preimages.
+
 ## Native off-plan receipts through the reviewed client · 4 December 2026
 
 The no-network command verifier joins receipt and lease responses from the isolated WordPress rehearsal with the pinned lead and runtime scripts and the reviewed Tag Manager bootstrap. All 429 local checks passed across eight routes. The six first eligible receipts each produced one inert Ads command. Repeat submissions, fresh-client retries and both intake-only routes produced zero conversion commands. The payload check verified the destination, receipt ID and approved privacy fields. Synthetic fixture inputs remain private. The scoped CI checks verifier syntax and existing contracts. Hosted Tag Manager publication and the native Ads action’s health still require separate verification.
