@@ -17,7 +17,7 @@ const SOURCE_GROUPS = new Map([
 const CONTRIBUTION_FIELDS = [
   'media_spend_minor', 'collected_net_revenue_minor', 'contribution_before_acquisition_minor',
   'nonmedia_acquisition_minor', 'post_acquisition_contribution_minor',
-  'transactions_closed_in_window', 'transactions_with_cash_receipts_in_window',
+  'transactions_with_cash_receipts_in_window',
 ];
 const GROUP_FIELDS = [
   'media_spend_minor', 'allocated_contribution_before_acquisition_minor',
@@ -87,10 +87,11 @@ function contributionSections(result, month) {
   const geography = classified?.collected_contribution_geography ??
     {...held('OWNER_REPORT_GEOGRAPHY_UNAVAILABLE'), rows: null, totals: null};
   const evidenceAsOf = result.collection_settlement.evidence_as_of_utc;
+  const {count, ...closingEvidence} = result.transaction_close;
   const contribution = {
     status: 'CALCULATED', scope: 'CALENDAR_MONTH_SETTLED_POSTINGS', month, evidence_as_of_utc: evidenceAsOf,
-    metrics: fields(result.totals, CONTRIBUTION_FIELDS), geography,
-    transaction_close_source: 'FINANCE_PROJECTION',
+    metrics: {...fields(result.totals, CONTRIBUTION_FIELDS), transactions_closed_in_window: count}, geography,
+    transaction_close: closingEvidence,
     settlement_review_sha256: result.collection_settlement.review_sha256,
     classification_sha256: classified?.classification_evidence?.classification_sha256 ?? null,
   };
@@ -115,6 +116,7 @@ function reportRisks(sections) {
   const risks = [];
   if (sections.contribution.status === 'HELD') risks.push('MONTHLY_CONTRIBUTION_EVIDENCE_HELD');
   else if (sections.contribution.geography.status === 'HELD') risks.push('MONTHLY_CONTRIBUTION_GEOGRAPHY_HELD');
+  if (sections.contribution.transaction_close?.status === 'HOLD') risks.push('MONTHLY_CONTRIBUTION_CLOSE_LEDGER_HELD');
   const sources = sections.attribution_gaps.sources;
   if (sources?.ads_unmapped && Object.values(sources.ads_unmapped).some(value => value !== null && value !== 0)) {
     risks.push('ADS_CAMPAIGN_MAPPING_GAP');
@@ -129,7 +131,8 @@ function reportRisks(sections) {
 function assemble(month, sections, operating) {
   const calculated = Object.values(sections).filter(section => section.status === 'CALCULATED').length;
   const complete = calculated === SECTION_NAMES.length &&
-    sections.contribution.geography.status === 'CALCULATED_OFFLINE_REVIEWED_CLASSIFICATION';
+    sections.contribution.geography.status === 'CALCULATED_OFFLINE_REVIEWED_CLASSIFICATION' &&
+    sections.contribution.transaction_close.status === 'MATCHED_REVIEWED_CLOSINGS';
   return {
     status: complete ? 'CALCULATED_OFFLINE_REVIEWED_CORE' : calculated > 0 ? 'PARTIAL_OFFLINE' : 'HELD',
     month, sections, risks: reportRisks(sections),

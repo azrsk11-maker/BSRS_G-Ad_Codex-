@@ -4,7 +4,7 @@ import {createHash} from 'node:crypto';
 import test from 'node:test';
 import {financeFixture, policy, reconcileFixture} from './collection-postings.fixture.mjs';
 import {collectionPostingCrosswalkHash} from './collection-postings.mjs';
-import {closingLedgerFixture} from './monthly-closing-ledger.fixture.mjs';
+import {closingLedgerFixture, reviewedClosingFixture} from './monthly-closing-ledger.fixture.mjs';
 import {monthlyOwnerReport} from './monthly-owner-report.mjs';
 import {segmentClassificationHash, segmentFinanceInputHash} from './segments.mjs';
 
@@ -63,7 +63,7 @@ function allocation(transaction, index, segment, property_emirate, audience_orig
 
 function contributionPacket(period) {
   const {month, from, to} = period;
-  const purchase = trade('purchase', endpoint(month, '02'), [{campaign_key: 'BSRE-C0001', weight_ppm: 600000},
+  const purchase = trade('purchase', `${month}-02T12:00:00+04:00`, [{campaign_key: 'BSRE-C0001', weight_ppm: 600000},
     {campaign_key: null, source_class: 'ads', weight_ppm: 400000}]);
   const rent = trade('rent', endpoint(month, '03'), [{campaign_key: null, source_class: 'other', weight_ppm: 1000000}]);
   const unknown = trade('unknown', endpoint(month, '04'), [{campaign_key: null, source_class: 'unknown', weight_ppm: 1000000}]);
@@ -92,8 +92,9 @@ function contributionPacket(period) {
   const evidenceBytes = receiptEvidence(canonical);
   const settlement = reviewPacket({schema: 'bsre-monthly-finance-settlement-review-v1', source_ref: 'fixture-settlement-source', complete: true,
     coverage_from_utc: from, coverage_to_utc: to, evidence_as_of_utc: contributionAsOf, evidence_sha256: sha256(evidenceBytes)}, {evidenceBytes});
+  const closingLedger = closingLedgerFixture(input, {asOf: contributionAsOf, reviewedAt: reviewed, expires});
   return {input, policy: {...policy, segment_classification},
-    options: {now_utc: ignoredChildClock, postingCrosswalk, approvedPostingCrosswalkHash, classification, settlement}};
+    options: {now_utc: ignoredChildClock, postingCrosswalk, approvedPostingCrosswalkHash, classification, settlement, closingLedger}};
 }
 
 function lagPacket(period, reviewFields = {}) {
@@ -154,7 +155,7 @@ test('an owner report with only a Finance close projection holds collection lag'
   assert.equal(result.sections.collection_lag.hold, 'OWNER_REPORT_AUTHORIZED_CLOSE_LEDGER_REQUIRED');
   assertHeld(result.sections.collection_lag);
   assert.equal(result.sections.contribution.status, 'CALCULATED');
-  assert.equal(result.sections.contribution.transaction_close_source, 'FINANCE_PROJECTION');
+  assert.equal(result.sections.contribution.transaction_close.status, 'MATCHED_REVIEWED_CLOSINGS');
 });
 
 test('combines independently reviewed sections and keeps exact acquisition mix, attribution gaps and scopes', async () => {
@@ -172,6 +173,8 @@ test('combines independently reviewed sections and keeps exact acquisition mix, 
   assert.equal(contribution.evidence_as_of_utc, contributionAsOf);
   assert.equal(contribution.metrics.collected_net_revenue_minor, 12500);
   assert.equal(contribution.metrics.contribution_before_acquisition_minor, 10300);
+  assert.equal(contribution.metrics.transactions_closed_in_window, 3);
+  assert.equal(contribution.transaction_close.status, 'MATCHED_REVIEWED_CLOSINGS');
   assert.equal(contribution.geography.status, 'CALCULATED_OFFLINE_REVIEWED_CLASSIFICATION');
   assert.equal(lag.scope, 'CLOSE_MONTH_COHORT');
   assert.equal(lag.evidence_as_of_utc, lagAsOf);
@@ -200,6 +203,56 @@ test('missing Finance settlement preserves the independent lag and payback metri
   for (const name of ['contribution', 'acquisition_balance', 'attribution_gaps']) assertHeld(sections[name]);
   assert.equal(sections.collection_lag.metrics.lag_microseconds.median, '3');
   assert.equal(sections.payback.metrics.balance_minor, 4000);
+});
+
+test('the lag cohort cannot certify the separate contribution close count', async () => {
+  const input = reportInput();
+  delete input.contribution.options.closingLedger;
+  const result = await monthlyOwnerReport(input);
+  const {contribution, collection_lag, acquisition_balance, attribution_gaps} = result.sections;
+  assert.equal(result.status, 'PARTIAL_OFFLINE');
+  assert.equal(contribution.metrics.transactions_closed_in_window, null);
+  assert.equal(contribution.transaction_close.hold, 'COLLECTION_LAG_CLOSE_LEDGER_REQUIRED');
+  assert.ok(result.risks.includes('MONTHLY_CONTRIBUTION_CLOSE_LEDGER_HELD'));
+  assert.equal(contribution.metrics.collected_net_revenue_minor, 12500);
+  assert.equal(contribution.metrics.transactions_with_cash_receipts_in_window, 3);
+  assert.equal(contribution.geography.status, 'CALCULATED_OFFLINE_REVIEWED_CLASSIFICATION');
+  assert.equal(collection_lag.metrics.closed_transactions, 2);
+  assert.equal(acquisition_balance.groups.buyer_demand.media_spend_minor, 3000);
+  assert.equal(attribution_gaps.sources.other_source.allocated_contribution_before_acquisition_minor, 1800);
+});
+
+test('a same-month ledger with another cutoff or a same-size cohort mismatch holds only the close count', async () => {
+  const input = reportInput();
+  const {contribution, collectionLag} = input;
+  contribution.options.closingLedger = collectionLag.options.closingLedger;
+  const cutoffMismatch = await monthlyOwnerReport(input);
+  assert.equal(cutoffMismatch.sections.contribution.metrics.transactions_closed_in_window, null);
+  assert.equal(cutoffMismatch.sections.contribution.transaction_close.hold, 'COLLECTION_LAG_CLOSE_REVIEW_INCOMPLETE_OR_STALE');
+
+  const matching = contributionPacket(november).options.closingLedger;
+  const rows = JSON.parse(matching.ledgerBytes);
+  rows[0].transaction_ref = 'fixture-private-unmatched-close';
+  contribution.options.closingLedger = reviewedClosingFixture(rows, JSON.parse(matching.reviewBytes));
+  const cohortMismatch = await monthlyOwnerReport(input);
+  assert.equal(cohortMismatch.sections.contribution.metrics.transactions_closed_in_window, null);
+  assert.equal(cohortMismatch.sections.contribution.transaction_close.hold, 'COLLECTION_LAG_CLOSE_LEDGER_COHORT_MISMATCH');
+  assert.equal(cohortMismatch.sections.contribution.metrics.collected_net_revenue_minor, 12500);
+  assert.equal(cohortMismatch.sections.collection_lag.metrics.closed_transactions, 2);
+});
+
+test('an approved complete empty contribution cohort reports zero closes', async () => {
+  const {input, postingCrosswalk, approvedPostingCrosswalkHash} = finance(november, [], []);
+  const evidenceBytes = json([]);
+  const settlement = reviewPacket({schema: 'bsre-monthly-finance-settlement-review-v1',
+    source_ref: 'fixture-empty-settlement', complete: true, coverage_from_utc: input.from, coverage_to_utc: input.to,
+    evidence_as_of_utc: contributionAsOf, evidence_sha256: sha256(evidenceBytes)}, {evidenceBytes});
+  const closingLedger = closingLedgerFixture(input, {asOf: contributionAsOf, reviewedAt: reviewed, expires});
+  const result = await monthlyOwnerReport({month: november.month, now_utc: now,
+    contribution: {input, policy, options: {postingCrosswalk, approvedPostingCrosswalkHash, settlement, closingLedger}}});
+  assert.equal(result.sections.contribution.metrics.transactions_closed_in_window, 0);
+  assert.equal(result.sections.contribution.transaction_close.status, 'MATCHED_REVIEWED_CLOSINGS');
+  assert.equal(result.sections.contribution.metrics.collected_net_revenue_minor, 0);
 });
 
 test('a valid legacy classification retains monthly Finance while missing geography makes the result partial', async () => {
