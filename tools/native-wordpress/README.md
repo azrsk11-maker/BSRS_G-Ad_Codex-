@@ -11,6 +11,16 @@ python3 -B tools/offplan-lead-first/global-localization/compile_service_drafts.p
 
 Add `--verify` to compare an existing packet. The [isolated WordPress verifier](../staging-lab/verify_isolated_community_editor.php) accepts its `bsre.service.editor-review-packet.v1` manifest for draft export and import testing. The existing draft exchange pins the fixture, verifies anonymous exclusion and rolls back owned drafts. The alias routes and bodies are held for review. The packet provides no live form binding, page ID or publication authority.
 
+The [isolated service preview compiler](../offplan-lead-first/global-localization/compile_service_native_previews.py) combines that private draft packet with the corresponding all-service source and the pinned forward Enquiries archive. It checks each control attribute and option against the exact stock form, allowing translated placeholders. The preview retains the stock responsive stylesheet and uses the role copy and reading direction from the editor draft.
+
+```sh
+python3 -B tools/offplan-lead-first/global-localization/compile_service_native_previews.py \
+  --review /path/to/retained/review --editor /path/to/private/editor-packet \
+  --archive /path/to/pinned/review.zip --out /path/to/private/preview-packet
+```
+
+The generated [preview handler](../offplan-lead-first/global-localization/isolated-service-preview.php) runs in the disposable WordPress fixture with network isolation, local environment and cron disabled. It requires an editable draft, the fixture's explicit service and locale binding, and the pinned post fields and document bytes. The review document has disabled controls, internal anchors and a restrictive Content Security Policy. Use `--verify` for a read-only packet comparison.
+
 ## Four-entry proposal — 13 November 2026
 
 `compile_entry_cohort.py --verify` reconstructs the [four-entry review packet](entry-drafts/four-campaign-proposal.json) from the unchanged360-slot source/manifest, held release controls, dated Ads IDs, owner primary-family choices and fresh public WordPress identities. It proposes BuyersC0121/OFP and OwnersC0336/SEL, preserving resale/letting choices, plus the previously documented TenantsC0301/RNT and BrandC0281/CMP reuse candidates. It selects four review candidates; it assigns no actual slot or CMS ownership metadata.

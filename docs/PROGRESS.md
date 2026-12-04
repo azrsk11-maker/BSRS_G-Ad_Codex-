@@ -1,3 +1,11 @@
+## Authenticated native previews for the held enquiry services · 4 December 2026
+
+The [preview compiler](../tools/offplan-lead-first/global-localization/compile_service_native_previews.py) renders all 276 held resale, rental, seller and landlord drafts with the stock responsive Enquiries stylesheet and localized controls. It verifies the exact field attributes and option values from the pinned native forms. The [WordPress fixture handler](../tools/offplan-lead-first/global-localization/isolated-service-preview.php) checks the editor, bound draft identity and content hashes before sending the disabled preview.
+
+The isolated native trial passed 1,731 checks in 116.338 seconds. It matched every document and exercised 24 root, protected-file and control requests. Editor GET and HEAD passed for all four roles. Anonymous, unauthorized, changed and forged requests were refused. The canonical resale and off-plan outputs and existing intake data were preserved. The native receipt SHA-256 is `12ad0d076555118b007f1d665bc9617ef248f741fb115469b1080bcb426f5a11`.
+
+The browser sample passed 24 desktop and narrow-screen cases for Arabic, Tamil and Traditional Chinese across all four services. It verified keyboard focus, the applied stylesheet, disabled controls and the absence of horizontal overflow. The native and browser trials ran in isolated fixtures. Hosted bindings, editorial acceptance and publication remain open.
+
 ## Native review drafts for four additional enquiry services · 4 December 2026
 
 The [service draft compiler](../tools/offplan-lead-first/global-localization/compile_service_drafts.py) projects the pinned resale, rental, seller and landlord previews into 276 private WordPress editor drafts. Each service retains 69 locale entries across 35 markets, with an English default in each market. The source field order, types, required flags and option values match the four retained installed Enquiries 0.2.12 templates. No proposed route overlaps the compared 360 campaign planning paths, 300 editorial briefs or 59 existing native off-plan draft paths.
