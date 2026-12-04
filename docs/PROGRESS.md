@@ -1,3 +1,7 @@
+## Staffed hours for the four paused international campaigns · 4 December 2026
+
+The schedule review now prepares a validate-only request for 28 intervals across Germany, France, India and Taiwan. It requires original complete account Search evidence and the reviewed historical roster. The protected UAE week and the separate AED2,500 daily budget allocation are checked before preparation. The after Search comparison checks all original criteria and campaign budget resources and permits only the reviewed intervals. Staffing evidence and separate schedule authorization remain open.
+
 ## Original Apply evidence for first-paid groups · 4 December 2026
 
 The saved purchase handoff can now bind the exact five paused group creations to the separately approved native Apply request and response. The response's five IDs must match the original complete after Search. The request may differ from validation only by its execution flag, and the approval and response must precede the after Search. The v1 held projection remains available for its existing review scope. A matched v2 packet records evidence without granting Ads write or activation authority.
