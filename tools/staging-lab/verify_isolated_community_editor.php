@@ -10,6 +10,9 @@ $started = microtime(true);
 
 function verify(bool $condition, string $message): void {
     if (!$condition) {
+        if (defined('BSRE_ISOLATED_OFFPLAN_NOTICE_STAGING')) {
+            fwrite(STDERR, 'Isolated staging: ' . $message . PHP_EOL);
+        }
         throw new RuntimeException($message);
     }
 }
@@ -20,7 +23,7 @@ function exact(string $path, string $pin): string {
     return $raw;
 }
 
-function verifyDraftExchange(string $xml, array $guides, bool $regional): void {
+function verifyDraftExchange(string $xml, array $guides, bool $regional, bool $noticeStaging = false): void {
     verify(!str_contains($xml, '<!DOCTYPE'), 'WXR document types are outside this exchange.');
     $parsed = simplexml_load_string($xml, SimpleXMLElement::class, LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING);
     verify($parsed instanceof SimpleXMLElement && count($parsed->channel->item) === count($guides) + (int) !$regional,
@@ -31,6 +34,7 @@ function verifyDraftExchange(string $xml, array $guides, bool $regional): void {
 
     $parent = 0;
     $seen = [];
+    $seenSourceIds = [];
     foreach ($parsed->channel->item as $item) {
         $fields = $item->children('wp', true);
         verify((string) $fields->post_type === 'page' && (string) $fields->status === 'draft' &&
@@ -50,6 +54,13 @@ function verifyDraftExchange(string $xml, array $guides, bool $regional): void {
         if ($regional) {
             verify((string) $item->title === $guides[$brief]['title'] &&
                 (string) $fields->post_date === $guides[$brief]['date'], 'WXR regional title or fixture date changed.');
+        }
+        if ($noticeStaging) {
+            $sourceId = (string) $fields->post_id;
+            verify((string) $fields->post_parent === '0' && count($fields->post_id) === 1 &&
+                $sourceId === (string) $guides[$brief]['source_fixture_id'] && !isset($seenSourceIds[$sourceId]),
+                'WXR staging source identity or root changed.');
+            $seenSourceIds[$sourceId] = true;
         }
         $seen[$brief] = true;
     }
@@ -92,6 +103,104 @@ function readRegionalDrafts(array $manifest, string $directory): array {
     return $drafts;
 }
 
+function readOffplanNoticeStaging(array $manifest, string $directory): array {
+    $englishNotice = '/property-enquiry-privacy-notice/';
+    $landings = [
+        'de-DE' => ['/property-enquiry-privacy-notice-de-de/', '72b24c760823407ba8587028b8d52f7951265a7ba813e10881c371e68901f0ef',
+            '9a6e2896f7f620a7c896b790bdd2c01a9f68b6975e3e81423db7b382220d558f'],
+        'en-DE' => [$englishNotice, 'f8fe00d2a976977f2820bc6ec4edce33dd2db0e086abb98a8be097bb52bf3983',
+            '2a674b833702bd78e6b98f45c86ed23bd2bdce0d6127eceed5b423a920665b41'],
+        'en-FR' => [$englishNotice, '81cebea7421b72ec816b60cf26d2a5bc5ea5fa27eadacb6039d23c12d0f701be',
+            '2a674b833702bd78e6b98f45c86ed23bd2bdce0d6127eceed5b423a920665b41'],
+        'fr-FR' => ['/property-enquiry-privacy-notice-fr-fr/', '10fed514e65d0b1bab401ad69d512fb19b44018b55ea6de604c97a22d6483465',
+            '7791faffa6c25fbdbf19054d90475b3b9e70411838b7d3c720c0d7f2f5a795c2'],
+        'en-TW' => [$englishNotice, '4e38467124ff746292b0dfd6af3f9d11ea4ae08534aa6e5fdc867443ac10c5ec',
+            '2a674b833702bd78e6b98f45c86ed23bd2bdce0d6127eceed5b423a920665b41'],
+        'zh-Hant-TW' => ['/property-enquiry-privacy-notice-zh-hant-tw/', 'c76e4cd9636ffdf964ea68c0d0b60bfb9207c331595e87c5459f79a7212983c0',
+            '12dd8bd85cceed79878f8479a4564f15e817bd292eda9c9c333d01678369f09d'],
+    ];
+    $noticePins = [
+        'de-DE' => 'e4d86d313ab44e089e188b36d1f8238eed41a0d67579ada60eb5f6fa4dc75c71',
+        'fr-FR' => '214d352e7c9ff1333656a7944152e35984f093aea70da616d708d8f05744428a',
+        'zh-Hant-TW' => '4acd571bef3605996b468f6d90faaeb15f4c5dc959c8a8dc0f3311c2918cc3c6',
+    ];
+    $controls = [
+        ['existing_uae_landing', '/enquire/off-plan/', 'en-AE', 'publish', 26751, null, null],
+        ['existing_india_landing', '/off-plan-dubai-en-in/', 'en-IN', 'draft', 26865,
+            'a175a7b0200e978b164b2dd6ed380db82219d420cc34b3121b1cf58c8a4bac68', null],
+        ['existing_english_notice', $englishNotice, 'en', 'publish', null, null,
+            '14d16e50da914f2dcbaceddfa4ab93ae2bdc7a0cb38bede40f76213920352b90'],
+    ];
+    $controlFields = ['control_id', 'path', 'locale', 'observed_post_status', 'observed_cms_page_id',
+        'editor_body_sha256', 'editor_fragment_sha256'];
+    verify(is_array($manifest['existing_controls'] ?? null) && count($manifest['existing_controls']) === count($controls),
+        'Unexpected existing off-plan comparison controls.');
+    foreach ($controls as $index => $values) {
+        $actual = $manifest['existing_controls'][$index] ?? null;
+        $expected = array_combine($controlFields, $values) + ['included_in_drafts' => false];
+        verify(is_array($actual) && count($actual) === count($expected), 'Unexpected existing off-plan comparison controls.');
+        foreach ($expected as $field => $value) {
+            verify(array_key_exists($field, $actual) && $actual[$field] === $value,
+                'Unexpected existing off-plan comparison controls.');
+        }
+    }
+    verify(is_array($manifest['drafts'] ?? null) && array_is_list($manifest['drafts']) && count($manifest['drafts']) === 9 &&
+        !array_key_exists('subjects', $manifest), 'Unexpected off-plan staging scope.');
+    $byId = [];
+    foreach ($manifest['drafts'] as $row) {
+        $id = $row['proposal_id'] ?? null;
+        verify(is_array($row) && is_string($id) && !isset($byId[$id]) && ($row['editor_copy_approved'] ?? null) === false,
+            'Invalid or repeated off-plan staging proposal.');
+        $byId[$id] = $row;
+    }
+    $landingRows = [];
+    foreach ($landings as $locale => [$noticePath, $bodyPin, $titlePin]) {
+        $row = $byId['landing:' . $locale] ?? null;
+        verify($row !== null && ($row['kind'] ?? null) === 'landing' && ($row['locale'] ?? null) === $locale &&
+            ($row['notice_path'] ?? null) === $noticePath && ($row['editor_body_sha256'] ?? null) === $bodyPin &&
+            ($row['editor_title_sha256'] ?? null) === $titlePin &&
+            ($row['editor_title_source'] ?? null) === 'pinned_regional_editor_manifest',
+            'Off-plan staging landing source or privacy notice pairing changed.');
+        $landingRows[] = $row;
+    }
+    $drafts = [];
+    foreach (readRegionalDrafts(array_replace($manifest, ['drafts' => $landingRows]), $directory) as $locale => $draft) {
+        $id = 'landing:' . $locale;
+        verify(($byId[$id]['fixture_post_date'] ?? null) === $draft['date'], 'Off-plan staging fixture date changed.');
+        $drafts[$id] = $draft + ['kind' => 'landing', 'locale' => $locale, 'notice_path' => $landings[$locale][0],
+            'source_fixture_id' => count($drafts) + 5];
+    }
+    foreach ($noticePins as $locale => $pin) {
+        $id = 'notice:' . $locale;
+        $row = $byId[$id] ?? null;
+        $route = $landings[$locale][0];
+        $slug = trim($route, '/');
+        $date = sprintf('2000-01-01 00:00:%02d', count($drafts) + 1);
+        $title = $row['editor_title'] ?? null;
+        verify($row !== null && ($row['locale'] ?? null) === $locale && ($row['kind'] ?? null) === 'notice' &&
+            ($row['path'] ?? null) === $route && ($row['slug'] ?? null) === $slug &&
+            ($row['post_type'] ?? null) === 'page' && ($row['post_status'] ?? null) === 'draft' &&
+            ($row['post_parent'] ?? null) === 0 && ($row['page_template'] ?? null) === 'default' &&
+            array_key_exists('cms_page_id', $row) && $row['cms_page_id'] === null && !array_key_exists('notice_path', $row) &&
+            ($row['fixture_post_date'] ?? null) === $date && ($row['editor_body_file'] ?? null) === "$slug.private.html" &&
+            ($row['editor_body_sha256'] ?? null) === $pin && is_string($title) &&
+            ($row['editor_title_source'] ?? null) === 'localized_notice_article_h1_review_only' &&
+            hash('sha256', $title) === ($row['editor_title_sha256'] ?? null), 'Unexpected localized notice draft source or identity.');
+        $bodyPath = realpath("$directory/$slug.private.html");
+        verify($bodyPath !== false && str_starts_with($bodyPath, $directory . DIRECTORY_SEPARATOR), 'Unsafe draft body path.');
+        $body = exact($bodyPath, $pin);
+        verify(strlen($body) === ($row['editor_body_bytes'] ?? null) &&
+            preg_match('~<h1 id="bsre-enquiry-privacy-title">([^<]+)</h1>~u', $body, $heading) === 1 &&
+            html_entity_decode(trim($heading[1]), ENT_QUOTES | ENT_HTML5, 'UTF-8') === $title,
+            'Localized notice title or fragment changed.');
+        preg_match_all('/href="([^"]+)"/', $body, $anchors);
+        $drafts[$id] = ['route' => $route, 'body' => $body, 'title' => $title, 'date' => $date, 'body_sha256' => $pin,
+            'links' => $anchors[1], 'stage_ctas' => 0, 'kind' => 'notice', 'locale' => $locale,
+            'source_fixture_id' => count($drafts) + 5];
+    }
+    return $drafts;
+}
+
 function scopeBody(string $root, string $relative, string $pin): string {
     verify((bool) preg_match('~^[a-zA-Z0-9-]+/(?:COMMUNITY-[0-9]{3}/)?DRAFT\.private\.html$~D', $relative),
         'Invalid guide body path.');
@@ -127,7 +236,9 @@ if ($mode === 'wxr-export') {
     exact($argv[10], 'd1b4d5c516351a5433fd98a58e1ff965c7822048d63de38840b6c7c506f422a6');
 }
 $manifest = json_decode(exact($manifestFile, $manifestPin), true, 20, JSON_THROW_ON_ERROR);
-$regional = ($manifest['schema'] ?? null) === 'bsre.offplan.native-editor-review-packet.v1';
+$schema = $manifest['schema'] ?? null;
+$noticeStaging = $schema === 'bsre.offplan.notice-staging.v1';
+$regional = $noticeStaging || $schema === 'bsre.offplan.native-editor-review-packet.v1';
 verify($regional || (is_array($manifest) && count($manifest) === 2 &&
     ($manifest['schema'] ?? null) === 'bsre-isolated-guide-editor-v1' &&
     is_array($manifest['subjects'] ?? null) && count($manifest['subjects']) > 0 &&
@@ -136,7 +247,12 @@ verify($regional || (is_array($manifest) && count($manifest) === 2 &&
 $stageCtas = ['/enquire/resale/', '/enquire/off-plan/'];
 $allowedPublishers = ['nshama.ae', 'nshamacommunity.ae', 'rta.ae'];
 $routes = [];
-$guides = $regional ? readRegionalDrafts($manifest, dirname(realpath($manifestFile))) : [];
+$directory = dirname(realpath($manifestFile));
+$guides = match (true) {
+    $noticeStaging => readOffplanNoticeStaging($manifest, $directory),
+    $regional => readRegionalDrafts($manifest, $directory),
+    default => [],
+};
 foreach ($manifest['subjects'] ?? [] as $id => $row) {
     verify((bool) preg_match('/^COMMUNITY-[0-9]{3}$/D', $id) && is_array($row) && count($row) === 4 &&
         is_string($row['route'] ?? null) && preg_match('~^/communities/[a-z0-9-]+/$~D', $row['route']) &&
@@ -165,9 +281,10 @@ foreach ($manifest['subjects'] ?? [] as $id => $row) {
     $guides[$id] = $row + ['body' => $body, 'stage_ctas' => count($ctas)];
 }
 if ($mode === 'wxr-import') {
-    verifyDraftExchange($reviewExchange, $guides, $regional);
+    verifyDraftExchange($reviewExchange, $guides, $regional, $noticeStaging);
 }
 
+if ($noticeStaging) define('BSRE_ISOLATED_OFFPLAN_NOTICE_STAGING', true);
 define('ABSPATH', rtrim($core, '/\\') . '/');
 define('WP_CONTENT_DIR', "$scratch/wp-content");
 define('WP_CONTENT_URL', 'http://bsre-guide-review.invalid/wp-content');
@@ -209,6 +326,7 @@ require ABSPATH . 'wp-settings.php';
 require_once ABSPATH . 'wp-admin/includes/upgrade.php';
 make_db_current_silent();
 populate_options();
+if ($noticeStaging) populate_roles();
 wp_installing(false);
 verify($wp_version === '7.1.5' && file_exists(DB_PATH) && !is_multisite() && !is_user_logged_in(),
     'Unexpected local WordPress fixture.');
@@ -234,7 +352,7 @@ function insertDraft(string $slug, int $parent, string $body, int $author = 0, ?
 
 $reviewer = 0;
 $archiveHash = null;
-if ($mode !== 'editor') {
+if ($mode !== 'editor' || $noticeStaging) {
     $reviewer = wp_insert_user(['user_login' => 'isolated-reviews', 'user_pass' => wp_generate_password(),
         'user_email' => 'reviewer@bsre-guide-review.invalid', 'role' => 'administrator']);
     verify(is_int($reviewer) && $reviewer > 0, 'Unable to create fictional author for draft exchange.');
@@ -244,6 +362,7 @@ if ($mode !== 'editor') {
 $parent = $regional || $mode === 'wxr-import' ? null : insertDraft('communities', 0, '', $reviewer);
 $control = insertDraft($regional ? 'off-plan-dubai-en-in' : 'unrelated-fixture-control', 0, '<p>Unrelated fixture draft.</p>');
 $controls = [$control->ID => $control];
+$remapControls = [];
 if ($regional) {
     $notice = insertDraft('property-enquiry-privacy-notice', 0, '<p>Unrelated notice fixture.</p>');
     $hub = insertDraft('enquire', 0, '<p>Unrelated hub fixture.</p>');
@@ -252,6 +371,17 @@ if ($regional) {
 }
 if ($mode === 'wxr-import') {
     verify($control->ID === 1 && get_page_by_path('communities') === null, 'Import target is not the expected review fixture.');
+    if ($noticeStaging) {
+        foreach ($guides as $row) {
+            $expectedSourceId = $row['source_fixture_id'];
+            $reserved = insertDraft('unrelated-import-id-' . $expectedSourceId, 0, '<p>Importer ID collision control.</p>');
+            verify($reserved->ID === $expectedSourceId, 'The source fixture ID was not occupied before import.');
+            $remapControls[$reserved->ID] = $reserved;
+        }
+        if (getenv('BSRE_OFFPLAN_STAGING_FIXTURE_COLLISION') === '1') {
+            insertDraft('property-enquiry-privacy-notice-de-de', 0, '<p>Occupied isolated review route.</p>');
+        }
+    }
     foreach ($guides as $row) {
         verify(get_page_by_path(trim($row['route'], '/'), OBJECT, ['page', 'attachment']) === null,
             'A proposed review route is already occupied.');
@@ -293,7 +423,13 @@ foreach ($guides as $guideId => $row) {
         $post = $existing;
     } else {
         verify($existing === null, 'Local guide route is already occupied.');
-        $post = insertDraft($slug, $parentId, $row['body'], $reviewer, $row['title'] ?? null, $row['date'] ?? null);
+        $reviewerContext = $noticeStaging && $row['kind'] === 'notice';
+        if ($reviewerContext) wp_set_current_user($reviewer);
+        try {
+            $post = insertDraft($slug, $parentId, $row['body'], $reviewer, $row['title'] ?? null, $row['date'] ?? null);
+        } finally {
+            if ($reviewerContext) wp_set_current_user(0);
+        }
         if ($mode === 'wxr-export') {
             verify((bool) add_post_meta($post->ID, reviewMetaKey($regional), $guideId, true), 'Could not bind review metadata.');
         }
@@ -321,8 +457,28 @@ foreach ($guides as $guideId => $row) {
         $subjects[$guideId]['title_sha256'] = hash('sha256', $post->post_title);
         $subjects[$guideId]['fixture_id'] = $post->ID;
     }
+    if ($noticeStaging) {
+        $sourceId = $row['source_fixture_id'];
+        verify($mode === 'wxr-import' ? $post->ID !== $sourceId : $post->ID === $sourceId,
+            'Native staging exchange did not preserve its exact fixture identity boundary.');
+        $subjects[$guideId] += ['kind' => $row['kind'], 'locale' => $row['locale'], 'source_fixture_id' => $sourceId];
+    }
 }
 wp_reset_postdata();
+$noticeBindings = [];
+if ($noticeStaging) {
+    foreach ($guides as $id => $row) {
+        if ($row['kind'] !== 'landing') continue;
+        $localized = !str_starts_with($row['locale'], 'en-');
+        $noticeId = $localized ? $subjects['notice:' . $row['locale']]['fixture_id'] : $notice->ID;
+        $pairedNotice = get_post($noticeId);
+        verify($pairedNotice instanceof WP_Post && $pairedNotice->post_status === 'draft' &&
+            '/' . get_page_uri($pairedNotice->ID) . '/' === $row['notice_path'], 'Native staging notice pairing changed.');
+        $noticeBindings[$id] = ['landing_path' => $row['route'], 'landing_fixture_id' => $subjects[$id]['fixture_id'],
+            'notice_path' => $row['notice_path'], 'notice_fixture_id' => $noticeId,
+            'notice_kind' => $localized ? 'localized_draft' : 'existing_english_control'];
+    }
+}
 $visible = get_posts(['post_type' => 'page', 'post_status' => 'publish', 'numberposts' => -1]);
 verify($visible === [], 'Unexpected published fixture page.');
 
@@ -331,7 +487,7 @@ if ($mode === 'wxr-export') {
     ob_start();
     export_wp(['content' => 'page', 'status' => 'draft', 'author' => $reviewer]);
     $xml = ob_get_clean();
-    verifyDraftExchange($xml, $guides, $regional);
+    verifyDraftExchange($xml, $guides, $regional, $noticeStaging);
     $output = fopen($bundle, 'xb');
     verify($output !== false && fwrite($output, $xml) === strlen($xml) && fclose($output), 'WXR write failed.');
     $archiveHash = hash('sha256', $xml);
@@ -346,9 +502,10 @@ foreach ($owned as $draftId => $route) {
 }
 $retained = get_posts(['post_type' => 'page', 'post_status' => 'any', 'numberposts' => -1, 'fields' => 'ids']);
 sort($retained);
-$expectedRetained = $parent === null ? array_keys($controls) : [$parentId, ...array_keys($controls)];
+$retainedControls = $controls + $remapControls;
+$expectedRetained = $parent === null ? array_keys($retainedControls) : [$parentId, ...array_keys($retainedControls)];
 sort($expectedRetained);
-foreach ($controls as $controlId => $before) {
+foreach ($retainedControls as $controlId => $before) {
     verify(get_post($controlId)->to_array() === $before->to_array(), 'Scoped rollback changed a protected draft.');
 }
 verify(count($owned) === count($guides) && $retained === $expectedRetained &&
@@ -356,14 +513,19 @@ verify(count($owned) === count($guides) && $retained === $expectedRetained &&
     $GLOBALS['bsre_transport_attempts'] === 0, 'Rollback affected fixture controls or tried a transport.');
 
 echo json_encode([
-    'status' => $regional ? 'MATCHED_ISOLATED_OFFPLAN_DRAFTS_AND_ROLLBACK' : 'MATCHED_ISOLATED_GUIDE_DRAFTS_AND_ROLLBACK',
+    'status' => match (true) {
+        $noticeStaging => 'MATCHED_ISOLATED_OFFPLAN_LANDINGS_AND_NOTICES_AND_ROLLBACK',
+        $regional => 'MATCHED_ISOLATED_OFFPLAN_DRAFTS_AND_ROLLBACK',
+        default => 'MATCHED_ISOLATED_GUIDE_DRAFTS_AND_ROLLBACK',
+    },
     'mode' => $mode, 'wxr_sha256' => $archiveHash,
     'manifest_sha256' => $manifestPin, 'wordpress' => $wp_version, 'php' => PHP_VERSION,
     'stored_drafts' => count($subjects), 'anonymous_query_exclusions' => count($subjects),
     'published_fixture_pages' => count($visible), 'restored_empty_guide_routes' => count($owned),
-    'retained_fixture_controls' => count($retained),
+    'retained_fixture_controls' => count($retained) - count($remapControls),
     'rendered_links' => array_sum(array_column($subjects, 'rendered_links')),
     'rendered_stage_ctas' => array_sum(array_column($subjects, 'rendered_stage_ctas')),
     'external_transport_attempts' => $GLOBALS['bsre_transport_attempts'],
     'subjects' => $subjects, 'elapsed_seconds' => round(microtime(true) - $started, 3),
-], JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR), PHP_EOL;
+] + ($noticeStaging ? ['notice_bindings' => $noticeBindings,
+    'retained_import_id_collision_controls' => count($remapControls)] : []), JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR), PHP_EOL;

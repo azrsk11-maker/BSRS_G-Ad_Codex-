@@ -1,3 +1,7 @@
+## Off-plan landing and notice draft staging · 4 December 2026
+
+The staging composer binds the six regional landing drafts and three localized privacy notices to the original review inputs. It preserves each body and title hash and derives proposed notice titles from the existing headings. The native WordPress adapter checks exact draft identities and landing-to-notice pairs, remaps imported IDs, and rolls back only the nine drafts it owns. The existing UAE landing, India draft and English notice stay outside the exchange. Hosted page IDs and content and publication approval remain open.
+
 ## Isolated native editor rehearsal · 3 December 2026
 
 [The stock WordPress rehearsal](audit/community-isolated-editor-2026-12-03.md) verified 13 exact draft bodies and routes, 29 links, no anonymous exposure and scoped rollback. Both pre-existing fixture controls survived and the run used no external transport. The private guides await hosted mapping, factual review and publication approval.

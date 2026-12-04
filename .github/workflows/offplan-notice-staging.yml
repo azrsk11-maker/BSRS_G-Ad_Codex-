@@ -1,0 +1,26 @@
+name: Off-plan notice staging
+
+on:
+  pull_request:
+    branches: [main, codex/offplan-draft-wxr-20261203]
+    paths:
+      - '.github/workflows/offplan-notice-staging.yml'
+      - 'tools/staging-lab/compose-offplan-notice-staging.py'
+      - 'tools/staging-lab/test_compose_offplan_notice_staging.py'
+      - 'tools/staging-lab/verify_isolated_community_editor.php'
+
+permissions:
+  contents: read
+
+jobs:
+  notice-staging:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify staging composer contracts
+        run: python3 -B -m unittest discover -s tools/staging-lab -p test_compose_offplan_notice_staging.py
+      - name: Check isolated WordPress adapter syntax
+        run: php -l tools/staging-lab/verify_isolated_community_editor.php
