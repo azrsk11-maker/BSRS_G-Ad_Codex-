@@ -69,7 +69,7 @@ function offplan_global_review_content(string $html, array $binding): ?string {
     if (!is_string($bytes) || strlen($bytes) > 16384 || !str_starts_with($bytes, $prefix)
         || hash('sha256', $bytes) !== $review['copy_sha256']) return null;
     $copy = json_decode(substr($bytes, strlen($prefix)), true, 8);
-    if (!is_array($copy) || array_keys($copy) !== ['title', 'hero', 'guidance']
+    if (!is_array($copy) || array_keys($copy) !== ['title', 'hero', 'guidance', 'skip']
         || array_filter($copy, fn($part) => !is_string($part) || $part === '')) return null;
 
     $hero = '<main id="main"><section class="hero" aria-labelledby="hero-title"><div class="hero-copy">';
@@ -89,5 +89,26 @@ function offplan_global_review_content(string $html, array $binding): ?string {
         . substr($html, $form_start, $guidance_start - $form_start) . $copy['guidance'] . substr($html, $main_end);
     $composed = preg_replace_callback('~<title>[^<]*</title>~', fn() => '<title>' . esc_html($copy['title']) . '</title>',
         $composed, -1, $titles);
-    return $titles === 1 ? $composed : null;
+    if ($titles !== 1 || !is_string($composed)) return null;
+
+    $brand = '<a class="brand" href="https://blackswanrealestate.ae/" aria-label="Black Swan Real Estate official website">';
+    foreach ([
+        '<a class="skip" href="#main">Skip to content</a>' => '<a class="skip" href="#main">' . esc_html($copy['skip']) . '</a>',
+        '<main id="main">' => '<main id="main" tabindex="-1">',
+        $brand => substr($brand, 0, -1) . ' lang="en" dir="ltr">',
+    ] as $current => $replacement) {
+        $composed = str_replace($current, $replacement, $composed, $count);
+        if ($count !== 1) return null;
+    }
+    // The server-rendered preview notice is sufficient with or without JavaScript.
+    foreach ([
+        '~<div class="header-actions">.*?</div>~s' => '',
+        '~<footer class="footer">.*?</footer>~s' => '<footer class="footer"><p lang="en" dir="ltr">Black Swan Real Estate</p></footer>',
+        '~<div class="sticky-call">.*?</div>~s' => '',
+        '~<noscript><p class="noscript">.*?</p></noscript>~s' => '',
+    ] as $pattern => $replacement) {
+        $composed = preg_replace($pattern, $replacement, $composed, -1, $count);
+        if ($count !== 1 || !is_string($composed)) return null;
+    }
+    return $composed;
 }
