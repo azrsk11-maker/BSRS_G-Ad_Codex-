@@ -11,6 +11,7 @@ on:
       - codex/offplan-imported-consent-20261204
       - codex/offplan-shared-receipt-retry-20261204
       - codex/offplan-accepted-command-proof-20261204
+      - codex/offplan-joined-retry-20261204
     paths:
       - '.github/workflows/offplan-notice-staging.yml'
       - 'tools/staging-lab/compose-offplan-notice-staging.py'
