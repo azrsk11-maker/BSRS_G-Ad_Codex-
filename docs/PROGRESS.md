@@ -1,3 +1,7 @@
+## Shared off-plan enquiry retry and measurement · 4 December 2026
+
+The exact #93 stock archive has a review successor for the shared UAE and India English intake route. The successor returns the original enquiry receipt through an explicit or already-linked retry while allowing measurement only on the first eligible durable link. The two changed PHP members leave the signed body, notice, capture and country-specific callback contracts intact. The immediate inverse retains the original stock bytes. Hosted rollout remains subject to the established release reviews.
+
 ## Consent lifecycle on the imported off-plan profiles · 4 December 2026
 
 The local rehearsal uses fresh WordPress sessions for the six selected paid routes. It checks the native Ads-only grant, the local runtime lease, withdrawal and rejection of the withdrawn lease. The receipt verifier requires an exact caller-supplied digest and checks the complete route scope, protected fixture records and restored settings. This evidence covers the isolated consent lifecycle. Hosted tracking and release remain separate.
