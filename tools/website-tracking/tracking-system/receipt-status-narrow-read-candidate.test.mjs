@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import {createHash, createHmac, randomUUID} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import {test} from 'node:test';
+import {runInContext} from 'node:vm';
+import {deriveReceiverRetrySchedule} from '../../staging-lab/derive-receiver-retry-schedule.mjs';
 import {lab} from '../../staging-lab/receiver-lab.mjs';
 import {buildReceiptStatusCandidate} from './build-receipt-status-candidate.mjs';
 import {buildReceiptStatusNarrowReadCandidate} from './build-receipt-status-narrow-read-candidate.mjs';
@@ -9,6 +11,8 @@ import {buildReceiptStatusNarrowReadCandidate} from './build-receipt-status-narr
 const stock = readFileSync(new URL('../../staging-lab/fixtures/receiver-v2/Code.gs', import.meta.url));
 const prior = Buffer.from(buildReceiptStatusCandidate(stock));
 const candidate = Buffer.from(buildReceiptStatusNarrowReadCandidate(prior));
+const quarantined = Buffer.from(buildReceiptStatusCandidate(stock, {quarantineInvalidAttempts: true}));
+const combined = Buffer.from(buildReceiptStatusNarrowReadCandidate(quarantined));
 const digest = bytes => createHash('sha256').update(bytes).digest('hex');
 const purpose = 'bsre-receipt-status-v1';
 const unknown = {status: 'UNCONFIRMED'};
@@ -105,8 +109,6 @@ test('status matches the exact prior receipt and reads only the ID column plus i
 });
 
 test('the combined receiver reduces lookup reads from 8996 to 377 cells at 345 rows', () => {
-  const quarantined = Buffer.from(buildReceiptStatusCandidate(stock, {quarantineInvalidAttempts: true}));
-  const combined = Buffer.from(buildReceiptStatusNarrowReadCandidate(quarantined));
   assert.equal(digest(combined), '99a75af2b4ae9c16c756335df8f7dba38774ad491a3d8fcb9ede9ec5beddeb42');
   assert.throws(() => buildReceiptStatusNarrowReadCandidate(Buffer.concat([quarantined, Buffer.from('\n')])));
   const before = lab(quarantined);
@@ -191,4 +193,89 @@ test('busy lock performs no Sheet read or side effect', () => {
   assert.deepEqual(lookup(fixture, payload.request_id), unknown);
   assert.deepEqual(probe.reads, []);
   assertReadOnly(probe, {busy: true});
+});
+
+function enqueueSchedule(fixture, status, next) {
+  const payload = fixture.payload();
+  const receipt = fixture.post(payload);
+  assert.equal(receipt.accepted, true);
+  const row = fixture.rows.at(-1);
+  row.splice(6, 3, status, 2, next);
+  return {payload, receipt, number: fixture.rows.length, original: [...row]};
+}
+
+test('the exact combined receiver reproduces premature mail for a malformed retry schedule', () => {
+  const fixture = lab(combined);
+  enqueueSchedule(fixture, 'RETRY_WAIT', 'synthetic-invalid-schedule');
+  assert.equal(fixture.context.processLeadOutbox().sent, 1);
+  assert.equal(fixture.mail.length, 1);
+  assert.deepEqual(fixture.rows[1].slice(6, 8), ['SENT', 3]);
+});
+
+test('retry schedule guard derives only from the pinned combined receiver', () => {
+  assert.equal(digest(combined), '99a75af2b4ae9c16c756335df8f7dba38774ad491a3d8fcb9ede9ec5beddeb42');
+  const guarded = deriveReceiverRetrySchedule(combined);
+  assert.ok(Buffer.isBuffer(guarded));
+  assert.notDeepEqual(guarded, combined);
+  assert.deepEqual(deriveReceiverRetrySchedule(combined), guarded);
+  assert.throws(() => deriveReceiverRetrySchedule(prior));
+  assert.throws(() => deriveReceiverRetrySchedule(Buffer.concat([combined, Buffer.from('\n')])));
+});
+
+test('held schedules stay untouched while due rows still send and preserve signed receipt identities', () => {
+  const fixture = lab(deriveReceiverRetrySchedule(combined));
+  const now = Date.now();
+  const invalidDate = runInContext('new Date(NaN)', fixture.context);
+  const equalDate = runInContext(`new Date(${now})`, fixture.context);
+  const messagesHeld = [
+    enqueueSchedule(fixture, 'QUEUED', 'synthetic-invalid-queued'),
+    enqueueSchedule(fixture, 'RETRY_WAIT', 'synthetic-invalid-retry'),
+    enqueueSchedule(fixture, 'RETRY_WAIT', invalidDate),
+    enqueueSchedule(fixture, 'RETRY_WAIT', '0'),
+    enqueueSchedule(fixture, 'QUEUED', '2026-02-30T00:00:00.000Z'),
+    enqueueSchedule(fixture, 'QUEUED', new Date(now + 60000).toISOString()),
+  ];
+  const messagesDue = [
+    enqueueSchedule(fixture, 'RETRY_WAIT', new Date(now - 60000).toISOString()),
+    enqueueSchedule(fixture, 'RETRY_WAIT', new Date(now - 60000).toISOString().replace(/\.\d{3}Z$/, 'Z')),
+    enqueueSchedule(fixture, 'QUEUED', equalDate),
+    enqueueSchedule(fixture, 'QUEUED', ''),
+  ];
+  runInContext(`Date.now = () => ${now}`, fixture.context);
+  const app = fixture.context.SpreadsheetApp;
+  const sheet = app.openById(fixture.properties.LEAD_SHEET_ID).getSheetByName('Google Ads Leads');
+  const range = sheet.getRange;
+  const writes = [];
+  let quota = 0;
+  sheet.getRange = (row, ...columns) => {
+    const cells = range(row, ...columns);
+    return {...cells, setValues(values) {
+      writes.push(row);
+      return cells.setValues(values);
+    }};
+  };
+  fixture.context.MailApp.getRemainingDailyQuota = () => { ++quota; return 100; };
+
+  assert.equal(fixture.context.processLeadOutbox().sent, messagesDue.length);
+  assert.equal(quota, messagesDue.length);
+  assert.equal(fixture.mail.length, messagesDue.length);
+  assert.deepEqual([...new Set(writes)], messagesDue.map(({number}) => number));
+  for (const {number, original} of messagesHeld) {
+    assert.deepEqual(fixture.rows[number - 1], original);
+  }
+  for (const [index, {number, receipt}] of messagesDue.entries()) {
+    assert.deepEqual(fixture.rows[number - 1].slice(6, 8), ['SENT', 3]);
+    assert.ok(fixture.mail[index].subject.endsWith(receipt.lead_id));
+    assert.ok(fixture.mail[index].body.startsWith(`Lead ID: ${receipt.lead_id}\nEvent ID: ${receipt.event_id}\n`));
+  }
+
+  const beforeLookups = {quota, writes: writes.length, mail: fixture.mail.length, rows: fixture.rows.length};
+  for (const {number, original, payload, receipt} of messagesHeld) {
+    assert.deepEqual(lookup(fixture, payload.request_id), {
+      status: 'ACCEPTED', request_id: payload.request_id, lead_id: receipt.lead_id, event_id: receipt.event_id,
+    });
+    assert.deepEqual(fixture.post(payload), receipt);
+    assert.deepEqual(fixture.rows[number - 1], original);
+  }
+  assert.deepEqual({quota, writes: writes.length, mail: fixture.mail.length, rows: fixture.rows.length}, beforeLookups);
 });
