@@ -55,3 +55,39 @@ function offplan_global_review_variant_files(array $binding): array {
     $locale = $review['locale'];
     return ['lead.js', 'consent-bridge.js', 'off-plan.' . $locale . '.php', $locale . '.json'];
 }
+
+function offplan_global_review_content(string $html, array $binding): ?string {
+    $scope = $binding['scope'];
+    if ($binding['mode'] !== 'preview' || ($scope['global_draft_review'] ?? false) !== true) return null;
+    $review = OFFPLAN_GLOBAL_DRAFT_REVIEW[$scope['path']] ?? null;
+    if (!$review || $review['locale'] !== $scope['country_alias']
+        || (offplan_global_review_ids()[$scope['path']] ?? 0) !== $binding['id']) return null;
+
+    $source = dirname(__DIR__) . '/templates/global-draft-copy/' . $review['locale'] . '.php';
+    $bytes = @file_get_contents($source, false, null, 0, 16385);
+    $prefix = OFFPLAN_PROTECTED_SOURCE_PREFIX;
+    if (!is_string($bytes) || strlen($bytes) > 16384 || !str_starts_with($bytes, $prefix)
+        || hash('sha256', $bytes) !== $review['copy_sha256']) return null;
+    $copy = json_decode(substr($bytes, strlen($prefix)), true, 8);
+    if (!is_array($copy) || array_keys($copy) !== ['title', 'hero', 'guidance']
+        || array_filter($copy, fn($part) => !is_string($part) || $part === '')) return null;
+
+    $hero = '<main id="main"><section class="hero" aria-labelledby="hero-title"><div class="hero-copy">';
+    $form = '<div class="form-card" id="enquiry">';
+    $guidance = '<section class="steps-section" aria-labelledby="steps-title">';
+    $end = '</main>';
+    foreach ([$hero, $form, $guidance, $end] as $marker) {
+        if (substr_count($html, $marker) !== 1) return null;
+    }
+    $hero_end = strpos($html, $hero) + strlen($hero);
+    $form_start = strpos($html, $form);
+    $guidance_start = strpos($html, $guidance);
+    $main_end = strpos($html, $end);
+    if (!($hero_end < $form_start && $form_start < $guidance_start && $guidance_start < $main_end)) return null;
+
+    $composed = substr($html, 0, $hero_end) . $copy['hero'] . '</div>'
+        . substr($html, $form_start, $guidance_start - $form_start) . $copy['guidance'] . substr($html, $main_end);
+    $composed = preg_replace_callback('~<title>[^<]*</title>~', fn() => '<title>' . esc_html($copy['title']) . '</title>',
+        $composed, -1, $titles);
+    return $titles === 1 ? $composed : null;
+}
