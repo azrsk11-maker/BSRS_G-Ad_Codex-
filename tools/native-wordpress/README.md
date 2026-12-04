@@ -21,6 +21,8 @@ python3 -B tools/offplan-lead-first/global-localization/compile_service_native_p
 
 The generated [preview handler](../offplan-lead-first/global-localization/isolated-service-preview.php) runs in the disposable WordPress fixture with network isolation, local environment and cron disabled. It requires an editable draft, the fixture's explicit service and locale binding, and the pinned post fields and document bytes. The review document has disabled controls, internal anchors and a restrictive Content Security Policy. Use `--verify` for a read-only packet comparison.
 
+The [hub draft compiler](../offplan-lead-first/global-localization/compile_hub_drafts.py) uses the same `--review`, `--out` and optional `--verify` inputs as the service draft compiler. It preserves each hub's localized copy and all five same-locale target mappings. The WordPress editor stores the labels as plain content. Review the 345 proposed routes from the private manifest before binding active navigation to verified pages. The existing isolated WXR test accepts the `bsre.hub.editor-review-packet.v1` schema.
+
 ## Four-entry proposal — 13 November 2026
 
 `compile_entry_cohort.py --verify` reconstructs the [four-entry review packet](entry-drafts/four-campaign-proposal.json) from the unchanged360-slot source/manifest, held release controls, dated Ads IDs, owner primary-family choices and fresh public WordPress identities. It proposes BuyersC0121/OFP and OwnersC0336/SEL, preserving resale/letting choices, plus the previously documented TenantsC0301/RNT and BrandC0281/CMP reuse candidates. It selects four review candidates; it assigns no actual slot or CMS ownership metadata.

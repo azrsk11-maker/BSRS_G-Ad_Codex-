@@ -1,3 +1,9 @@
+## Localized enquiry hub drafts · 4 December 2026
+
+The [hub draft compiler](../tools/offplan-lead-first/global-localization/compile_hub_drafts.py) prepares 69 native editor drafts across 35 markets from the retained all-service review. It preserves the localized headings, introduction and five service labels for every hub. All 345 proposed navigation targets match the same-locale registry. The draft bodies hold the labels as text and the private manifest retains the target mappings.
+
+The isolated WordPress exchange verified the exact 69 titles, bodies and routes on export and import, with anonymous 404 responses, scoped rollback and eight retained controls. It refused both a published item and crossed-locale navigation before startup. Native export took 2.662 seconds and import took 4.020 seconds. The receipt SHA-256 is `ce64becd09d73652f1243b1aa1a94e726c684e2861d29e6f1896de14e68d99a4`. Hosted review and live navigation bindings remain open.
+
 ## Authenticated native previews for the held enquiry services · 4 December 2026
 
 The [preview compiler](../tools/offplan-lead-first/global-localization/compile_service_native_previews.py) renders all 276 held resale, rental, seller and landlord drafts with the stock responsive Enquiries stylesheet and localized controls. It verifies the exact field attributes and option values from the pinned native forms. The [WordPress fixture handler](../tools/offplan-lead-first/global-localization/isolated-service-preview.php) checks the editor, bound draft identity and content hashes before sending the disabled preview.
