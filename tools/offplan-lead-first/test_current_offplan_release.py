@@ -1049,7 +1049,8 @@ class CurrentOffplanReleaseTests(TestCase):
             self.assertEqual(result["missing"], ["hosted_anonymous_capture"])
         self.assert_no_authority(held)
 
-    def add_paid(self, docs, pins, route, budget, *, release=checker.R7_RELEASE, clicked_at="2026-11-27T19:48:05Z"):
+    def add_paid(self, docs, pins, route, budget, *, release=checker.R7_RELEASE, clicked_at="2026-11-27T19:48:05Z",
+                 settings_at=utc("19:47:30"), children_at=utc("19:48:00"), budget_at=utc("19:48:02")):
         india = route == checker.INDIA
         config = "india_provider_configuration" if india else "provider_configuration"
         outcome, paid = (checker.INDIA_POSTLAUNCH_DOCUMENTS if india else checker.POSTLAUNCH_DOCUMENTS)[2:]
@@ -1066,9 +1067,9 @@ class CurrentOffplanReleaseTests(TestCase):
         settings, groups, scope = fixture.fixture("serving", *docs["ads_scope"]["markets"])
         _, staged_groups, _ = fixture.fixture("staged", *scope["markets"])
         self.assertEqual(scope, docs["ads_scope"])
-        settings["captured_at_utc"] = utc("19:47:30")
+        settings["captured_at_utc"] = settings_at
         for capture in groups.values():
-            capture["captured_at_utc"] = utc("19:48:00")
+            capture["captured_at_utc"] = children_at
         settings_name, groups_name = checker.SERVING_SCOPE_DOCUMENTS
         original_captures = {settings_name: settings, groups_name: groups,
                              checker.STAGED_CHILDREN_DOCUMENT: staged_groups}
@@ -1081,8 +1082,8 @@ class CurrentOffplanReleaseTests(TestCase):
                 keyword_snapshot["groups"][group]["rows"][criterion_id]["status"] = "Enabled"
         docs[checker.SERVING_KEYWORD_DOCUMENT] = keyword_snapshot
         pins[checker.SERVING_KEYWORD_DOCUMENT] = self.write(checker.SERVING_KEYWORD_DOCUMENT, keyword_snapshot)
-        serving = {**docs["ads_staged"], "stage": "serving", "earliest_readback_utc": utc("19:47:30"),
-                   "latest_readback_utc": utc("19:48:00"),
+        serving = {**docs["ads_staged"], "stage": "serving", "earliest_readback_utc": min(settings_at, children_at),
+                   "latest_readback_utc": max(settings_at, children_at),
                    "settings_capture_sha256": pins[settings_name],
                    "enabled_daily_budget_aed": budget}
         click_link = {"click_id_kind": "gclid", "click_id_sha256": "4" * 64}
@@ -1151,7 +1152,7 @@ class CurrentOffplanReleaseTests(TestCase):
         }
         serving_budgets = deepcopy(docs["ads_budget_assignments"])
         serving_budgets.update(settings_capture_sha256=serving["settings_capture_sha256"],
-                               observed_at_utc=utc("19:48:02"))
+                               observed_at_utc=budget_at)
         enabled = {row["campaign_id"] for row in docs["ads_scope"]["markets"].values()}
         capture = native_budget_fixture(serving_budgets, enabled_ids=enabled)
         docs[checker.SERVING_BUDGET_DOCUMENT] = serving_budgets
@@ -1213,6 +1214,32 @@ class CurrentOffplanReleaseTests(TestCase):
         docs["provider_paid_evidence"]["paid_click"]["clicked_at_utc"] = "2026-11-27T19:46:00Z"
         with self.assertRaises(ValueError):
             checker.verify_postlaunch(docs, pins, ads, self.now, **configuration)
+
+    def verify_serving_budget_window(self, **times):
+        docs = staged_evidence("AE")
+        _, pins = self.make_review(docs)
+        self.add_keyword_urls(docs, pins)
+        now = checker.instant(utc("19:50:00"))
+        ads = verify_ads_evidence(docs, pins, not_before=checker.instant(utc("19:00:00")), now=now)
+        pins["provider_configuration"] = "a" * 64
+        self.add_paid(docs, pins, checker.UAE, 1000, **times)
+        return checker.verify_postlaunch(
+            docs, pins, ads, now, configured_at=checker.instant(utc("19:43:00")),
+            live_gtm_version=checker.FIXTURE_GTM_VERSION, require_native_budget=True, require_original_scope=True,
+        )
+
+    def test_serving_budget_requires_search_at_or_after_bound_settings(self):
+        with self.assertRaisesRegex(ValueError, "ADS_READBACK_WINDOW_INVALID"):
+            self.verify_serving_budget_window(settings_at=utc("19:47:45"), children_at=utc("19:47:30"),
+                                              budget_at=utc("19:47:40"))
+
+    def test_serving_budget_rejects_search_after_paid_click(self):
+        with self.assertRaisesRegex(ValueError, "ADS_READBACK_WINDOW_INVALID"):
+            self.verify_serving_budget_window(budget_at=utc("19:48:06"))
+
+    def test_serving_budget_accepts_search_at_paid_click_time(self):
+        self.assertEqual(self.verify_serving_budget_window(budget_at=utc("19:48:05")),
+                         {"supported_route": checker.UAE, "paid_receipt_projection_matched": True})
 
     def test_business_successor_rechecks_repinned_paid_provider_observations(self):
         release = checker.WITHDRAWAL_REVIEW_RELEASE
