@@ -4,6 +4,7 @@ import {createHash} from 'node:crypto';
 import test from 'node:test';
 import {financeFixture, reconcileFixture} from './collection-postings.fixture.mjs';
 import {collectionPostingCrosswalkHash} from './collection-postings.mjs';
+import {closingLedgerFixture, reviewedClosingFixture} from './monthly-closing-ledger.fixture.mjs';
 import {monthlyCollectionLag} from './monthly-collection-lag.mjs';
 import {segmentFinanceInputHash} from './segments.mjs';
 
@@ -95,6 +96,110 @@ function assertHold(result) {
   assert.equal(result.status, 'HOLD');
   assert.equal(result.metrics, null);
 }
+
+function closingPacket(fixture) {
+  return closingLedgerFixture(fixture.input, {
+    asOf, reviewedAt: '2026-12-16T18:00:00Z', expires: '2026-12-18T20:00:00Z',
+  });
+}
+
+function authorizedOptions(fixture, closingLedger = closingPacket(fixture)) {
+  const result = options(fixture, fixture.evidence, {schema: 'bsre-monthly-collection-lag-review-v2',
+    closing_review_sha256: closingLedger.approvedReviewSha256});
+  return {...result, closingLedger};
+}
+
+test('reconciles the exact Dubai-month close cohort and keeps deposits, installments and unpaid closes separate', () => {
+  const fixture = novemberFixture();
+  const packet = closingPacket(fixture);
+  const rows = JSON.parse(packet.ledgerBytes);
+  const testRow = {...rows[0], outcome_id: '00000000-0000-4000-8000-000000000100',
+    source_evidence_ref: 'fixture-test-closure', transaction_ref: 'fixture-test-trade', is_test: true};
+  const reviewed = reviewedClosingFixture([...rows, {...rows[0]}, testRow], JSON.parse(packet.reviewBytes));
+  const result = monthlyCollectionLag(fixture.input, authorizedOptions(fixture, reviewed));
+
+  assert.equal(result.status, 'CALCULATED_OFFLINE_REVIEWED_COHORT');
+  assert.deepEqual(result.metrics, monthlyCollectionLag(fixture.input, options(fixture)).metrics);
+  assert.deepEqual(result.evidence.closing_ledger, {
+    review_sha256: reviewed.approvedReviewSha256, ledger_sha256: sha256(reviewed.ledgerBytes),
+  });
+  const output = JSON.stringify(result);
+  for (const row of [...rows, testRow]) {
+    for (const key of ['outcome_id', 'transaction_ref', 'source_evidence_ref']) assert.ok(!output.includes(row[key]));
+  }
+});
+
+test('a repinned Finance projection cannot add a close without authorized ledger evidence', () => {
+  const fixture = novemberFixture();
+  const injected = close('unverified-draft', '2026-11-15T11:00:00+04:00');
+  const crosswalk = {...fixture.postingCrosswalk, finance_input_sha256: null};
+  const input = {...fixture.input, transactions: [...fixture.input.transactions, injected]};
+  crosswalk.finance_input_sha256 = segmentFinanceInputHash(input);
+  const amended = {...fixture, input, postingCrosswalk: crosswalk, approvedPostingCrosswalkHash: collectionPostingCrosswalkHash(crosswalk)};
+
+  assert.equal(monthlyCollectionLag(input, options(amended)).metrics.closed_transactions, 5);
+  const result = monthlyCollectionLag(input, authorizedOptions(amended, closingPacket(fixture)));
+  assertHold(result);
+  assert.equal(result.hold, 'COLLECTION_LAG_CLOSE_LEDGER_COHORT_MISMATCH');
+});
+
+test('holds mismatched timestamps, incomplete coverage, alternate stages and reused ledger occurrences', () => {
+  const fixture = novemberFixture();
+  const packet = closingPacket(fixture);
+  const originalRows = JSON.parse(packet.ledgerBytes);
+  const originalReview = JSON.parse(packet.reviewBytes);
+  const secondIdentity = '00000000-0000-4000-8000-000000000100';
+  const cases = [
+    ['missing row', rows => rows.pop(), undefined, 'LEDGER_COHORT_MISMATCH'],
+    ['unmatched row', rows => rows.push({...rows[0], outcome_id: secondIdentity,
+      transaction_ref: 'fixture-unmatched-close', source_evidence_ref: 'fixture-unused-ref'}), undefined, 'LEDGER_COHORT_MISMATCH'],
+    ['one microsecond drift', rows => {
+      rows[0].occurred_at_utc = '2026-10-31T20:00:00.000001Z';
+      rows[0].recorded_at_utc = rows[0].occurred_at_utc;
+    }, undefined, 'LEDGER_COHORT_MISMATCH'],
+    ['future record', rows => { rows[0].recorded_at_utc = '2026-12-16T00:00:00.001000Z'; }, undefined, 'LEDGER_CLOCK_INVALID'],
+    ['outside month', rows => { rows[0].occurred_at_utc = november.to; }, undefined, 'LEDGER_CLOCK_INVALID'],
+    ['stage', rows => { rows[0].stage = 'offer_submitted'; }, undefined, 'ROW_INVALID'],
+    ['source', rows => { rows[0].source_kind = 'finance_ledger'; }, undefined, 'ROW_INVALID'],
+    ['adjustment', rows => { rows[0].adjusts_outcome_id = secondIdentity; }, undefined, 'ROW_INVALID'],
+    ['occurrence reuse', rows => { rows[1].source_evidence_ref = rows[0].source_evidence_ref; }, undefined, 'LEDGER_CONFLICT'],
+    ['contradictory replay', rows => rows.push({...rows[0], is_test: true}), undefined, 'LEDGER_CONFLICT'],
+    ['duplicate transaction', rows => rows.push({...rows[0], outcome_id: secondIdentity,
+      source_evidence_ref: 'fixture-other-occurrence'}), undefined, 'LEDGER_COHORT_MISMATCH'],
+    ['wrong month', undefined, review => { review.coverage_from_utc = june.from; }, 'REVIEW_MONTH_MISMATCH'],
+    ['partial history', undefined, review => { review.complete = false; }, 'REVIEW_INCOMPLETE_OR_STALE'],
+    ['different cutoff', undefined, review => { review.evidence_as_of_utc = '2026-12-16T00:00:00.001000Z'; }, 'REVIEW_INCOMPLETE_OR_STALE'],
+    ['expired', undefined, review => { review.valid_until_utc = now; }, 'REVIEW_INCOMPLETE_OR_STALE'],
+  ];
+  for (const [label, editRows, editReview, hold] of cases) {
+    const rows = structuredClone(originalRows);
+    const review = {...originalReview};
+    editRows?.(rows);
+    editReview?.(review);
+    const result = monthlyCollectionLag(fixture.input, authorizedOptions(fixture, reviewedClosingFixture(rows, review)));
+    assertHold(result);
+    assert.equal(result.hold, 'COLLECTION_LAG_CLOSE_' + hold, label);
+  }
+});
+
+test('requires distinct approved closing bytes and permits a fully reviewed empty month', () => {
+  const fixture = prepared(june, [], []);
+  const authorized = authorizedOptions(fixture);
+  assert.equal(monthlyCollectionLag(fixture.input, authorized).metrics.closed_transactions, 0);
+  const missing = {...authorized, closingLedger: undefined};
+  const alteredReview = {...authorized.closingLedger, approvedReviewSha256: 'a'.repeat(64)};
+  const alteredLedger = {...authorized.closingLedger, ledgerBytes: json([null])};
+  for (const [input, hold] of [
+    [missing, 'COLLECTION_LAG_CLOSE_LEDGER_REQUIRED'],
+    [{...authorized, closingLedger: alteredReview}, 'COLLECTION_LAG_CLOSE_REVIEW_HASH_MISMATCH'],
+    [{...authorized, closingLedger: alteredLedger}, 'COLLECTION_LAG_CLOSE_LEDGER_HASH_MISMATCH'],
+    [{...options(fixture), closingLedger: authorized.closingLedger}, 'COLLECTION_LAG_CLOSE_REVIEW_BINDING_REQUIRED'],
+  ]) {
+    const result = monthlyCollectionLag(fixture.input, input);
+    assertHold(result);
+    assert.equal(result.hold, hold);
+  }
+});
 
 test('uses the first settled receipt once per November close and keeps preclose receipts out of lag', () => {
   const fixture = novemberFixture();

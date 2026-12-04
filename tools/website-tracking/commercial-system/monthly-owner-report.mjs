@@ -90,6 +90,7 @@ function contributionSections(result, month) {
   const contribution = {
     status: 'CALCULATED', scope: 'CALENDAR_MONTH_SETTLED_POSTINGS', month, evidence_as_of_utc: evidenceAsOf,
     metrics: fields(result.totals, CONTRIBUTION_FIELDS), geography,
+    transaction_close_source: 'FINANCE_PROJECTION',
     settlement_review_sha256: result.collection_settlement.review_sha256,
     classification_sha256: classified?.classification_evidence?.classification_sha256 ?? null,
   };
@@ -154,7 +155,9 @@ export async function monthlyOwnerReport({month, now_utc, contribution, collecti
   if (collectionLag != null) {
     if (monthMatches(collectionLag.input, month)) {
       const lag = monthlyCollectionLag(collectionLag.input, {...collectionLag.options, now_utc});
-      lagSection = cohortSection(lag, 'CLOSE_MONTH_COHORT', lag.month, month);
+      lagSection = lag.status === 'CALCULATED_OFFLINE_REVIEWED_COHORT' && !lag.evidence.closing_ledger
+        ? held('OWNER_REPORT_AUTHORIZED_CLOSE_LEDGER_REQUIRED')
+        : cohortSection(lag, 'CLOSE_MONTH_COHORT', lag.month, month);
     } else {
       lagSection = held('OWNER_REPORT_MONTH_MISMATCH');
     }
