@@ -14,7 +14,7 @@ import {buildReceiptStatusCandidate} from '../../tracking-system/build-receipt-s
 import {buildReceiptStatusNarrowReadCandidate} from '../../tracking-system/build-receipt-status-narrow-read-candidate.mjs';
 import {buildActualRetirementReceiver} from '../build-candidate.mjs';
 import {deriveReservedRetirementReceiver} from '../compose-reserved-receiver.mjs';
-import {createActualControlFixture as fixture, hash, INTENT, NOW, TEST_PUBLIC} from './control-fixture.mjs';
+import {canonical, createActualControlFixture as fixture, hash, INTENT, json, NOW, TEST_PUBLIC} from './control-fixture.mjs';
 
 const versionTwo = readFileSync(new URL('../../../staging-lab/fixtures/receiver-v2/Code.gs', import.meta.url));
 const quarantined = buildReceiptStatusCandidate(versionTwo, {quarantineInvalidAttempts: true});
@@ -89,7 +89,7 @@ function assertAttested(result, operation) {
 }
 
 test('the composition pins both exact receiver inputs and preserves their bytes', () => {
-  const actualDigest = '2720962e05a847b57eefaa7c12d477c21f70783518375e0585c5edc50e551664';
+  const actualDigest = '6055f30d7499c0a80fea43a04a570ea3bf7d2956108f53340a0f5fb98e90fa76';
   const boundedDigest = '1c328f10c8c547bfe468463b3798643cd6f118b96041d60430a8b8e542086ffb';
   assert.ok(Buffer.isBuffer(candidate));
   assert.notDeepEqual(candidate, actual);
@@ -155,6 +155,29 @@ test('a conflicting reservation prevents fresh retirement readback for an alread
   assert.equal(receiver.properties[ACTIVE_MAIL_RESERVATION_KEY], marker);
   assert.equal(receiver.remote.revision, 2);
   assert.deepEqual(row, original);
+});
+
+test('the reserved receiver cannot acknowledge or mail from a floor bound to the other source', () => {
+  const inverseSource = createHash('sha256').update(actual).digest('hex');
+  const receiver = reservedFixture({
+    mutateResponse(response) {
+      if (response.operation === 'runtime.current') response.result.source_hash = inverseSource;
+    },
+  });
+  const carried = canonical({...receiver.floor(), source_hash: inverseSource});
+  receiver.properties[receiver.context.ACTUAL_NO_COPY_FLOOR] = json(carried);
+  receiver.metadata.splice(0, receiver.metadata.length, Object.keys(carried), Object.values(carried));
+  const rows = structuredClone(receiver.rows);
+
+  assert.deepEqual(signedStatus(receiver), unconfirmed);
+  assert.throws(() => receiver.context.processLeadOutbox(), /NO_COPY_RUNTIME_UNVERIFIED/);
+  assert.deepEqual(receiver.rows, rows);
+  assert.equal(receiver.mail.length, 0);
+  assert.equal(receiver.properties[ACTIVE_MAIL_RESERVATION_KEY], undefined);
+  assert.equal(receiver.remote.revision, 1);
+  assert.ok(receiver.calls.length >= 2);
+  assert.ok(receiver.calls.every(call => call.operation === 'runtime.current'));
+  assert.equal(receiver.state.held, false);
 });
 
 for (const enabled of [true, false]) {
@@ -239,7 +262,7 @@ test('PHP admission wire preserves an off-plan receipt through the exact enrolle
   const receiver = reservedFixture({descriptor});
   receiver.context.ScriptApp = Object.freeze({});
   receiver.properties.MAIL_ENABLED = 'true';
-  assert.equal(receiver.sourceHash, 'f8094f9386b582339db315c4dca391622a1b701f92759d67f267b37ff6b17cb1');
+  assert.equal(receiver.sourceHash, '9e77fc8432203b46e7f83f9482b3a5d02ca0dc8fd8944fe44fe7eb87eef9838b');
   assert.equal(receiver.properties.BSRE_RECEIVER_SOURCE_SHA256, candidateSource);
   assert.equal(JSON.parse(receiver.properties[receiver.context.ACTUAL_CONTROL_ACTIVATION]).source, candidateSource);
   assert.equal(JSON.parse(receiver.properties[receiver.context.ACTUAL_NO_COPY_FLOOR]).source_hash, candidateSource);

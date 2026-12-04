@@ -1,3 +1,7 @@
+## Receiver rollback source binding · 4 December 2026
+
+The receiver now holds a floor whose source hash differs from its protected configured source, even when the signed reply, local Properties and Sheet metadata agree on that floor. The regression failed against the prior implementation. All 44 scoped local G5 tests passed after the change, including receipt status, retirement, and mail holds. Both new receiver derivatives change only this check. Hosted enrollment, deployed byte verification, independently reviewed historical carry-forward and operator authorization remain open. [Receiver protocol](../tools/website-tracking/g5-receiver-runtime/PROTOCOL.md)
+
 ## Retention admission mount for WordPress 0.2.35 · 4 December 2026
 
 The opt-in review derives the mount from the exact current archive. It checks new admission inside the capture transaction and preserves the original receipt on retry. Canonical and country form preparation use server-issued IDs. The reverse archive preserves the original complete bytes. A two-connection isolated InnoDB test verified the capture lock. Hosted receiver enrollment and release authorization remain open.
