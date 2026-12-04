@@ -1,3 +1,7 @@
+## Original serving schedule evidence · 4 December 2026
+
+Business postlaunch now replays the original serving schedule Search between verified Settings and the paid click. It checks advertiser time zone, parent status and every selected campaign's approved week from complete provider pages. Earlier paused schedule capture remains accepted in its existing role. An in-hours click alone could previously conceal a serving schedule change. The new checks evaluate evidence and preserve the existing launch approvals.
+
 ## Serving budget evidence window · 4 December 2026
 
 The business postlaunch checker now bounds serving budget evidence from the verified original Settings timestamp through the attributed paid click. The shared budget checks still require exact budget IDs and amounts and the original complete provider Search. This closes a false match when a child was captured earlier than Settings and when a matching budget snapshot arrived after the click.

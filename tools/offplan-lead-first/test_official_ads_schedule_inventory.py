@@ -22,9 +22,9 @@ SCHEDULE_MASK = (
 IDS = inventory.campaign_ids()
 
 
-def row(country, day, identity, status="ENABLED"):
+def row(country, day, identity, status="ENABLED", *, parent_status="PAUSED"):
     campaign = IDS[country]
-    return {"customer": dict(CUSTOMER), "campaign": {"id": campaign, "status": "PAUSED"}, "campaignCriterion": {
+    return {"customer": dict(CUSTOMER), "campaign": {"id": campaign, "status": parent_status}, "campaignCriterion": {
         "resourceName": f"{OWNER}/campaignCriteria/{campaign}~{identity}",
         "criterionId": str(identity), "campaign": f"{OWNER}/campaigns/{campaign}", "type": "AD_SCHEDULE",
         "status": status, "bidModifier": 1, "adSchedule": {"dayOfWeek": day.upper(), "startHour": 10,
@@ -32,8 +32,8 @@ def row(country, day, identity, status="ENABLED"):
     }}
 
 
-def evidence(*rows):
-    requests = inventory.prepare_requests()
+def evidence(*rows, serving=False):
+    requests = inventory.prepare_requests(serving=serving)
     return {"schema": inventory.SCHEMA, "source": inventory.SOURCE, "account_id": inventory.ACCOUNT,
         "observed_at_utc": "2026-12-03 03:04:00 UTC", "changes_made": False, "pages": {
             "time_zone": [{"request": requests["time_zone"], "http_status": 200, "response": {
@@ -47,8 +47,8 @@ def evidence(*rows):
 
 
 class OriginalScheduleEvidenceTests(TestCase):
-    def verify(self, capture):
-        result = inventory.verify(capture, "a" * 64, START, now=NOW)
+    def verify(self, capture, **options):
+        result = inventory.verify(capture, "a" * 64, START, now=NOW, **options)
         self.assertIs(result["activation_authorized"], False)
         self.assertIs(result["staff_capacity_verified"], False)
         return {market["country"]: market["state"] for market in result["markets"]}
@@ -119,3 +119,46 @@ class OriginalScheduleEvidenceTests(TestCase):
         del capture["pages"]["time_zone"]
         with self.assertRaisesRegex(ValueError, "separate complete"):
             self.verify(capture)
+
+    def test_serving_search_explicitly_covers_all_statuses_for_the_five_parents(self):
+        staged = inventory.prepare_requests()
+        serving = inventory.prepare_requests(serving=True)
+        self.assertEqual(serving["time_zone"], staged["time_zone"])
+        self.assertEqual(serving["schedule"]["url"], staged["schedule"]["url"])
+        query = serving["schedule"]["body"]["query"]
+        selected = ", ".join(sorted(IDS.values()))
+        self.assertEqual(
+            query.split(" WHERE ", 1)[1],
+            f"customer.id = {inventory.CUSTOMER} AND campaign.id IN ({selected})"
+            " AND campaign_criterion.type = 'AD_SCHEDULE'"
+            " AND campaign_criterion.status IN ('ENABLED', 'PAUSED', 'REMOVED')",
+        )
+        self.assertIs(serving["schedule"]["body"]["searchSettings"]["returnTotalResultsCount"], True)
+        with self.assertRaisesRegex(ValueError, "request differs"):
+            self.verify(evidence(), enabled_ids={IDS["AE"]})
+
+    def test_serving_requires_expected_parent_state_even_for_inactive_criteria(self):
+        rows = [row(country, day, n, parent_status="ENABLED")
+                for country in ("AE", "IN") for n, day in enumerate(DAYS, 1)]
+        removed = row("AE", "Monday", 8, status="REMOVED", parent_status="ENABLED")
+        removed["campaignCriterion"]["adSchedule"]["endHour"] = 20
+        paused = row("DE", "Sunday", 1, status="PAUSED")
+        enabled_ids = {IDS["AE"], IDS["IN"]}
+        capture = evidence(*rows, removed, paused, serving=True)
+        result = self.verify(capture, enabled_ids=enabled_ids)
+        self.assertEqual({country for country, state in result.items() if state == "EXACT_WEEK_MATCHED"},
+                         {"AE", "IN"})
+        self.assertEqual(result["DE"], "NO_ENABLED_SCHEDULE_ROWS")
+        for index, parent_status in ((0, "PAUSED"), (-1, "ENABLED"), (-1, "REMOVED")):
+            with self.subTest(index=index, parent_status=parent_status), self.assertRaises(ValueError):
+                wrong = deepcopy(capture)
+                wrong["pages"]["schedule"][0]["response"]["results"][index]["campaign"]["status"] = parent_status
+                self.verify(wrong, enabled_ids=enabled_ids)
+
+    def test_serving_inactive_criteria_do_not_fill_an_authored_slot(self):
+        for status in ("PAUSED", "REMOVED"):
+            with self.subTest(status=status):
+                rows = [row("AE", day, n, parent_status="ENABLED") for n, day in enumerate(DAYS, 1)]
+                rows[0]["campaignCriterion"]["status"] = status
+                result = self.verify(evidence(*rows, serving=True), enabled_ids={IDS["AE"]})
+                self.assertEqual(result["AE"], "WEEKLY_DETAIL_DIFFERS")
