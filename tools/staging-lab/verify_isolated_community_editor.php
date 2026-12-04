@@ -131,18 +131,21 @@ function readGlobalDrafts(array $manifest, string $directory): array {
     return $drafts;
 }
 
-function readServiceDrafts(array $manifest, string $directory): array {
+function readServiceDrafts(array $manifest, string $directory, bool $hub): array {
     $previewPin = '1ca75ad714a21e5e0e6d9c5fd2f2d9363257e475289456c4681470b04a6df9c9';
-    $rosterPin = '5f2bbb785cbe112f16ea58c120e8518e96e697834c9e435b4b5ce7c45fcfcdd8';
+    $rosterPin = $hub ? '95dfc0e9d22912436b2b981fb7c7a8c5aab2b33b32a33d48da88d73aca7d2206' :
+        '5f2bbb785cbe112f16ea58c120e8518e96e697834c9e435b4b5ce7c45fcfcdd8';
+    $services = $hub ? ['hub'] : ['let', 'rent', 'resale', 'sell'];
     verify(count($manifest) === 3 && ($manifest['source_manifest_sha256'] ?? null) === $previewPin &&
-        is_array($manifest['drafts'] ?? null) && array_is_list($manifest['drafts']) && count($manifest['drafts']) === 276,
+        is_array($manifest['drafts'] ?? null) && array_is_list($manifest['drafts']) &&
+        count($manifest['drafts']) === ($hub ? 69 : 276),
         'Unexpected held service preview scope.');
     $drafts = [];
     foreach ($manifest['drafts'] as $index => $row) {
-        verify(is_array($row) && count($row) === 9, 'Invalid held service draft record.');
+        verify(is_array($row) && count($row) === ($hub ? 10 : 9), 'Invalid held service draft record.');
         $service = $row['service'] ?? '';
         $locale = $row['locale'] ?? '';
-        verify(in_array($service, ['let', 'rent', 'resale', 'sell'], true) &&
+        verify(in_array($service, $services, true) &&
             is_string($locale) && preg_match('/^[a-z]{2,3}(?:-[A-Z][a-z]{3})?-[A-Z]{2}$/D', $locale),
             'Invalid held service or locale.');
         $subject = "$service:$locale";
@@ -171,13 +174,39 @@ function readServiceDrafts(array $manifest, string $directory): array {
         $inner = substr($markup, strlen($root), -strlen('</div>'));
         $textOnly = preg_replace('~</?(?:div|p|h[1-6]|ul|ol|li|details|summary|strong|em|span|dl|dt|dd)>~', '', $inner);
         verify($textOnly !== null && trim($textOnly) !== '' && !str_contains($textOnly, '<') &&
-            simplexml_load_string($markup, SimpleXMLElement::class, LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING) instanceof SimpleXMLElement,
+            ($xml = simplexml_load_string($markup, SimpleXMLElement::class, LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING)) instanceof SimpleXMLElement,
             'Unexpected active or malformed held service markup.');
+        if ($hub) {
+            verifyHubNavigation($row['navigation'] ?? null, $locale, $title, $xml);
+        }
         $drafts[$subject] = ['route' => "/$slug/", 'body' => $body, 'title' => $title, 'date' => $date,
             'locale' => $locale, 'body_sha256' => $row['editor_body_sha256'], 'links' => [], 'stage_ctas' => 0];
     }
     verify(hash('sha256', implode("\n", array_keys($drafts))) === $rosterPin, 'Held service draft roster changed.');
     return $drafts;
+}
+
+function verifyHubNavigation($navigation, string $locale, string $title, SimpleXMLElement $xml): void {
+    $children = iterator_to_array($xml->children(), false);
+    verify(is_array($navigation) && array_is_list($navigation) && count($navigation) === 5 &&
+        count($children) === 3 && trim((string) $xml) === '', 'Expected one held hub heading, intro and navigation list.');
+    [$heading, $intro, $list] = $children;
+    verify($heading->getName() === 'h2' && count($heading) === 0 && (string) $heading === $title &&
+        $intro->getName() === 'p' && count($intro) === 0 && trim((string) $intro) !== '' &&
+        $list->getName() === 'ul' && count($list) === 5 && trim((string) $list) === '', 'Unexpected held hub copy.');
+
+    $labels = iterator_to_array($list->children(), false);
+    $suffix = strtolower($locale);
+    foreach (['off-plan', 'resale', 'rent', 'sell', 'let'] as $index => $role) {
+        $slug = $role === 'off-plan' ? 'off-plan' : "property-$role";
+        $row = $navigation[$index];
+        $label = $labels[$index];
+        verify(is_array($row) && count($row) === 2 && ($row['service'] ?? null) === $role &&
+            ($row['path'] ?? null) === "/$slug-dubai-$suffix/" &&
+            $label->getName() === 'li' && trim((string) $label) === '' && count($label) === 1 &&
+            isset($label->span) && count($label->span->children()) === 0 && trim((string) $label->span) !== '',
+            'Unexpected held hub navigation path or inert label.');
+    }
 }
 
 function scopeBody(string $root, string $relative, string $pin): string {
@@ -215,11 +244,13 @@ if ($mode === 'wxr-export') {
     exact($argv[10], 'd1b4d5c516351a5433fd98a58e1ff965c7822048d63de38840b6c7c506f422a6');
 }
 $manifest = json_decode(exact($manifestFile, $manifestPin), true, 20, JSON_THROW_ON_ERROR);
+$hubReview = ($manifest['schema'] ?? null) === 'bsre.hub.editor-review-packet.v1';
 $service = ($manifest['schema'] ?? null) === 'bsre.service.editor-review-packet.v1';
+$localizedHeld = $service || $hubReview;
 $global = ($manifest['schema'] ?? null) === 'bsre.offplan.global-editor-review-packet.v1';
 $regional = ($manifest['schema'] ?? null) === 'bsre.offplan.native-editor-review-packet.v1';
-$topLevel = $service || $global || $regional;
-$metaKey = $service ? 'bsre_review_service_locale' : ($topLevel ? 'bsre_review_locale' : 'bsre_brief_id');
+$topLevel = $localizedHeld || $global || $regional;
+$metaKey = $localizedHeld ? 'bsre_review_service_locale' : ($topLevel ? 'bsre_review_locale' : 'bsre_brief_id');
 verify($topLevel || (is_array($manifest) && count($manifest) === 2 &&
     ($manifest['schema'] ?? null) === 'bsre-isolated-guide-editor-v1' &&
     is_array($manifest['subjects'] ?? null) && count($manifest['subjects']) > 0 &&
@@ -230,7 +261,7 @@ $allowedPublishers = ['nshama.ae', 'nshamacommunity.ae', 'rta.ae'];
 $routes = [];
 $manifestDir = dirname(realpath($manifestFile));
 $guides = match (true) {
-    $service => readServiceDrafts($manifest, $manifestDir),
+    $localizedHeld => readServiceDrafts($manifest, $manifestDir, $hubReview),
     $global => readGlobalDrafts($manifest, $manifestDir),
     $regional => readRegionalDrafts($manifest, $manifestDir),
     default => [],
@@ -348,7 +379,7 @@ if ($topLevel) {
     $uae = insertDraft('off-plan', $hub->ID, '<p>Unrelated UAE fixture.</p>');
     $controls += [$notice->ID => $notice, $hub->ID => $hub, $uae->ID => $uae];
 }
-if ($service) {
+if ($localizedHeld) {
     foreach (['resale', 'rent', 'sell', 'let'] as $role) {
         $canonical = insertDraft($role, $hub->ID, '<p>Existing service enquiry fixture.</p>');
         $controls[$canonical->ID] = $canonical;
@@ -416,7 +447,7 @@ foreach ($guides as $guideId => $row) {
     setup_postdata($post);
     $markup = apply_filters('the_content', $post->post_content);
     verify(trim($markup) !== '', 'Stored guide rendered empty.');
-    if ($global || $service) {
+    if ($global || $localizedHeld) {
         $locale = $row['locale'] ?? $guideId;
         $localeMarkup = new WP_HTML_Tag_Processor($markup);
         verify($localeMarkup->next_tag('DIV') && $localeMarkup->get_attribute('lang') === $locale &&
@@ -429,9 +460,13 @@ foreach ($guides as $guideId => $row) {
         $links[] = $html->get_attribute('href');
     }
     verify($links === $row['links'], 'Rendered guide links differ from exact reviewed hrefs.');
+    if ($hubReview) {
+        $formMarkup = new WP_HTML_Tag_Processor($markup);
+        verify(!$formMarkup->next_tag('FORM'), 'Held hub rendered an enquiry form.');
+    }
     $anonymous = new WP_Query(['pagename' => trim($row['route'], '/')]);
     verify(!$anonymous->have_posts() && !is_user_logged_in(), 'Anonymous query exposed a local draft.');
-    if ($service) {
+    if ($localizedHeld) {
         $previousQuery = $wp_query;
         $wp_query = $anonymous;
         http_response_code(200);
@@ -483,6 +518,7 @@ verify(count($owned) === count($guides) && $retained === $expectedRetained &&
 
 echo json_encode([
     'status' => match (true) {
+        $hubReview => 'MATCHED_ISOLATED_HUB_DRAFTS_AND_ROLLBACK',
         $service => 'MATCHED_ISOLATED_SERVICE_DRAFTS_AND_ROLLBACK',
         $global => 'MATCHED_ISOLATED_GLOBAL_OFFPLAN_DRAFTS_AND_ROLLBACK',
         $regional => 'MATCHED_ISOLATED_OFFPLAN_DRAFTS_AND_ROLLBACK',
@@ -491,7 +527,7 @@ echo json_encode([
     'mode' => $mode, 'wxr_sha256' => $archiveHash,
     'manifest_sha256' => $manifestPin, 'wordpress' => $wp_version, 'php' => PHP_VERSION,
     'stored_drafts' => count($subjects), 'anonymous_query_exclusions' => count($subjects),
-    ...($service ? ['anonymous_404_responses' => count($subjects)] : []),
+    ...($localizedHeld ? ['anonymous_404_responses' => count($subjects)] : []),
     'published_fixture_pages' => count($visible), 'restored_empty_guide_routes' => count($owned),
     'retained_fixture_controls' => count($retained),
     'rendered_links' => array_sum(array_column($subjects, 'rendered_links')),
