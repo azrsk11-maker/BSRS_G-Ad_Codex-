@@ -1,3 +1,9 @@
+## Receiver opening queue and quota observation · 4 December 2026
+
+The [opening-window diagnostic](../tools/offplan-lead-first/receiver-quota/inspect.gs) records the configured workbook fingerprint, remaining MailApp recipient slots and aggregate queue states in one timestamped observation. It reads only the existing status, attempt count and next-attempt columns around one quota call. It withholds queue counts when the two projections differ. The original quota-only diagnostic retains its existing output.
+
+The focused tests exercised the exact Version 2 receiver fixture, with zero writes, sends, locks or network requests. Cases cover opening carry-in, future and malformed schedules, changed projections, wrong recipient, invalid quota and sanitized provider errors. Authentic opening capacity still requires an authorized Marketing execution and independently matched genuine delivery and staff timing. [Observation procedure](../tools/offplan-lead-first/README.md#read-the-receiver-recipient-quota)
+
 ## Receiver shift evidence replay · 3 December 2026
 
 The daily replay checks the original pinned 2 December Apps Script run list, Marketing queue status and sender timing projections against the same staffed Dubai shift. It recomputed 108 completed runs, an upper bound of 540 attempts, no shift acceptances or sends, and 13 retained sender-side SENT states. Both local replays produced identical bytes. A changed source digest held. The original scope contains no opening carry-in, quota or inbox receipt, so 345-enquiry capacity remains unverified. No live read or write was needed for the replay. [Replay procedure](../tools/offplan-lead-first/README.md#replay-a-receiver-shift-for-capacity-review)
