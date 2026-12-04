@@ -2,7 +2,7 @@
 import {createHash} from 'node:crypto';
 import {parseStrictJSON} from '../evidence-json.mjs';
 import {reconcileCollectionPostings} from './collection-postings.mjs';
-import {closeCohort, CohortEvidenceError, reconcileClosingLedger} from './monthly-closing-ledger.mjs';
+import {closeCohort, CohortEvidenceError, reconcileClosingLedger} from './closing-ledger.mjs';
 import {reportDubaiMonth, reportInstantMicros} from './report.mjs';
 import {matchCollectionSettlementPostings} from './weekly-settlement.mjs';
 

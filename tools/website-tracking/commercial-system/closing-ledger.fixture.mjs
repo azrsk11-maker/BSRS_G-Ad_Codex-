@@ -11,7 +11,8 @@ export function reviewedClosingFixture(rows, review) {
   return {ledgerBytes, reviewBytes, approvedReviewSha256: digest(reviewBytes)};
 }
 
-export function closingLedgerFixture({from, to, transactions}, {asOf, reviewedAt, expires}) {
+export function closingLedgerFixture({from, to, transactions},
+  {asOf, reviewedAt, expires, schema = 'bsre-monthly-closing-ledger-review-v1'}) {
   const bounds = [reportInstantMicros(from), reportInstantMicros(to)];
   const rows = transactions.filter(row => {
     const instant = reportInstantMicros(row.closed_at);
@@ -25,7 +26,7 @@ export function closingLedgerFixture({from, to, transactions}, {asOf, reviewedAt
       occurred_at_utc: instant, recorded_at_utc: instant, is_test: false, adjusts_outcome_id: null};
   });
   return reviewedClosingFixture(rows, {
-    schema: 'bsre-monthly-closing-ledger-review-v1',
+    schema,
     approval_ref: 'fixture-close-ledger-approval', source_ref: 'fixture-authorized-closure-register',
     complete: true, coverage_from_utc: from, coverage_to_utc: to, evidence_as_of_utc: asOf,
     reviewed_at_utc: reviewedAt, valid_until_utc: expires,

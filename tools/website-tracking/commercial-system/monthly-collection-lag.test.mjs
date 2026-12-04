@@ -4,7 +4,7 @@ import {createHash} from 'node:crypto';
 import test from 'node:test';
 import {financeFixture, reconcileFixture} from './collection-postings.fixture.mjs';
 import {collectionPostingCrosswalkHash} from './collection-postings.mjs';
-import {closingLedgerFixture, reviewedClosingFixture} from './monthly-closing-ledger.fixture.mjs';
+import {closingLedgerFixture, reviewedClosingFixture} from './closing-ledger.fixture.mjs';
 import {monthlyCollectionLag} from './monthly-collection-lag.mjs';
 import {segmentFinanceInputHash} from './segments.mjs';
 

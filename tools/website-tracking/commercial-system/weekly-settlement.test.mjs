@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import test from 'node:test';
+import {closingLedgerFixture, reviewedClosingFixture} from './closing-ledger.fixture.mjs';
 import {crosswalkFixture, financeFixture, policy, reconcileFixture} from './collection-postings.fixture.mjs';
 import {collectionPostingCrosswalkHash} from './collection-postings.mjs';
 import {segmentFinanceInputHash} from './segments.mjs';
@@ -56,6 +57,25 @@ function settlement(input, rows, fields = {}) {
   return {reviewBytes, approvedReviewSha256: sha256(reviewBytes), evidenceBytes};
 }
 
+function closingPacket(input) {
+  return closingLedgerFixture(input, {
+    schema: 'bsre-weekly-closing-ledger-review-v1', asOf: '2026-11-09T13:00:00Z',
+    reviewedAt: '2026-11-09T18:00:00Z', expires: '2026-12-01T20:00:00Z',
+  });
+}
+
+function withUnpaidClose() {
+  const {input, options, evidence} = prepared();
+  input.transactions[1].closed_at = '2026-11-01T00:00:00+04:00';
+  input.transactions.push({...input.transactions[1], transaction_ref: 'fixture-next-week-close', closed_at: to});
+  input.qualifications.push({record_id: 'fixture-qualified-record', person_ref: 'fixture-private-person',
+    qualified_at: from, campaign_key: 'BSRE-C0001', source_class: 'ads', first_ever_confirmed: true,
+    verified: true, history_verified: true, source_ref: 'fixture-qualified-source'});
+  const postingCrosswalk = crosswalkFixture(input);
+  return {input, options: {...options, postingCrosswalk, approvedPostingCrosswalkHash: collectionPostingCrosswalkHash(postingCrosswalk),
+    settlement: settlement(input, evidence)}};
+}
+
 function assertBlocked(result) {
   assert.equal(result.status, 'BLOCKED');
   assert.ok(result.blockers.includes('WEEKLY_COLLECTION_SETTLEMENT_REQUIRED'));
@@ -87,6 +107,98 @@ test('the explicit strict entry point requires settlement proof even for a valid
   assert.equal(legacy.status, 'CALCULATED_OFFLINE_NOT_RECONCILED_WITH_PROVIDER');
   assert.ok(!Object.hasOwn(legacy, 'collection_settlement'));
   assertBlocked(await weeklyCommercialReportWithSettlement(input, policy, options));
+});
+
+test('strict weekly cash stays available while an unreviewed contractual close count holds', async () => {
+  const {input, options, evidence} = prepared();
+  const result = await weeklyCommercialReportWithSettlement(input, policy, {
+    ...options, settlement: settlement(input, evidence),
+  });
+  assert.equal(result.collection_settlement.status, 'MATCHED_REVIEWED_SETTLEMENT');
+  assert.equal(result.totals.transactions_closed_in_window, null);
+  assert.equal(result.transaction_close.status, 'HOLD');
+  assert.equal(result.totals.collected_net_revenue_minor, 186000);
+  assert.equal(result.totals.transactions_with_cash_receipts_in_window, 1);
+  assert.ok(result.campaigns.every(row => row.allocated_transaction_weight_in_window_ppm === null));
+});
+
+test('strict reporting keeps an approved unpaid close separate from a prior close with current cash', async () => {
+  const {input, options} = withUnpaidClose();
+  const packet = closingPacket(input);
+  const [close] = JSON.parse(packet.ledgerBytes);
+  close.recorded_at_utc = '2026-11-09T13:00:00Z';
+  const testClose = {...close, outcome_id: '00000000-0000-4000-8000-000000000009',
+    transaction_ref: 'fixture-test-only-close', source_evidence_ref: 'fixture-test-only-evidence', is_test: true};
+  const closingLedger = reviewedClosingFixture([close, {...close}, testClose], JSON.parse(packet.reviewBytes));
+  const result = await weeklyCommercialReportWithSettlement(input, policy, {...options, closingLedger});
+
+  assert.equal(result.transaction_close.status, 'MATCHED_REVIEWED_CLOSINGS');
+  assert.equal(result.transaction_close.evidence_as_of_utc, result.collection_settlement.evidence_as_of_utc);
+  assert.equal(result.totals.transactions_closed_in_window, 1);
+  assert.equal(result.totals.transactions_with_cash_receipts_in_window, 1);
+  assert.equal(result.totals.first_ever_qualified_people, 1);
+  assert.equal(result.totals.collected_net_revenue_minor, 186000);
+  assert.equal(result.campaigns.find(row => row.campaign_key === 'OTHER_SOURCE').allocated_transaction_weight_in_window_ppm, 1000000);
+  assert.ok(!JSON.stringify(result).includes(close.source_evidence_ref));
+  assert.ok(!JSON.stringify(result).includes(close.outcome_id));
+});
+
+test('a complete reviewed empty week can report zero closes alongside prior-transaction cash', async () => {
+  const {input, options, evidence} = prepared();
+  const result = await weeklyCommercialReportWithSettlement(input, policy, {
+    ...options, settlement: settlement(input, evidence), closingLedger: closingPacket(input),
+  });
+  assert.equal(result.transaction_close.status, 'MATCHED_REVIEWED_CLOSINGS');
+  assert.equal(result.totals.transactions_closed_in_window, 0);
+  assert.equal(result.totals.transactions_with_cash_receipts_in_window, 1);
+  assert.equal(result.totals.collected_net_revenue_minor, 186000);
+});
+
+test('strict weekly close holds for wrong scope, cutoff, cohort or authority while collecting cash', async t => {
+  const {input, options} = withUnpaidClose();
+  const packet = closingPacket(input);
+  const [row] = JSON.parse(packet.ledgerBytes);
+  const review = JSON.parse(packet.reviewBytes);
+  const cases = [
+    ['monthly schema', reviewedClosingFixture([row], {...review, schema: 'bsre-monthly-closing-ledger-review-v1'})],
+    ['wrong week', reviewedClosingFixture([row], {...review, coverage_to_utc: '2026-11-08T20:00:00Z'})],
+    ['different cutoff', reviewedClosingFixture([row], {...review, evidence_as_of_utc: '2026-11-09T13:00:00.000001Z'})],
+    ['late recording', reviewedClosingFixture([{...row, recorded_at_utc: '2026-11-09T13:00:00.000001Z'}], review)],
+    ['same-count different close', reviewedClosingFixture([{...row, transaction_ref: 'fixture-unmatched-close'}], review)],
+    ['missing approval', {...packet, approvedReviewSha256: undefined}],
+  ];
+  for (const [label, closingLedger] of cases) {
+    await t.test(label, async () => {
+      const result = await weeklyCommercialReportWithSettlement(input, policy, {...options, closingLedger});
+      assert.equal(result.transaction_close.status, 'HOLD');
+      assert.equal(result.totals.transactions_closed_in_window, null);
+      assert.equal(result.totals.transactions_with_cash_receipts_in_window, 1);
+      assert.equal(result.totals.first_ever_qualified_people, 1);
+      assert.equal(result.totals.collected_net_revenue_minor, 186000);
+    });
+  }
+});
+
+test('reusing an immutable ID in an approved mandate and close holds both outcomes without holding cash', async () => {
+  const {input, options} = withUnpaidClose();
+  const closingLedger = closingPacket(input);
+  const [close] = JSON.parse(closingLedger.ledgerBytes);
+  const ledgerBytes = json([{outcome_id: close.outcome_id, stage: 'mandate_signed', source_kind: 'authorized_ledger',
+    source_evidence_ref: 'fixture-mandate-proof', occurred_at_utc: from, recorded_at_utc: from,
+    is_test: false, adjusts_outcome_id: null}]);
+  const mandateReview = JSON.parse(closingLedger.reviewBytes);
+  mandateReview.schema = 'bsre-weekly-mandate-offer-review-v1';
+  mandateReview.scope = 'business';
+  mandateReview.ledger_sha256 = sha256(ledgerBytes);
+  const reviewBytes = json(mandateReview);
+  const result = await weeklyCommercialReportWithSettlement(input, policy, {
+    ...options, closingLedger, mandatesAndOffers: {ledgerBytes, reviewBytes, approvedReviewSha256: sha256(reviewBytes)},
+  });
+  assert.equal(result.transaction_close.hold, 'WEEKLY_OUTCOME_ID_CONFLICT');
+  assert.equal(result.weekly_mandates_and_offers.hold, 'WEEKLY_OUTCOME_ID_CONFLICT');
+  assert.equal(result.totals.transactions_closed_in_window, null);
+  assert.equal(result.totals.collected_net_revenue_minor, 186000);
+  assert.ok(!JSON.stringify(result).includes(close.outcome_id));
 });
 
 test('holds a payable-only projection that the legacy calculation counted as collected cash', async () => {

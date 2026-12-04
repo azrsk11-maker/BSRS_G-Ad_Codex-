@@ -1,3 +1,7 @@
+## Authorized weekly contractual closes · 4 December 2026
+
+The strict weekly settlement entry point now matches contractual closes to a separately approved ledger for the exact Dubai week and Finance cutoff. Missing proof holds close counts and weights while verified cash and independent outcomes remain available. An outcome ID reused across closure and another reviewed stage holds the affected sections. Local tests reproduce the former numeric close output and verify prior-close installments, unpaid closes, boundary timing, empty coverage and private aggregates. Actual source approvals remain open under decision #3. [Weekly finance contract](../tools/website-tracking/commercial-system/README.md#weekly-commission-settlement-review)
+
 ## Authorized contribution close counts · 4 December 2026
 
 The monthly contribution report now matches its own contractual closing ledger against the exact Finance cohort and settlement cutoff. Missing or mismatched proof suppresses the close count and allocated close weights. Settled cash and geography still calculate from independently approved Finance data. The owner report signals partial evidence and preserves the independent collection-lag and payback results. Actual Finance and closing-ledger approvals remain open under decision #3. [Closing evidence contract](../tools/website-tracking/commercial-system/README.md#monthly-time-to-first-settled-commission)

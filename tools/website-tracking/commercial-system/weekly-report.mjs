@@ -1,6 +1,7 @@
 /** Offline composition for one complete Dubai trading week. */
 import {createHash} from 'node:crypto';
 import {parseStrictJSON} from '../evidence-json.mjs';
+import {assessWeeklyClosingLedger, withClosingEvidence} from './closing-ledger.mjs';
 import {reconcileCollectionPostings} from './collection-postings.mjs';
 import {
   commercialReport,
@@ -67,26 +68,32 @@ function holdOutcomeConflict(section) {
   return {...section, status: 'UNKNOWN', hold: 'WEEKLY_OUTCOME_ID_CONFLICT', metrics, evidence: null};
 }
 
-function attachOutcomes(base, postingCounts, {viewingOptions, mandateOptions, enquiryOptions} = {}) {
+function overlap(left, right) {
+  if (left && right) {
+    for (const id of left) if (right.has(id)) return true;
+  }
+  return false;
+}
+
+function attachOutcomes(base, postingCounts, {viewingOptions, mandateOptions, enquiryOptions} = {}, closings) {
   // Each composer supplies IDs only after completing validation of its business extract.
   let viewingIds;
-  let conflict = false;
+  let mandateIds;
   const withViewings = withWeeklyViewingReport({...base, collection_posting_counts: postingCounts}, viewingOptions,
     ids => { viewingIds = new Set(ids); });
   const joined = withWeeklyMandateOfferReport(withViewings, mandateOptions, ids => {
-    if (viewingIds === undefined) return;
-    for (const id of ids) {
-      if (viewingIds.has(id)) {
-        conflict = true;
-        break;
-      }
-    }
+    if (viewingIds || closings?.ids) mandateIds = new Set(ids);
   });
-  if (conflict) {
-    joined.weekly_viewings = holdOutcomeConflict(joined.weekly_viewings);
-    joined.weekly_mandates_and_offers = holdOutcomeConflict(joined.weekly_mandates_and_offers);
-  }
-  return enquiryOptions === undefined ? joined : withWeeklyEnquiryReport(joined, enquiryOptions);
+  const viewingMandateConflict = overlap(viewingIds, mandateIds);
+  const viewingCloseConflict = overlap(viewingIds, closings?.ids);
+  const mandateCloseConflict = overlap(mandateIds, closings?.ids);
+  if (viewingMandateConflict || viewingCloseConflict) joined.weekly_viewings = holdOutcomeConflict(joined.weekly_viewings);
+  if (viewingMandateConflict || mandateCloseConflict) joined.weekly_mandates_and_offers = holdOutcomeConflict(joined.weekly_mandates_and_offers);
+  const report = enquiryOptions === undefined ? joined : withWeeklyEnquiryReport(joined, enquiryOptions);
+  if (!closings) return report;
+  const proof = viewingCloseConflict || mandateCloseConflict
+    ? {status: 'HOLD', count: null, hold: 'WEEKLY_OUTCOME_ID_CONFLICT'} : closings.proof;
+  return withClosingEvidence(report, proof);
 }
 
 function held(reason, reportEnquiries) {
@@ -113,8 +120,7 @@ function snapshotFinance(input) {
   return snapshot;
 }
 
-/** The trusted caller supplies only approved private projections and independent review hashes. */
-export async function weeklyCommercialReport(input, policy, options = {}) {
+async function reportWeek(input, policy, options, strict) {
   options ??= {};
   const {now_utc, history, classification} = options;
   const reportEnquiries = options.enquiries !== undefined;
@@ -135,17 +141,26 @@ export async function weeklyCommercialReport(input, policy, options = {}) {
     return {...held('WEEKLY_COLLECTION_SETTLEMENT_REQUIRED', reportEnquiries), collection_settlement: settlement};
   }
   try {
+    let closingIds;
+    const closingProof = strict ? assessWeeklyClosingLedger(postings.input, options.closingLedger, now_utc,
+      settlement.evidence_as_of_utc, ids => { closingIds = new Set(ids); }) : null;
     const evidence = outcomeInputs(options, now_utc);
     const calculationOptions = {now_utc, history: structuredClone(history), classification: structuredClone(classification)};
     const base = await calculate(snapshotFinance(postings.input), structuredClone(policy), calculationOptions);
-    const report = attachOutcomes(base, base.status === 'BLOCKED' ? null : postings.counts, evidence);
+    const report = attachOutcomes(base, base.status === 'BLOCKED' ? null : postings.counts, evidence,
+      closingProof === null ? undefined : {proof: closingProof, ids: closingIds});
     return settlement === null ? report : {...report, collection_settlement: settlement};
   } catch {
     return held('WEEKLY_FINANCE_INPUT_INVALID', reportEnquiries);
   }
 }
 
-/** Require the independently approved settlement extract for actual Finance reporting. */
+/** Historical report replay with its original Finance projection behavior. */
+export function weeklyCommercialReport(input, policy, options = {}) {
+  return reportWeek(input, policy, options, false);
+}
+
+/** Verify actual weekly cash and hold closes without a separate authorized close extract. */
 export function weeklyCommercialReportWithSettlement(input, policy, options = {}) {
-  return weeklyCommercialReport(input, policy, {...options, settlement: options?.settlement ?? null});
+  return reportWeek(input, policy, {...options, settlement: options?.settlement ?? null}, true);
 }
