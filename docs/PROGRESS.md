@@ -1,3 +1,7 @@
+## Integrated first-paid Ads review · 4 December 2026
+
+The group projector is now in the same checkout as the purchase keyword handoff, RSA review and serving evidence checks. The three preparation paths share one five-locale list. The integrated checkout can regenerate the exact held group packet that the keyword and ad review tools expect. Original native evidence, independent review and launch approval remain separate.
+
 ## Original serving schedule evidence · 4 December 2026
 
 Business postlaunch now replays the original serving schedule Search between verified Settings and the paid click. It checks advertiser time zone, parent status and every selected campaign's approved week from complete provider pages. Earlier paused schedule capture remains accepted in its existing role. An in-hours click alone could previously conceal a serving schedule change. The new checks evaluate evidence and preserve the existing launch approvals.

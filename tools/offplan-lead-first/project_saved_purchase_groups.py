@@ -11,12 +11,12 @@ from check_ads_settings_readback import require, unique_fields
 from check_native_paused_children import MAX_BYTES
 from check_offplan_ad_destinations import capture_time
 from check_paused_group_type_readback import OPERATOR_GATES, artifact, read_pinned, verify as verify_groups
+from project_first_paid_group_scope import PAID_LOCALES as FIRST_PAID_LOCALES
 from purchase_keyword_review import REVIEW_GROUPS
 
 
 FIRST_PAID_CSV_SHA256 = "dc2df002a8b0f0ab1b6ae10112cbacd98fb6ac6fcd052f79ccde8e9f1604f194"
 FIRST_PAID_SCOPE_SHA256 = "9598c0ddc443b70c1d227c90bf5ffacbd8e4b10a3a111b0b7b664b7b9d342a74"
-FIRST_PAID_LOCALES = REVIEW_GROUPS.keys() | {"de-DE", "en-TW"}
 SCOPE_FILE = "PURCHASE_GROUP_SCOPE.private.json"
 MANIFEST = "MANIFEST.json"
 
