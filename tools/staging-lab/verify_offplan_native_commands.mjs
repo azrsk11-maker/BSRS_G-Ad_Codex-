@@ -22,6 +22,15 @@ const assetPins = {
   'fr-FR/lead': 'e2c8f2e2f19b6f5cbb564acb1ed1598160f123b28ed4b1d1ac52137023332ab5',
   'zh-Hant-TW/lead': 'e816e2b98d6c0ac71c91d3d375a38373f77e84a8c1d40158623c306021bc8f02',
 };
+const joinedAssetPins = {
+  ...assetPins,
+  lead: 'bf131511b70a438d4b36517194bdab056c09c3ead87c8e3ddb6659e3fce78072',
+  'en-IN/lead': 'a38eca2b0440d850f59f8a84f19693f45f7b454b839e8d6d489f8e6cbc1be5d7',
+  'de-DE/lead': '322d1c9f3b26d4ead27dc331b2733cfa24d4fa6dd482ac3f91af2ff198993298',
+  'fr-FR/lead': 'c7f2fa412f7cf61dc571fa4214fd92ec1305db3a647eda62ba8aaa95866d92aa',
+  'zh-Hant-TW/lead': 'ca2432e8f73faeafdd25c6293113313ad135a68aa3d54bff9c629c4d899bd932',
+};
+const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
 const privacyKeys = ['allow_ad_personalization_signals', 'allow_google_signals', 'cookie_domain', 'cookie_expires',
   'cookie_flags', 'cookie_prefix', 'cookie_update', 'page_location', 'page_referrer', 'page_title', 'send_page_view'];
 const eventKeys = [...privacyKeys, 'send_to', 'transaction_id'].sort().join(',');
@@ -37,9 +46,9 @@ let diagnosticMode = 'input-validation';
 class CheckFailure extends Error {}
 function check(ok, label) { if (!ok) throw new CheckFailure(label); }
 const equal = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-function pinnedSource(plugin, name) {
+function pinnedSource(plugin, name, expected) {
   const bytes = readFileSync(join(plugin, 'assets', name + '.js'));
-  check(createHash('sha256').update(bytes).digest('hex') === assetPins[name], 'Reviewed asset digest mismatch');
+  check(createHash('sha256').update(bytes).digest('hex') === expected, 'Reviewed asset digest mismatch');
   return bytes.toString('utf8');
 }
 
@@ -63,7 +72,7 @@ function eventList() {
   };
 }
 
-function validateInput(row) {
+function validateInput(row, joinedAdmission) {
   const {path, paid, google, transport, initial, pending, grant, active, runtime, lease_status: leaseStatus} = row;
   const country = path !== CANONICAL && path !== INDIA;
   const base = country ? '/wp-json/bsre/v1/offplan-country' + path : '/wp-json/bsre/v1/';
@@ -73,10 +82,25 @@ function validateInput(row) {
     && (!country || transport.countryOffplanPath === path) && typeof initial?.csrf_token === 'string'
     && pending?.known === false && pending?.acknowledged === false && pending?.measurement_eligible === false
     && equal(pending, initial.measurement), 'Native page or initial consent differs');
-  check(row.request?.request_id && row.first?.event_id === 'evt_' + row.request.request_id
+  check(row.request?.request_id
     && row.request.role === 'off_plan' && row.request.landing_page === ORIGIN + CANONICAL
     && Number.isSafeInteger(row.request.started_at) && typeof row.request.name === 'string'
     && typeof row.request.phone === 'string' && typeof row.request.email === 'string', 'Missing original synthetic request binding');
+  if (joinedAdmission) {
+    const {request_id: requestId} = row.request;
+    const {lead_id: leadId, event_id: eventId} = row.first ?? {};
+    const {request_id: admittedId, admission: proof} = row.admission_response ?? {};
+    check(initial.retention_admission === 'ENFORCED' && uuid.test(requestId)
+      && admittedId === requestId && proof?.request_id === requestId
+      && Number.isSafeInteger(proof.issued_at) && proof.issued_at > 0,
+    'Native admission does not match request');
+    check(typeof leadId === 'string' && leadId.startsWith('BSRE-') && uuid.test(leadId.slice(5))
+      && typeof eventId === 'string' && eventId.startsWith('evt_') && uuid.test(eventId.slice(4))
+      && new Set([requestId, leadId.slice(5), eventId.slice(4)]).size === 3,
+    'Native receipt identifiers are not distinct UUIDs');
+  } else {
+    check(row.first?.event_id === 'evt_' + row.request.request_id, 'Missing original synthetic request binding');
+  }
   if (!paid) {
     check(grant == null && active == null && runtime == null && leaseStatus == null, 'Intake-only route has optional configuration');
   } else {
@@ -93,7 +117,10 @@ function validateInput(row) {
       && typeof row.bootstrap === 'string' && createHash('sha256').update(row.bootstrap).digest('hex') === bootstrapPin,
     'Native advertising grant or lease differs');
   }
-  for (const receipt of [row.first, row.retry ?? row.marked, ...(row.unmarked ? [row.unmarked] : [])]) {
+  const marked = row.retry ?? row.marked;
+  const receipts = [row.first, ...(!joinedAdmission || marked != null ? [marked] : []),
+    ...(row.unmarked ? [row.unmarked] : [])];
+  for (const receipt of receipts) {
     const eligible = receipt === row.first && paid;
     check(receipt?.accepted === true && typeof receipt.lead_id === 'string' && receipt.lead_id === row.first.lead_id
       && typeof receipt.event_id === 'string' && /^evt_[a-f0-9-]{36}$/.test(receipt.event_id)
@@ -105,10 +132,12 @@ function validateInput(row) {
   return {country, base};
 }
 
-async function replay(row, sources, receipt, repeatInSameRuntime) {
+async function replay(row, sources, receipt, repeatInSameRuntime, joinedAdmission) {
   const {path, paid, google, tracking, transport, initial, pending, active, runtime, request, lease_status: leaseStatus} = row;
   const country = Boolean(transport.countryOffplanPath);
-  const formRequest = receipt.event_id.slice(4);
+  const formRequest = request.request_id;
+  const admissionResponse = joinedAdmission ? row.admission_response : null;
+  const admissionEndpoint = transport.leadEndpoint.replace(/\/lead$/, '/admission');
   const location = new URL(ORIGIN + path + '?local-fixture=' + rawQueryMarker + '#local-fixture');
   const parentEvents = eventList(), childEvents = eventList();
   const frames = [], loaderStubs = [], localCalls = [];
@@ -156,9 +185,20 @@ async function replay(row, sources, receipt, repeatInSameRuntime) {
   const receiveLocal = (url, options) => {
     check(options.method === 'POST' && options.credentials === 'same-origin', 'Unexpected inert local method');
     const body = JSON.parse(options.body);
+    if (joinedAdmission && url === admissionEndpoint) {
+      check(submitting && equal(body, {}) && options.redirect === 'error' && options.cache === 'no-store'
+        && Object.keys(options.headers).sort().join(',') === 'Content-Type,X-BSRE-CSRF'
+        && options.headers['Content-Type'] === 'application/json' && options.headers['X-BSRE-CSRF'] === initial.csrf_token,
+      'Inert admission request is outside original scope');
+      localCalls.push('admission');
+      // Replay the native issuance instant instead of using the later VM/lease clock.
+      const date = new Date(admissionResponse.admission.issued_at * 1_000).toUTCString();
+      return {ok: true, headers: {get: key => key === 'Date' ? date : null}, json: async () => admissionResponse};
+    }
     if (paid && url === google.status_endpoint) {
       check(equal(body, {purpose: 'advertising', config_version: runtime.config_version, lease_token: runtime.lease_token}),
         'Inert lease request differs from native lease');
+      check(!joinedAdmission || !Object.hasOwn(options.headers, 'X-BSRE-Admission'), 'Admission proof reached runtime status');
       localCalls.push('status');
       return {ok: true, json: async () => leaseStatus};
     }
@@ -167,6 +207,11 @@ async function replay(row, sources, receipt, repeatInSameRuntime) {
       && options.headers['X-BSRE-CSRF'] === initial.csrf_token
       && options.headers['X-BSRE-Consent-Decision'] === (paid ? active.decision_version : 'none'),
     'Inert lead request does not match the exact native receipt scope');
+    if (joinedAdmission) {
+      check(options.redirect === 'error' && !Object.hasOwn(body, 'admission')
+        && options.headers['X-BSRE-Admission'] === JSON.stringify(admissionResponse.admission),
+      'Native admission proof was not bound to the lead header');
+    }
     const {campaign, attribution, ...formBody} = body;
     const {campaign: nativeCampaign, attribution: nativeAttribution, ...nativeBody} = request;
     const dataKeys = value => Object.keys(value).sort().join(',');
@@ -184,7 +229,8 @@ async function replay(row, sources, receipt, repeatInSameRuntime) {
     catch (error) { transportFault = error; throw error; }
   };
   const config = {endpoint: transport.leadEndpoint, csrfToken: initial.csrf_token, csrfHeader: 'X-BSRE-CSRF',
-    measurementEligible: !country && initial.measurement_eligible === true};
+    measurementEligible: !country && initial.measurement_eligible === true,
+    retentionAdmission: joinedAdmission && initial.retention_admission === 'ENFORCED'};
   const parentWindow = {
     location, BSREWordPress: transport, BSREGoogleConfig: google, BSRETrackingConfig: tracking, BSRELeadConfig: config,
     BSREConsentBridge: {
@@ -265,8 +311,13 @@ async function replay(row, sources, receipt, repeatInSameRuntime) {
       'Exact lead script did not accept the supplied native receipt');
   }
 
+  const expected = paid && receipt === row.first ? 1 : 0;
   await submit();
   if (repeatInSameRuntime) {
+    if (joinedAdmission) {
+      const beforeRepeat = Array.from(childWindow?.dataLayer ?? []).filter(command => command[0] === 'event');
+      check(beforeRepeat.length === expected, 'First native receipt produced an unexpected command count');
+    }
     form = newForm();
     attaching = true;
     parentWindow.BSRELead.init();
@@ -274,9 +325,12 @@ async function replay(row, sources, receipt, repeatInSameRuntime) {
     await submit();
   }
   check(localCalls.filter(call => call === 'lead').length === (repeatInSameRuntime ? 2 : 1), 'Unexpected inert lead call count');
+  if (joinedAdmission) {
+    const expectedCalls = repeatInSameRuntime ? ['admission', 'lead', 'admission', 'lead'] : ['admission', 'lead'];
+    check(equal(localCalls.filter(call => call !== 'status'), expectedCalls), 'Inert admission and lead calls were out of order');
+  }
   const commands = Array.from(childWindow?.dataLayer ?? [], row => row[0] ? Array.from(row) : row);
   const events = commands.filter(command => command[0] === 'event');
-  const expected = paid && receipt === row.first ? 1 : 0;
   check(events.length === expected && events.every(event => event[1] === 'conversion'), 'Unexpected inert event count or destination');
   if (paid) {
     const officialLocation = ORIGIN + (country ? path : CANONICAL);
@@ -297,39 +351,45 @@ async function replay(row, sources, receipt, repeatInSameRuntime) {
   } else {
     check(frames.length === 0 && loaderStubs.length === 0 && commands.length === 0, 'Intake-only route constructed an optional frame or command');
   }
-  const noTransactionField = JSON.stringify(commands, (key, value) => key === 'transaction_id' ? undefined : value);
+  const inspectedCommands = joinedAdmission ? JSON.stringify(commands)
+    : JSON.stringify(commands, (key, value) => key === 'transaction_id' ? undefined : value);
   const privateValues = [request.name, request.phone, request.email, request.property_details, rawQueryMarker, 'external.example.invalid', formRequest,
     receipt.lead_id, initial.csrf_token, initial.ad_choice_csrf_token, runtime?.lease_token, leaseStatus?.lease_token,
-    active?.decision_version].filter(Boolean);
-  check(privateValues.every(value => !noTransactionField.includes(value)), 'Inert commands carried private form, page, referrer or token data');
+    active?.decision_version, admissionResponse?.admission.signature, admissionResponse?.admission.session_hash,
+    admissionResponse?.receipt_recovery].filter(Boolean);
+  check(privateValues.every(value => !inspectedCommands.includes(value)), 'Inert commands carried private form, page, referrer or token data');
   check(commands.filter(row => row[0] === 'consent').every(row => row[2].analytics_storage === 'denied'
       && row[2].ad_personalization === 'denied'), 'An inert command granted Analytics or personalization');
   return {commands: events.length, loaders: loaderStubs.length};
 }
 
 try {
-  check(process.argv.length === 3, 'Pass the verified local plugin directory');
+  const joinedAdmission = process.argv[3] === '--joined-admission';
+  check(process.argv.length === (joinedAdmission ? 4 : 3), 'Pass the verified local plugin directory');
   const input = readFileSync(0, 'utf8');
   check(input.length > 0 && input.length < 256_000, 'Unexpected private native receipt input size');
   const rows = JSON.parse(input);
   check(Array.isArray(rows) && rows.length === profiles.size
     && new Set(rows.map(row => row.path)).size === profiles.size, 'Expected exactly eight distinct native cases');
-  const sources = Object.fromEntries(Object.keys(assetPins).map(name => [name, pinnedSource(process.argv[2], name)]));
+  const pins = joinedAdmission ? joinedAssetPins : assetPins;
+  const sources = Object.fromEntries(Object.entries(pins).map(([name, pin]) => [name, pinnedSource(process.argv[2], name, pin)]));
   const results = {};
   for (const row of rows) {
     diagnosticPath = profiles.has(row?.path) ? row.path : 'input';
     diagnosticMode = 'validate-native-evidence';
-    validateInput(row);
+    validateInput(row, joinedAdmission);
     diagnosticMode = 'first-and-same-runtime-repeat';
-    const first = await replay(row, sources, row.first, true);
+    const first = await replay(row, sources, row.first, true, joinedAdmission);
     diagnosticMode = 'fresh-marked-retry';
-    const freshRetry = await replay(row, sources, row.retry ?? row.marked, false);
+    const marked = row.retry ?? row.marked;
+    const freshRetry = marked == null ? null : await replay(row, sources, marked, false, joinedAdmission);
     diagnosticMode = 'fresh-unmarked-retry';
-    const freshUnmarked = row.unmarked ? await replay(row, sources, row.unmarked, false) : null;
+    const freshUnmarked = row.unmarked ? await replay(row, sources, row.unmarked, false, joinedAdmission) : null;
     results[row.path] = {paid: row.paid, ads_conversion_commands: first.commands, same_runtime_extra_commands: 0,
-      fresh_marked_retry_commands: freshRetry.commands, fresh_unmarked_retry_commands: freshUnmarked?.commands ?? 0,
+      fresh_marked_retry_commands: freshRetry?.commands ?? 0, fresh_unmarked_retry_commands: freshUnmarked?.commands ?? 0,
+      ...(joinedAdmission ? {fresh_marked_retry_tested: freshRetry !== null} : {}),
       fresh_unmarked_retry_tested: freshUnmarked !== null,
-      inert_loader_requests: first.loaders + freshRetry.loaders + (freshUnmarked?.loaders ?? 0),
+      inert_loader_requests: first.loaders + (freshRetry?.loaders ?? 0) + (freshUnmarked?.loaders ?? 0),
       analytics_commands: 0, private_fields_absent: true};
   }
   console.log(JSON.stringify({status: 'MATCHED_LOCAL_NATIVE_RECEIPT_COMMANDS', routes: results, provider_transmissions: 0}));
