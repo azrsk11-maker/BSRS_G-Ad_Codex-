@@ -19,7 +19,7 @@ from localized_privacy_evidence import LOCALIZED_PRIVACY_ROUTES, verify_localize
 from privacy_evidence_markup import verify_form_link, verify_notice
 from release_review_common import (
     GERMAN_ADVERTISING_ROUTE, R7_RELEASE, REGIONAL_ADVERTISING_POLICIES, STRICT_RELEASES,
-    WITHDRAWAL_REVIEW_RELEASE, regional_advertising_policy,
+    WITHDRAWAL_RELEASES, regional_advertising_policy,
 )
 from release_review_granted_transport import verify_original_grant
 
@@ -52,7 +52,7 @@ GERMAN_MEASUREMENT_DOCUMENTS = ("de_de_provider_configuration", "de_de_provider_
 
 
 def regional_measurement_documents(release):
-    if release == WITHDRAWAL_REVIEW_RELEASE:
+    if release in WITHDRAWAL_RELEASES:
         return {**REGIONAL_MEASUREMENT_DOCUMENTS, GERMAN_ADVERTISING_ROUTE: GERMAN_MEASUREMENT_DOCUMENTS}
     return REGIONAL_MEASUREMENT_DOCUMENTS
 
@@ -207,7 +207,7 @@ def _check_existing_route_receipt(receipt, selected, earliest, latest, release, 
             "Verify the exact phone pattern on each public route")
     public = receipt["public_routes"]
     paid_and_canonical = selected.keys() | {UAE}
-    allow_extra = WEBSITE_ONLY_PATHS if allow_website_only and release == WITHDRAWAL_REVIEW_RELEASE else set()
+    allow_extra = WEBSITE_ONLY_PATHS if allow_website_only and release in WITHDRAWAL_RELEASES else set()
     require(isinstance(public, dict) and paid_and_canonical <= public.keys() <= paid_and_canonical | allow_extra
             and all(type(value) is int and value > 0 for value in public.values())
             and len(set(public.values())) == len(public) and public[UAE] == CANONICAL_PAGE_ID
@@ -325,7 +325,7 @@ def _published_privacy(documents, pins, public, scope, earliest, latest, release
     approval = _document(documents, pins, "approved_privacy")
     data = _document(documents, pins, "published_privacy")
     common_fields = {"schema", "site_origin", "scope_sha256", "forward_archive_sha256"}
-    successor = release == WITHDRAWAL_REVIEW_RELEASE
+    successor = release in WITHDRAWAL_RELEASES
     native_fields = {"native_notice_readbacks"} if successor else set()
     approval_schema = WITHDRAWAL_PRIVACY_APPROVAL if successor else APPROVED_PRIVACY_SCHEMA
     public_schema = WITHDRAWAL_PRIVACY_SCHEMA if successor else PRIVACY_SCHEMA
@@ -592,7 +592,7 @@ def verify_measurement_evidence(documents, pins, ads, hosted, *, not_before, now
     public = hosted["public_routes"]
     website_only = hosted.get("website_only_routes", {})
     require(isinstance(website_only, dict) and not website_only.keys() & selected.keys()
-            and (not website_only or (release == WITHDRAWAL_REVIEW_RELEASE and website_only.keys() <= WEBSITE_ONLY_PATHS))
+            and (not website_only or (release in WITHDRAWAL_RELEASES and website_only.keys() <= WEBSITE_ONLY_PATHS))
             and public.keys() == selected.keys() | website_only.keys() | {UAE}
             and all(public[path] == page_id for path, page_id in website_only.items()),
             "Current matched hosted evidence is required before checking provider configuration")
@@ -635,7 +635,7 @@ def verify_measurement_evidence(documents, pins, ads, hosted, *, not_before, now
                 "hosted measurement observation")
         applicable = BROWSER_CHECKS
         notice = LOCALIZED_PRIVACY_ROUTES.get(path)
-        if path in website_only or (release == WITHDRAWAL_REVIEW_RELEASE and notice and notice.variant == "INTAKE_ONLY"):
+        if path in website_only or (release in WITHDRAWAL_RELEASES and notice and notice.variant == "INTAKE_ONLY"):
             require(row["withdrawal_retired_runtime"] is False, "An intake-only route has no Ads runtime to retire")
             applicable = BROWSER_CHECKS - {"withdrawal_retired_runtime"}
         if path in website_only:
@@ -662,7 +662,7 @@ def verify_measurement_evidence(documents, pins, ads, hosted, *, not_before, now
     for path in selected:
         row = checks["routes"][path]
         configuration = configured.get(path, {})
-        if release == WITHDRAWAL_REVIEW_RELEASE and not configuration:
+        if release in WITHDRAWAL_RELEASES and not configuration:
             require(row["granted_ads_transport"] is None, "Unsupported successor route must remain held")
             continue
         configured_at = _utc(configuration["observed_at_utc"]) if configuration else privacy_at

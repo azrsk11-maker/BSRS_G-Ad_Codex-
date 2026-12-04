@@ -16,6 +16,7 @@ import test_check_provider_receipt as provider_fixture
 
 PHONE_SCOPE = ("bsre.offplan.current-release-review.v2", "phone-pattern")
 WITHDRAWAL_SCOPE = ("bsre.offplan.current-release-review.v3", "german-withdrawal")
+JOINED_SCOPE = ("bsre.offplan.current-release-review.v4", checker.JOINED_RETRY_PROFILE)
 
 
 @contextmanager
@@ -288,6 +289,60 @@ class IndiaProviderTests(unittest.TestCase):
                 for profile, receipt in ((PHONE_SCOPE, hosted), (WITHDRAWAL_SCOPE, phone)):
                     wrong_pin, _ = self.packet(ads | {"hosted_route_receipt": receipt}, profile=profile)
                     self.providers.assert_held(checker.review(**(args | {"release_review_sha256": wrong_pin})))
+
+    def test_joined_india_uses_v4_and_matches_only_a_joined_paid_receipt(self):
+        release = checker.JOINED_RETRY_RELEASE
+        config = self.configuration()
+        config["wordpress"]["archive_sha256"] = release.forward_sha256
+        manifest_pin, binding = self.packet(profile=JOINED_SCOPE)
+        paid = self.paid(binding)
+        paid["receipt"]["archive_sha256"] = release.forward_sha256
+        args = self.inputs(manifest_pin, config=config, paid=paid) | {
+            "forward_version": release.forward_version, "release_profile": checker.JOINED_RETRY_PROFILE,
+        }
+        with fixed_now():
+            matched = checker.review(**args)
+            self.assertEqual(matched["status"], "MATCHED_GENUINE_PAID_RECEIPT_EVIDENCE")
+            self.assertFalse(matched["provider_independently_checked"])
+            self.assertFalse(matched["activation_authorized"])
+            self.providers.assert_held(checker.review(**(args | {"release_profile": None})))
+
+            paid["receipt"]["archive_sha256"] = checker.WITHDRAWAL_REVIEW_RELEASE.forward_sha256
+            crossed = self.inputs(manifest_pin, config=config, paid=paid) | {
+                "forward_version": release.forward_version, "release_profile": checker.JOINED_RETRY_PROFILE,
+            }
+            self.providers.assert_held(checker.review(**crossed), configured=True)
+            old_pin, _ = self.packet(profile=WITHDRAWAL_SCOPE)
+            self.providers.assert_held(checker.review(**(crossed | {"release_review_sha256": old_pin})))
+
+    def test_joined_german_prelaunch_requires_v4_and_exact_joined_hosted_archive(self):
+        with patch.object(sys, "path", [str(checker.LAUNCH.parent), *sys.path]):
+            from test_release_review_hosted import PHONE_RELEASE, fixture
+
+        release = checker.JOINED_RETRY_RELEASE
+        path = checker.GERMAN_ADVERTISING_ROUTE
+        site = checker.reviewed_scope()["url"].removesuffix("/enquire/off-plan/")
+        ads = self.synthetic_ads_evidence("DE")
+        paths = tuple(dict.fromkeys(row["final_url"].removeprefix(site) for row in ads["ads_destination_review"]["ads"]))
+        hosted = fixture(*paths, release=PHONE_RELEASE)[0]["hosted_route_receipt"]
+        hosted.update(native_capture_utc="2026-11-27 19:04:00 UTC", web_capture_utc="2026-11-27 19:05:00 UTC",
+                      forward_archive_sha256=release.forward_sha256, version=release.forward_version)
+        config = self.configuration()
+        config["wordpress"].update(url=site + path, page_id=hosted["public_routes"][path],
+                                   archive_sha256=release.forward_sha256,
+                                   country_notice_version=checker.regional_advertising_policy(path, release)[1])
+        manifest_pin, _ = self.packet(ads | {"hosted_route_receipt": hosted}, profile=JOINED_SCOPE)
+        args = self.inputs(manifest_pin, config=config) | {
+            "route": path, "forward_version": release.forward_version, "release_profile": checker.JOINED_RETRY_PROFILE,
+        }
+        with fixed_now():
+            matched = checker.review(**args)
+            self.providers.assert_held(matched, configured=True)
+            self.assertEqual(matched["route_path"], path)
+            self.providers.assert_held(checker.review(**(args | {"paid_sha256": "1" * 64})))
+            hosted["forward_archive_sha256"] = checker.WITHDRAWAL_REVIEW_RELEASE.forward_sha256
+            crossed_pin, _ = self.packet(ads | {"hosted_route_receipt": hosted}, profile=JOINED_SCOPE)
+            self.providers.assert_held(checker.review(**(args | {"release_review_sha256": crossed_pin})))
 
     def test_mixed_stage_scope_and_later_day_paid_receipt_remain_bound_to_india_ad(self):
         documents = self.synthetic_ads_evidence("AE", "IN")

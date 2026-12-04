@@ -191,6 +191,25 @@ class GrantedAdsHarTests(unittest.TestCase):
         self.assertFalse(result["provider_health_verified"])
         self.assertFalse(result["launch_authorized"])
 
+    def test_joined_profile_accepts_its_forward_and_holds_the_inverse_and_intake_only_routes(self):
+        release = check.JOINED_RETRY_RELEASE
+        self.assertEqual(release.forward_version, release.recovery_version)
+        for path in (DE, FR, TW, GERMAN_ADVERTISING_ROUTE):
+            with self.subTest(path=path):
+                har, descriptor, _, provider = regional_fixture(path, profile=check.JOINED_RETRY_PROFILE)
+                result = self.project(har, descriptor, **provider)
+                self.assertEqual(result["status"], "SYNTHETIC_FIXTURE_ONLY")
+                self.assertFalse(result["launch_authorized"])
+                self.assertEqual(result["network_fields"]["landing_url"], check.SITE + path)
+                with self.assertRaisesRegex(ValueError, "reviewed page, archive or advertising policy"):
+                    self.project(har, descriptor | {"profile": check.WITHDRAWAL_PROFILE}, **provider)
+                with patch.dict(provider["configuration"]["wordpress"], {"archive_sha256": release.recovery_sha256}):
+                    with self.assertRaisesRegex(ValueError, "reviewed page, archive or advertising policy"):
+                        self.project(har, descriptor, **provider)
+        for path in ("/off-plan-dubai-fr-fr/", "/off-plan-dubai-zh-hant-tw/"):
+            with self.subTest(path=path), self.assertRaisesRegex(ValueError, "reviewed regional route"):
+                check.reviewed_route(descriptor | {"landing_url": check.SITE + path})
+
     def test_german_and_intake_only_routes_remain_profile_scoped(self):
         _, descriptor, _, _ = regional_fixture(GERMAN_ADVERTISING_ROUTE, profile=check.WITHDRAWAL_PROFILE)
         for changes in (

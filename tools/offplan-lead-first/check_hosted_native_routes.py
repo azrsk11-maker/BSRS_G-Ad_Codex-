@@ -7,7 +7,6 @@ from io import BytesIO
 import json
 from pathlib import Path
 import re
-from urllib.parse import urlsplit
 from zipfile import BadZipFile, ZipFile
 
 from check_ads_settings_readback import pinned_capture, require
@@ -15,7 +14,9 @@ import check_native_draft_batch as batch
 import check_native_draft_readback as native
 from check_uae_activation_scope import timestamp
 from normalize_hosted_offplan_markup import CORRECTED_PHONE_PATTERN
-from release_review_common import PHONE_RELEASE, WITHDRAWAL_REVIEW_RELEASE
+from release_review_common import (
+    JOINED_RETRY_RELEASE, PHONE_RELEASE, STRICT_RELEASES, WITHDRAWAL_RELEASES, WITHDRAWAL_REVIEW_RELEASE,
+)
 
 
 SITE = native.SITE
@@ -29,6 +30,10 @@ OPTION_ROUTES = {
     "bsre_offplan_regional_intake_page_ids_v1": {f"/{slug}/" for slug in native.REGIONAL_SLUGS},
 }
 ASSETS = "/wp-content/plugins/bsre-enquiries/assets/"
+ASSET_URL = re.compile(re.escape(SITE + ASSETS)
+                       + r"(?P<name>(?:[A-Za-z0-9_-]+/)*[A-Za-z0-9_-]+\.(?:js|css))"
+                       + r"\?ver=(?P<version>[0-9]+\.[0-9]+\.[0-9]+)"
+                       + r"(?P<suffix>-admission-1(?:-recovery-1)?)?")
 REVIEW_SCHEMA = "bsre.offplan.hosted-route-review.v1"
 CAPTURE_SCHEMA = "bsre.offplan.anonymous-route-evidence.v1"
 PHONE_CAPTURE_SCHEMA = "bsre.offplan.anonymous-route-evidence.v2"
@@ -40,7 +45,8 @@ OBSERVATION = MARKUP | {"http_status", "final_url", "redirect_count", "body_sha2
 OTHER_GATES = {"publication_authorized": False, "editorial_approval_verified": False,
                "provider_acceptance_verified": False, "activation_ready": False}
 PHONE_FORWARD_VERSIONS = {release.forward_sha256: release.forward_version
-                          for release in (PHONE_RELEASE, WITHDRAWAL_REVIEW_RELEASE)}
+                          for release in STRICT_RELEASES}
+WITHDRAWAL_RECOVERY_HASHES = {release.recovery_sha256 for release in WITHDRAWAL_RELEASES}
 
 
 def digest(value):
@@ -48,13 +54,29 @@ def digest(value):
 
 
 def uses_phone_capture(archive_sha256, version=None):
-    require(archive_sha256 != WITHDRAWAL_REVIEW_RELEASE.recovery_sha256
+    # The joined inverse shares the forward version. Only the older 0.2.36 recovery has a reserved version.
+    require(archive_sha256 not in WITHDRAWAL_RECOVERY_HASHES
             and version != WITHDRAWAL_REVIEW_RELEASE.recovery_version,
             "Withdrawal recovery cannot be used as a forward archive")
     reviewed_version = PHONE_FORWARD_VERSIONS.get(archive_sha256)
     if version is not None and (reviewed_version is not None or version in PHONE_FORWARD_VERSIONS.values()):
         require(version == reviewed_version, "Phone forward version or archive differs")
     return reviewed_version is not None
+
+
+def reviewed_asset_name(url, archive_sha256, version=None):
+    match = ASSET_URL.fullmatch(url) if isinstance(url, str) else None
+    require(match is not None, "Review asset URL is outside the first-party allowlist")
+    asset, asset_version, suffix = match.group("name", "version", "suffix")
+    require(version is None or asset_version == version, "First-party asset origin or cache key differs")
+    uses_phone_capture(archive_sha256, asset_version)
+    allowed = {None}
+    if archive_sha256 == JOINED_RETRY_RELEASE.forward_sha256 and asset.rsplit("/", 1)[-1] in ("lead.js", "wordpress.js"):
+        allowed = {"-admission-1"}
+        if asset == "de-DE/lead.js":
+            allowed.add("-admission-1-recovery-1")
+    require(suffix in allowed, "First-party asset origin or cache key differs")
+    return asset
 
 
 def read_release_assets(raw, expected):
@@ -141,16 +163,13 @@ def verify_native(inventory, staged, selected, now, *, draft_scope=None, draft_s
     return ids, captured
 
 
-def route_assets(row, expected, archive_assets, version):
+def route_assets(row, expected, archive_assets, version, archive_sha256):
     require(isinstance(expected, list) and expected and all(isinstance(url, str) for url in expected)
             and len(expected) == len(set(expected)) and row["asset_urls"] == sorted(expected),
             "Declared first-party asset roster differs from the review")
     names = {}
     for url in expected:
-        parsed = urlsplit(url)
-        require(url.startswith(SITE + ASSETS) and not parsed.fragment and parsed.query == f"ver={version}",
-                "First-party asset origin or cache key differs")
-        name = parsed.path[len(ASSETS):]
+        name = reviewed_asset_name(url, archive_sha256, version)
         require(name in archive_assets, "First-party asset is absent from the forward archive")
         names[url] = name
     require({name.rsplit("/", 1)[-1] for name in names.values()} >= {"lead.js", "assets.css"},
@@ -219,7 +238,7 @@ def verify(inventory, staged, capture, review, version, archive_assets, archive_
                 and row["form_count"] == row["enabled_form_count"] == 1
                 and (row["context_path"], row["lead_path"]) == (base + "/context", base + "/lead"),
                 f"Published native form, canonical, language or intake endpoints differ for {path}")
-        route_assets(row, public[path], archive_assets, version)
+        route_assets(row, public[path], archive_assets, version, archive_sha256)
         if phone_release:
             verify_phone_field(row["phone_fields_by_form"], path)
     result = {"status": "HOSTED_ROUTE_IDENTITY_RECONCILED", "scope": "HOSTED_ROUTE_IDENTITY_ONLY",

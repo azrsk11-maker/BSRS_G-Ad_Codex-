@@ -16,6 +16,7 @@ from urllib.request import ProxyHandler
 
 import capture_published_offplan_privacy as capture
 from check_hosted_native_routes import OTHER_GATES
+from release_review_common import JOINED_RETRY_RELEASE, WITHDRAWAL_REVIEW_RELEASE
 from release_review_common import PHONE_RELEASE
 
 
@@ -63,9 +64,8 @@ class Opener:
         return Response(fields.pop("url", path), self.body, **fields)
 
 
-def documents():
+def documents(release=WITHDRAWAL_REVIEW_RELEASE):
     public = {capture.UAE: 26751, EN_DE: 32000, DE: 32001, FR: 32002, TW: 32003}
-    release = capture.WITHDRAWAL_REVIEW_RELEASE
     receipt = {
         "status": "HOSTED_ROUTE_IDENTITY_RECONCILED", "scope": "HOSTED_ROUTE_IDENTITY_ONLY",
         "forward_archive_sha256": release.forward_sha256, "version": release.forward_version,
@@ -108,6 +108,18 @@ class AnonymousPrivacyTests(TestCase):
 
     def collect(self, opener):
         return capture.collect(self.approval, "a" * 64, self.receipt, "b" * 64, opener)
+
+    def test_joined_capture_uses_matching_forward_digest_and_refuses_both_inverses(self):
+        self.approval, self.receipt = documents(JOINED_RETRY_RELEASE)
+        packet = self.collect(Opener())
+        self.assertEqual(packet["forward_archive_sha256"], JOINED_RETRY_RELEASE.forward_sha256)
+        for wrong in (JOINED_RETRY_RELEASE.recovery_sha256, WITHDRAWAL_REVIEW_RELEASE.forward_sha256):
+            with self.subTest(wrong=wrong):
+                opener = Opener()
+                self.receipt["forward_archive_sha256"] = wrong
+                with self.assertRaises(ValueError):
+                    self.collect(opener)
+                self.assertFalse(opener.urls)
 
     def test_only_approved_forms_and_unique_notice_urls_are_read(self):
         opener = Opener()

@@ -6,12 +6,11 @@ from hashlib import sha256
 import json
 from pathlib import Path
 
-from capture_published_offplan_privacy import PROVENANCE, SCHEMA, reviewed_routes
+from capture_published_offplan_privacy import PROVENANCE, SCHEMA, privacy_release, reviewed_routes
 from check_ads_settings_readback import require
 from check_current_offplan_release import MAX_DOCUMENT_BYTES, read_pinned
 from check_hosted_native_routes import SITE, VIEW, digest
 from localized_privacy_evidence import LOCALIZED_PRIVACY_ROUTES
-from release_review_common import WITHDRAWAL_REVIEW_RELEASE
 from release_review_hosted import WITHDRAWAL_PRIVACY_SCHEMA, _native_readback_time, _published_privacy, _utc
 
 
@@ -27,7 +26,7 @@ def encoded(value):
 
 
 def assemble(approval, hosted, public, native, pins, *, now):
-    release = WITHDRAWAL_REVIEW_RELEASE
+    release = privacy_release(approval)
     routes = reviewed_routes(approval, hosted, now)
     localized = {url for path, url in routes.items() if path in LOCALIZED_PRIVACY_ROUTES}
     expected = {"approved_privacy", "hosted_route_receipt", "anonymous_capture"}

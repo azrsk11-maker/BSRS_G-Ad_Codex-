@@ -14,6 +14,8 @@ from check_gtm_publication import GTM_CAPTURE_SHA256
 
 PREPUBLICATION_SCOPE = "BSRE_OFFPLAN_GTM_PREPUBLICATION_READBACK"
 FORWARD_SHA256 = "8d79dc4e8c3a2b831d40ce46690ce2e2339bc1803068d046402153ea203abbea"
+JOINED_RETRY_FORWARD_SHA256 = "af5daffc0e8b60ac0dd3ccd317e225e715d11cb4901195e391423a0f512a5990"
+PROFILES = ("stock", "joined-retry")
 UTC_FORMAT = "%Y-%m-%dT%H:%M:%SZ"
 # The owned container's native export clock matched UTC at authenticated download.
 EXPORT_TIME_FORMAT = "%Y-%m-%d %H:%M:%S"
@@ -33,7 +35,9 @@ def instant(value, time_format=UTC_FORMAT):
 
 
 def verify_prepublication(live_path, draft_path, forward_archive, observation_path, observation_sha256,
-                          original_capture, not_before, *, now=None):
+                          original_capture, not_before, *, now=None, profile="stock"):
+    require(profile in PROFILES, "unrecognized GTM prepublication review profile")
+    reviewed_archive_sha256 = JOINED_RETRY_FORWARD_SHA256 if profile == "joined-retry" else FORWARD_SHA256
     capture, _ = read_capture(original_capture, GTM_CAPTURE_SHA256)
     observation, digest = read_json(observation_path)
     require(digest == observation_sha256, "prepublication observation SHA-256 mismatch")
@@ -49,7 +53,7 @@ def verify_prepublication(live_path, draft_path, forward_archive, observation_pa
 
     with forward_archive.open("rb") as stream:
         archive_digest = file_digest(stream, "sha256").hexdigest()
-    require(archive_digest == observation["reviewed_forward_archive_sha256"] == FORWARD_SHA256,
+    require(archive_digest == observation["reviewed_forward_archive_sha256"] == reviewed_archive_sha256,
             "prepublication forward archive differs from the reviewed website candidate")
     live, live_digest = read_json(live_path)
     draft, draft_digest = read_json(draft_path)
@@ -84,11 +88,13 @@ def main():
     parser.add_argument("observation_sha256", help="Trusted SHA-256 of the authenticated readback record")
     parser.add_argument("original_capture", type=Path)
     parser.add_argument("not_before_utc", help="Start of the authorized cutover window in UTC, with seconds and Z")
+    parser.add_argument("--profile", choices=PROFILES, default="stock",
+                        help="Reviewed WordPress forward archive to verify (default: stock)")
     args = parser.parse_args()
     try:
         result = verify_prepublication(args.live_export, args.draft_export, args.forward_archive,
                                        args.observation, args.observation_sha256, args.original_capture,
-                                       args.not_before_utc)
+                                       args.not_before_utc, profile=args.profile)
     except (OSError, TypeError, ValueError, KeyError) as error:
         reason = str(error) if isinstance(error, VerificationError) else "invalid prepublication inputs"
         print(json.dumps({"status": "HOLD", "reason": reason, "publication_authorized": False}))

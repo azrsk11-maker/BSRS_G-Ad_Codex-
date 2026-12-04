@@ -64,6 +64,13 @@ def technical_receipt(release=checker.R7_RELEASE):
     if phone:
         fields = checker.WITHDRAWAL_TECHNICAL_EVIDENCE if successor else checker.PHONE_TECHNICAL_EVIDENCE
         receipt["evidence_sha256"] = dict.fromkeys(fields, "e" * 64)
+    if release == checker.JOINED_RETRY_RELEASE:
+        receipt.update(schema="bsre.private.offplan-current-release-preflight.v10", archives={
+            "forward": {"version": "0.2.35", "sha256": release.forward_sha256, "members": 66},
+            "immediate_inverse": {"version": "0.2.35", "sha256": release.recovery_sha256, "members": 66,
+                                  "base_archive_sha256": release.forward_sha256, "requires_measurement_off": True},
+            "retained_installed_preimage": {"version": "0.2.12", "sha256": checker.PREIMAGE_SHA256, "members": 30},
+        }, evidence_sha256=dict.fromkeys(checker.JOINED_RETRY_TECHNICAL_EVIDENCE, "e" * 64))
     return receipt
 
 
@@ -119,6 +126,8 @@ class CurrentOffplanReleaseTests(TestCase):
             manifest.update(schema=checker.PHONE_REVIEW_SCHEMA, profile=checker.PHONE_PROFILE)
         if release == checker.WITHDRAWAL_REVIEW_RELEASE:
             manifest.update(schema=checker.WITHDRAWAL_REVIEW_SCHEMA, profile=checker.WITHDRAWAL_PROFILE)
+        if release == checker.JOINED_RETRY_RELEASE:
+            manifest.update(schema=checker.JOINED_RETRY_REVIEW_SCHEMA, profile=checker.JOINED_RETRY_PROFILE)
         return self.write("review", manifest), pins
 
     def report(self, pin, *, now=None):
@@ -952,6 +961,41 @@ class CurrentOffplanReleaseTests(TestCase):
         held = self.report(pin)["prelaunch"]
         self.assertEqual(held["technical_archives"]["status"], "HOLD")
         self.assertEqual(held["hosted_routes"]["status"], "HOLD")
+
+    def test_joined_profile_matches_all_prelaunch_fixture_sections_without_paid_event(self):
+        release = checker.JOINED_RETRY_RELEASE
+        inputs = self.full_prelaunch_fixture(release)
+        pin, _ = self.make_review(inputs, release=release)
+        result = self.report(pin)
+        self.assertEqual(result["schema"], checker.JOINED_RETRY_REPORT_SCHEMA)
+        self.assertEqual(result["profile"], checker.JOINED_RETRY_PROFILE)
+        self.assertEqual(result["status"], "SYNTHETIC_FIXTURE_ONLY")
+        self.assertEqual({name: gate["status"] for name, gate in result["prelaunch"].items()
+                          if gate["status"] != "MATCHED"}, {})
+        self.assertEqual(result["postlaunch"]["status"], "AWAITING_GENUINE_PAID_EVIDENCE")
+        self.assert_no_authority(result)
+
+    def test_joined_technical_roles_keep_same_version_hashes_separate(self):
+        release = checker.JOINED_RETRY_RELEASE
+        original = technical_receipt(release)
+        result = checker.verify_technical(original, "e" * 64, True, release=release)
+        roles = result["archive_roles"]
+        self.assertEqual(roles["forward"]["version"], roles["immediate_inverse"]["version"])
+        self.assertNotEqual(roles["forward"]["sha256"], roles["immediate_inverse"]["sha256"])
+        self.assertEqual(roles["retained_installed_preimage"]["version"], "0.2.12")
+        for role, changed in (
+            ("forward", {"sha256": release.recovery_sha256}),
+            ("immediate_inverse", {"requires_measurement_off": False}),
+            ("immediate_inverse", {"base_archive_sha256": checker.WITHDRAWAL_REVIEW_RELEASE.forward_sha256}),
+            ("retained_installed_preimage", {"sha256": release.recovery_sha256}),
+        ):
+            with self.subTest(role=role, changed=changed):
+                payload = json.loads(json.dumps(original))
+                payload["archives"][role].update(changed)
+                with self.assertRaises(ValueError):
+                    checker.verify_technical(payload, "e" * 64, True, release=release)
+        with self.assertRaises(ValueError):
+            checker.verify_technical(original, "e" * 64, False, release=release)
 
     def bind_native_gtm(self, docs, *, published=True, time="19:43:00"):
         observed_at = checker.instant(utc(time)).strftime("%Y-%m-%dT%H:%M:%SZ")

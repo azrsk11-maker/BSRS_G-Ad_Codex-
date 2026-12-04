@@ -11,11 +11,11 @@ from unittest.mock import patch
 from check_ads_settings_readback import read_plan
 from check_current_offplan_release import measurement_documents, section
 from release_review_common import (
-    FORWARD_SHA256, FORWARD_VERSION, PHONE_RELEASE, RECOVERY_SHA256, R7_RELEASE, REGIONAL_ADVERTISING_POLICIES,
-    STRICT_RELEASES, WITHDRAWAL_REVIEW_RELEASE,
+    FORWARD_SHA256, FORWARD_VERSION, JOINED_RETRY_RELEASE, PHONE_RELEASE, RECOVERY_SHA256, R7_RELEASE,
+    REGIONAL_ADVERTISING_POLICIES, STRICT_RELEASES, WITHDRAWAL_RELEASES, WITHDRAWAL_REVIEW_RELEASE,
 )
 import release_review_hosted as review
-from test_hosted_native_routes import observation
+from test_hosted_native_routes import JOINED_ASSET_HASHES, joined_asset_urls, observation
 from test_localized_privacy_evidence import localized_privacy_fixture
 from test_native_draft_batch import COUNTRY_PATHS, COUNTRY_SCOPE, capture
 from test_native_draft_readback import page
@@ -51,7 +51,7 @@ def response(url, html):
 def privacy_documents(public, shared, approval_pin, release):
     review_scope = {key: shared[key] for key in ("site_origin", "scope_sha256")}
     form_responses, notice_responses, routes = {}, {}, {}
-    successor = release == WITHDRAWAL_REVIEW_RELEASE
+    successor = release in WITHDRAWAL_RELEASES
     native_notices = {}
     for path, page_id in public.items():
         if successor and path in review.LOCALIZED_PRIVACY_ROUTES:
@@ -199,7 +199,7 @@ def fixture(*selected, release=R7_RELEASE):
         "provider_configuration_sha256": pins["provider_configuration"] if UAE in selected else None,
         "ads_paused": True, "routes": {
             path: {"page_id": public[path],
-                   "granted_ads_transport": None if release == WITHDRAWAL_REVIEW_RELEASE and path not in route_documents
+                   "granted_ads_transport": None if release in WITHDRAWAL_RELEASES and path not in route_documents
                    else granted_ads_transport(path, public[path], pins.get(route_documents.get(path, (None,))[0])),
                    **dict.fromkeys(review.NO_EVENT_COUNTERS, 0), **dict.fromkeys(review.BROWSER_CHECKS, True)}
             for path in selected
@@ -250,7 +250,8 @@ def hosted(documents, pins, ads, *, release=R7_RELEASE, require_original=False):
 
 def original_route_documents(receipt, release):
     public = receipt["public_routes"]
-    assets = {"lead.js": "b" * 64, "assets.css": "c" * 64}
+    joined = release == JOINED_RETRY_RELEASE
+    assets = JOINED_ASSET_HASHES if joined else {"lead.js": "b" * 64, "assets.css": "c" * 64}
     public_assets = {f"{review.SITE}{review.hosted_routes.ASSETS}{name}?ver={release.forward_version}": pin
                      for name, pin in assets.items()}
     native = capture(receipt["native_capture_utc"], [
@@ -261,8 +262,9 @@ def original_route_documents(receipt, release):
         if IN in public else page(26865, IN.strip("/"), "draft"),
     ])
     routes = {path: observation(path, path in public) for path in review.LOCALES}
+    urls_by_route = {path: joined_asset_urls(path) if joined else public_assets for path in public}
     for path in public:
-        routes[path].update(asset_urls=sorted(public_assets), asset_sha256_by_url=public_assets)
+        routes[path].update(asset_urls=sorted(urls_by_route[path]), asset_sha256_by_url=urls_by_route[path])
     schema = review.hosted_routes.CAPTURE_SCHEMA
     if release in STRICT_RELEASES:
         schema = review.hosted_routes.PHONE_CAPTURE_SCHEMA
@@ -273,7 +275,7 @@ def original_route_documents(receipt, release):
            "captured_at_utc": receipt["web_capture_utc"], "view": dict(review.VIEW), "routes": routes}
     route_review = {"schema": review.hosted_routes.REVIEW_SCHEMA, "site_origin": review.SITE,
                     "forward_archive_sha256": release.forward_sha256,
-                    "public_routes": {path: sorted(public_assets) for path in public}}
+                    "public_routes": {path: sorted(urls) for path, urls in urls_by_route.items()}}
     values = (native, web, route_review, b"synthetic archive")
     return dict(zip(review.HOSTED_ROUTE_ORIGINAL_DOCUMENTS, values, strict=True)), assets
 
@@ -289,8 +291,7 @@ def original_route_fixture():
     return documents, pins, ads, assets
 
 
-def website_only_fixture(*paid):
-    release = WITHDRAWAL_REVIEW_RELEASE
+def website_only_fixture(*paid, release=WITHDRAWAL_REVIEW_RELEASE):
     documents, pins, ads = fixture(*paid, release=release)
     website_only = [path for path in COUNTRY_PATHS if path not in paid]
     published, _, _ = fixture(*paid, *website_only, release=release)
@@ -368,12 +369,13 @@ def gtm_publication_fixture(observed_at, *, published=True):
 
 class HostedReviewTests(unittest.TestCase):
     def test_replays_eight_published_pages_and_limits_transport_to_approved_paid_routes(self):
-        release = WITHDRAWAL_REVIEW_RELEASE
         paid = (UAE, IN, *REGIONAL_ADVERTISING_POLICIES, review.GERMAN_ADVERTISING_ROUTE)
-        for selected in (paid, (UAE, IN, FR)):
-            documents, pins, ads, assets = website_only_fixture(*selected)
-            with self.subTest(selected=selected), patch.object(review.hosted_routes, "read_release_assets",
-                                                                return_value=(release.forward_version, assets)) as load:
+        for release, selected in ((WITHDRAWAL_REVIEW_RELEASE, paid), (WITHDRAWAL_REVIEW_RELEASE, (UAE, IN, FR)),
+                                  (JOINED_RETRY_RELEASE, paid)):
+            documents, pins, ads, assets = website_only_fixture(*selected, release=release)
+            with self.subTest(release=release, selected=selected), patch.object(
+                review.hosted_routes, "read_release_assets", return_value=(release.forward_version, assets),
+            ) as load:
                 result = hosted(documents, pins, ads, release=release)
                 self.assertEqual(result["status"], "HOSTED_EVIDENCE_MATCHED")
                 self.assertEqual(len(result["public_routes"]), 8)
@@ -389,6 +391,20 @@ class HostedReviewTests(unittest.TestCase):
                 self.assertEqual(result["status"], "PRELAUNCH_CONFIGURATION_MATCHED")
                 self.assertEqual(result["configured_routes"].keys(), set(selected))
                 self.assertEqual(result["provider_binding_holds"], [])
+
+    def test_joined_cutover_refuses_the_same_version_inverse_as_forward_and_requires_original_sources(self):
+        release = JOINED_RETRY_RELEASE
+        documents, pins, ads = fixture(UAE, release=release)
+        cutover = documents["hosted_cutover"]
+        self.assertEqual(cutover["installed_version"], cutover["rollback"]["version"])
+        with patch.dict(cutover, {"installed_archive_sha256": release.recovery_sha256}):
+            with self.assertRaisesRegex(ValueError, "exact installed forward archive"):
+                hosted(documents, pins, ads, release=release)
+        with patch.dict(cutover["rollback"], {"archive_sha256": release.forward_sha256}):
+            with self.assertRaisesRegex(ValueError, "Direct recovery archive"):
+                hosted(documents, pins, ads, release=release)
+        with self.assertRaisesRegex(ValueError, "Pinned hosted_native_inventory"):
+            hosted(documents, pins, ads, release=release, require_original=True)
 
     def test_website_only_readback_holds_missing_source_mismatched_identity_and_unreviewed_binding(self):
         release = WITHDRAWAL_REVIEW_RELEASE
