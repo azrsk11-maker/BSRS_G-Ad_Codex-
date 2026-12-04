@@ -1,3 +1,7 @@
+## Consent lifecycle on the imported off-plan profiles · 4 December 2026
+
+The local rehearsal uses fresh WordPress sessions for the six selected paid routes. It checks the native Ads-only grant, the local runtime lease, withdrawal and rejection of the withdrawn lease. The receipt verifier requires an exact caller-supplied digest and checks the complete route scope, protected fixture records and restored settings. This evidence covers the isolated consent lifecycle. Hosted tracking and release remain separate.
+
 ## Paid measurement scope on native imported off-plan pages · 4 December 2026
 
 The disposable WordPress helper applies and restores the first Ads-only profile after the exact draft import. It verifies the published fixture roots and their notices before assigning the four country-specific Ads bindings. UAE and India use the shared profile. French and Traditional Chinese keep their first-party intake scope. The helper preserves the existing synthetic destination and checks the exact option and file preimages on restoration. Hosted tracking and release remain separate.
