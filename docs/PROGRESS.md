@@ -1,3 +1,11 @@
+## Localized navigation and privacy notice on off-plan draft previews · 4 December 2026
+
+All 59 isolated previews now have a keyboard jump label across 20 languages. The 19 new translations are available for language review. The English brand is marked with its own language and direction on every preview. The desktop and mobile contact actions and the no-JavaScript contact prompt are removed from this isolated preview shell. The server-rendered disabled-preview message stays visible.
+
+All 59 previews link to the exact published English privacy notice in the fixture and identify its language. Both English and Filipino previews hold when the notice is unpublished or moved to the wrong URL. The lab passed 414 checks in 76.820 seconds, including 15 native root requests. It verified the precise link set, the native form bytes after removing the contact prompt, and the existing Germany English preview. Four projection tests, 15 PHP policy checks and deterministic packet replay passed. The native receipt SHA-256 is `dbec4bda4bf10c4cbd40f079d2e940a6c668c34fc1a0fd58ae2f9c708ea080ba`.
+
+These results cover the isolated review shell and its native HTML. Browser keyboard interaction, linguistic approval, hosted binding and publication still require their applicable evidence.
+
 ## Reviewed copy with native off-plan preview forms · 4 December 2026
 
 The isolated preview now displays the exact reviewed title, introduction, buyer guidance and FAQs beside the native enquiry form. The compiler selects the editorial elements from the pinned draft, escapes their text and uses the stock layout and form. The private copy asset is hash-bound to the same draft identity, protected against direct access and served only after the existing editor and draft checks. Phone, WhatsApp, measurement and the duplicate inert controls in the editor body are excluded from this copy projection.

@@ -26,6 +26,7 @@ class ReviewedCopyTests(unittest.TestCase):
         self.assertTrue(data.startswith(GUARD))
         result = json.loads(data[len(GUARD):])
         self.assertEqual(result["title"], "Local title")
+        self.assertEqual(result["skip"], "Lumaktaw sa pangunahing nilalaman")
         self.assertIn('<h1 id="hero-title">Local title</h1>', result["hero"])
         self.assertIn("Introduction &amp; guidance", result["hero"])
         self.assertIn("<ol><li>One</li><li>Two</li><li>Three</li></ol>", result["guidance"])
@@ -46,6 +47,11 @@ class ReviewedCopyTests(unittest.TestCase):
         ):
             with self.subTest(change=altered), self.assertRaises(ValueError):
                 reviewed_copy(altered.encode(), "fil-PH", "ltr", "Local title")
+
+    def test_missing_review_language_is_refused(self):
+        changed = SYNTHETIC.replace('lang="fil-PH"', 'lang="xx-PH"').encode()
+        with self.assertRaises(ValueError):
+            reviewed_copy(changed, "xx-PH", "ltr", "Local title")
 
     def test_copy_data_cannot_contain_a_second_php_opening_marker(self):
         changed = SYNTHETIC.replace("Local title", "&lt;?example").encode()

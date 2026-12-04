@@ -19,6 +19,16 @@ TEXT_KEYS = {"live_note", "preview", "preview_legend", "privacy_after", "privacy
              "unavailable"}
 EDITOR_TAGS = ("p", "p", "h2", "p", "div", "h2", "p", "h2", "ul", "h2", "ol",
                "details", "details", "details", "p", "div", "p", "details")
+DRAFT_SKIP_LABELS = {
+    "ar": "انتقل إلى المحتوى الرئيسي", "de": "Zum Hauptinhalt springen", "en": "Skip to content",
+    "fil": "Lumaktaw sa pangunahing nilalaman", "fr": "Aller au contenu principal",
+    "id": "Lewati ke konten utama", "it": "Vai al contenuto principale", "ja": "メインコンテンツへ移動",
+    "ko": "본문으로 건너뛰기", "ms": "Langkau ke kandungan utama", "ne": "मुख्य सामग्रीमा जानुहोस्",
+    "nl": "Naar de hoofdinhoud", "si": "ප්‍රධාන අන්තර්ගතය වෙත යන්න", "sw": "Ruka hadi kwenye maudhui makuu",
+    "ta": "முதன்மை உள்ளடக்கத்திற்குச் செல்லவும்", "th": "ข้ามไปยังเนื้อหาหลัก", "tr": "Ana içeriğe atla",
+    "vi": "Chuyển đến nội dung chính", "zh-Hans": "跳转到主要内容", "zh-Hant-HK": "跳至主要內容",
+}
+ENGLISH_NOTICE = "The current privacy notice is in English. Translated privacy information is awaiting review."
 
 
 def replace_one(data, old, new):
@@ -60,7 +70,10 @@ def reviewed_copy(body, locale, direction, title):
     guidance = ('<section class="steps-section" aria-labelledby="steps-title"><div class="steps-heading">'
                 f'<h2 id="steps-title">{plans}</h2><p>{context}</p></div><h2>{topics}</h2><ul>{bullets}</ul>'
                 f'<h2>{steps}</h2><ol>{sequence}</ol></section><div class="faq-section">{faqs}</div>')
-    payload = json.dumps({"title": title, "hero": hero, "guidance": guidance}, ensure_ascii=False).encode("utf-8")
+    language = locale if locale == "zh-Hant-HK" else locale.rsplit("-", 1)[0]
+    skip = DRAFT_SKIP_LABELS.get(language)
+    require(skip is not None, "Draft preview language has no skip-link label")
+    payload = json.dumps({"title": title, "hero": hero, "guidance": guidance, "skip": skip}, ensure_ascii=False).encode("utf-8")
     require(b"<?" not in payload, "Unexpected PHP opening marker in protected copy data")
     return GUARD + payload
 
@@ -130,12 +143,20 @@ def attach(editor_root, form_root, archive):
         asset_anchor = "$html = str_replace('../assets.css',"
         page = replace_one(page, asset_anchor, "if (($scope['global_draft_review'] ?? false) === true) {\n"
                            "    $html = offplan_global_review_content($html, $document['binding']);\n"
-                           "    if ($html === null) {\n"
+                           "    if ($html === null || $notice['language'] !== 'en'\n"
+                           "        || owned_parent_url($privacy, OFFPLAN_ENGLISH_PRIVACY_PATH) === '') {\n"
                            "        $document['binding']['reason'] = 'This draft preview is temporarily unavailable.';\n"
                            "        owned_parent_held($document, true);\n"
                            "        return;\n"
                            "    }\n"
                            "}\n" + asset_anchor)
+        privacy_anchor = "} elseif ($privacy !== '') $html = str_replace("
+        page = replace_one(page, privacy_anchor,
+                           "} elseif (($scope['global_draft_review'] ?? false) === true) {\n"
+                           "    $privacy_paragraph = '<p class=\"purpose\">Read the <a hreflang=\"en\" href=\"' . esc_url($privacy)\n"
+                           f"        . '\">privacy notice</a>. {ENGLISH_NOTICE}</p>';\n"
+                           "    $html = str_replace('<div class=\"consent-block\">', $privacy_paragraph . '<div class=\"consent-block\">', $html);\n"
+                           + privacy_anchor)
         files["templates/page.php"] = page.encode("utf-8")
 
     helper = Path(__file__).with_name("isolated-draft-preview.php").read_text(encoding="utf-8")
@@ -144,7 +165,8 @@ def attach(editor_root, form_root, archive):
     for member, source in (("offplan-country-pages.php", country), ("offplan-variant.php", variant),
                            ("offplan-protected-source.php", protected), ("offplan-global-draft-review.php", helper)):
         files[f"includes/{member}"] = source.encode("utf-8")
-    manifest = {"schema": "bsre.offplan.isolated-native-preview.v2", "installable": False, "deployment_authorized": False,
+    manifest = {"schema": "bsre.offplan.isolated-native-preview.v3", "installable": False, "deployment_authorized": False,
+                "skip_labels_status": "DRAFT_TRANSLATIONS_FOR_REVIEW",
                 "archive_sha256": ARCHIVE_SHA, "editor_manifest_sha256": EDITOR_SHA, "form_manifest_sha256": FORMS_SHA,
                 "drafts": routes, "files": {name: digest(raw) for name, raw in sorted(files.items())}}
     files[MANIFEST] = (json.dumps(manifest, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
