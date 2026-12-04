@@ -1,3 +1,9 @@
+## Bind receiver opening evidence to its observed shift · 4 December 2026
+
+The [shift replay](../tools/offplan-lead-first/reconcile_receiver_shift.py) now accepts a separately pinned opening observation alongside the existing trigger, post-shift queue and sender evidence. It requires the Marketing principal, expected project and workbook, Version 2 deployment, the correct Dubai shift boundary and ordered quota timestamps. It preserves withheld queue counts when the two projected reads differ and retains the earlier replay interface for the dated capture.
+
+The original 2 December receiver report reproduces with the same bytes from the original and current Windows runner. Its normalized retained SHA-256 is `2486e692453186d21e31d9b14ff286e16cdb4a995cabc92f05ad5e724fa57e04`. The new optional input records an observed queue projection and a quota reading. Authentic delivery, staff workload and usable quota evidence remain separate.
+
 ## Receiver opening queue and quota observation · 4 December 2026
 
 The [opening-window diagnostic](../tools/offplan-lead-first/receiver-quota/inspect.gs) records the configured workbook fingerprint, remaining MailApp recipient slots and aggregate queue states in one timestamped observation. It reads only the existing status, attempt count and next-attempt columns around one quota call. It withholds queue counts when the two projections differ. The original quota-only diagnostic retains its existing output.

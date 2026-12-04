@@ -194,6 +194,10 @@ Run `reconcile_receiver_shift.py --cadence CADENCE --cadence-sha256 DIGEST --que
 
 The schedule ceiling assumes up to five attempts per observed trigger run. Sender-state counts do not confirm arrival in the inbox. The three captures provide no opening carry-in, competing quota use or delivery receipt, so this replay cannot establish capacity or authorize a release. For staff timing and case-level inbox reconciliation, use the existing [daily lead operations report](../release-control/README.md).
 
+Add `--opening OPENING --opening-sha256 DIGEST --workbook-sha256 EXPECTED --project-sha256 EXPECTED` to attach a separately reviewed receiver opening observation. Obtain the expected workbook and Apps Script project fingerprints independently from the authorized Marketing configuration and project readback. The private envelope uses schema `bsre.private.receiver-opening-window-readback.v1`, source `AUTHENTICATED_MARKETING_APPS_SCRIPT_EXECUTION`, and records `executor_mailbox`, `target_project`, `project_sha256`, `active_deployment` and the exact diagnostic log under `observation`.
+
+The observation must bracket the staffed shift's opening, begin within the preceding receiver interval, and finish by the first staffed trigger start. The replay checks the account, project, workbook, quota timestamps and projected counters. It preserves a quota reading with withheld queue values when the two projected reads differ. The report carries the observation separately from inbox, usable quota and representative capacity conclusions.
+
 ### Prepare one staff assignment for owner review
 
 The receiver creates the accepted enquiry in the private intake register before notification. The [local assignment builder](staff-assignment/build_assignment.mjs) prepares the existing 20-column staff workbook row for one reviewed off-plan enquiry. The input contract and a fictional example are in the [local tests](staff-assignment/build_assignment.test.mjs).
