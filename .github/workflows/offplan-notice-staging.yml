@@ -8,6 +8,7 @@ on:
       - codex/offplan-draft-notice-staging-20261204
       - codex/offplan-imported-cutover-20261204
       - codex/offplan-imported-paid-scope-20261204
+      - codex/offplan-imported-consent-20261204
     paths:
       - '.github/workflows/offplan-notice-staging.yml'
       - 'tools/staging-lab/compose-offplan-notice-staging.py'
@@ -16,6 +17,8 @@ on:
       - 'tools/staging-lab/replay_offplan_wxr_cutover.php'
       - 'tools/staging-lab/configure_offplan_imported_paid_scope.php'
       - 'tools/staging-lab/verify_offplan_consent_rehearsal.py'
+      - 'tools/website-tracking/tracking-system/build-shared-receipt-retry-review.py'
+      - 'tools/website-tracking/tracking-system/test_build_shared_receipt_retry_review.py'
 
 permissions:
   contents: read
@@ -32,6 +35,8 @@ jobs:
         run: python3 -B -m unittest discover -s tools/staging-lab -p test_compose_offplan_notice_staging.py
       - name: Check consent rehearsal verifier entry point
         run: python3 -B tools/staging-lab/verify_offplan_consent_rehearsal.py --help
+      - name: Verify shared receipt retry contract
+        run: python3 -B tools/website-tracking/tracking-system/test_build_shared_receipt_retry_review.py
       - name: Check isolated WordPress adapter syntax
         run: |
           php -l tools/staging-lab/verify_isolated_community_editor.php
