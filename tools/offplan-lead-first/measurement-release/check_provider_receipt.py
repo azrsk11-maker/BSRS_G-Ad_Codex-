@@ -17,7 +17,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 try:
     from check_hosted_native_routes import LOCALES
     from release_review_common import (
-        GERMAN_ADVERTISING_ROUTE, REGIONAL_ADVERTISING_POLICIES, STRICT_RELEASES,
+        GERMAN_ADVERTISING_ROUTE, JOINED_RETRY_PROFILE, JOINED_RETRY_RELEASE,
+        REGIONAL_ADVERTISING_POLICIES, STRICT_RELEASES,
         WITHDRAWAL_REVIEW_RELEASE, regional_advertising_policy,
     )
 finally:
@@ -31,7 +32,7 @@ AGGREGATE_PROVENANCE = "AUTHENTICATED_GOOGLE_ADS_AGGREGATE_ACTION_REPORT"
 AGGREGATE_HOLD = "Ads aggregate action reporting cannot establish transaction-level attribution or deduplication"
 LAUNCH = Path(__file__).resolve().parents[1] / "launch.json"
 FORWARD_SHA256 = "d48af0e98eaed162500cdf90ed498daa7751c6b75af4470b63facb2ab192c384"
-REGIONAL_FORWARD_RELEASES = {pair.forward_version: pair for pair in STRICT_RELEASES}
+REGIONAL_FORWARD_RELEASES = {pair.forward_version: pair for pair in STRICT_RELEASES if pair != JOINED_RETRY_RELEASE}
 FORWARD_PACKAGES = {
     "0.2.26": FORWARD_SHA256,
     "0.2.29": LOCALIZED_FORWARD_SHA256,
@@ -94,9 +95,10 @@ def reviewed_scope():
     }
 
 
-def reviewed_route_scope(release_review, approved_sha256, now, *, path, forward_version, postlaunch):
+def reviewed_route_scope(release_review, approved_sha256, now, *, path, forward_version, postlaunch, joined=False):
     """Verify a separately approved paused Ads packet for the exact regional or India English route."""
-    region_policy = regional_advertising_policy(path, REGIONAL_FORWARD_RELEASES.get(forward_version))
+    forward_release = JOINED_RETRY_RELEASE if joined else REGIONAL_FORWARD_RELEASES.get(forward_version)
+    region_policy = regional_advertising_policy(path, forward_release)
     regional = region_policy is not None
     require(release_review is not None and digest(approved_sha256),
             "Regional evidence requires a separately reviewed Ads and hosted manifest and SHA-256" if regional else
@@ -114,7 +116,9 @@ def reviewed_route_scope(release_review, approved_sha256, now, *, path, forward_
         manifest, not_before = release.read_manifest(release_review, approved_sha256, now)
         pins = manifest["documents"]
         expected_schema = release.PHONE_REVIEW_SCHEMA if regional else release.REVIEW_SCHEMA
-        if forward_version == WITHDRAWAL_REVIEW_RELEASE.forward_version:
+        if forward_release == JOINED_RETRY_RELEASE:
+            expected_schema = release.JOINED_RETRY_REVIEW_SCHEMA
+        elif forward_release == WITHDRAWAL_REVIEW_RELEASE:
             expected_schema = release.WITHDRAWAL_REVIEW_SCHEMA
         expected_documents = set(ADS_DOCUMENTS) | ({"hosted_route_receipt"} if regional else set())
         require(manifest["schema"] == expected_schema and manifest["scope"] == "business"
@@ -127,7 +131,7 @@ def reviewed_route_scope(release_review, approved_sha256, now, *, path, forward_
         ads = verify_ads(documents, pins, not_before=not_before, now=now)
         if regional:
             public, _, _ = _check_existing_route_receipt(documents["hosted_route_receipt"], ads["routes"],
-                                                        not_before, now, REGIONAL_FORWARD_RELEASES[forward_version])
+                                                        not_before, now, forward_release)
     except VerificationError:
         raise
     except (OSError, *release.INVALID):
@@ -258,24 +262,31 @@ def verify_paid(data, configuration_sha256, scope, configured_at, live_version, 
 
 
 def review(configuration, configuration_sha256, *, gtm_export=None, gtm_observation=None, gtm_capture=None,
-           paid_receipt=None, paid_sha256=None, excluded_test_capture=None, forward_version="0.2.26",
-           route=CANONICAL_ROUTE, release_review=None, release_review_sha256=None):
+           paid_receipt=None, paid_sha256=None, excluded_test_capture=None, forward_version=None,
+           route=CANONICAL_ROUTE, release_review=None, release_review_sha256=None, release_profile=None):
     result = {"status": "HOLD", "configuration_evidence_matched": False, "paid_attribution_evidence_matched": False,
               "provider_independently_checked": False, "launch_ready": False, "activation_authorized": False}
     try:
-        regional = regional_advertising_policy(route, REGIONAL_FORWARD_RELEASES.get(forward_version)) is not None
+        require(release_profile in (None, JOINED_RETRY_PROFILE), "Select a supported provider review profile")
+        joined = release_profile == JOINED_RETRY_PROFILE
+        if forward_version is None:
+            forward_version = JOINED_RETRY_RELEASE.forward_version if joined else "0.2.26"
+        require(not joined or forward_version == JOINED_RETRY_RELEASE.forward_version,
+                "The joined retry profile requires forward version 0.2.35")
         require(forward_version in FORWARD_PACKAGES, "Select an exact reviewed forward package version")
+        forward_release = JOINED_RETRY_RELEASE if joined else REGIONAL_FORWARD_RELEASES.get(forward_version)
+        regional = regional_advertising_policy(route, forward_release) is not None
         require(route in (CANONICAL_ROUTE, INDIA_ROUTE) or regional, "Select a supported provider evidence route")
-        require(route != INDIA_ROUTE or forward_version == "0.2.29" or forward_version in REGIONAL_FORWARD_RELEASES,
+        require(route != INDIA_ROUTE or forward_version == "0.2.29" or forward_release is not None,
                 "India English requires exact forward version 0.2.29, 0.2.31 or 0.2.35")
         require(route != CANONICAL_ROUTE or (release_review is None and release_review_sha256 is None),
                 "The private Ads review is only used for the separately bound regional and India English routes")
         require(route != INDIA_ROUTE or (paid_receipt is None) == (paid_sha256 is None),
                 "India paid receipt evidence and its SHA-256 must be supplied together")
-        require(not regional or (forward_version in REGIONAL_FORWARD_RELEASES and paid_receipt is None
+        require(not regional or (forward_release is not None and paid_receipt is None
                                  and paid_sha256 is None),
                 "Regional routes require a reviewed forward profile and prelaunch configuration only")
-        forward_sha256 = FORWARD_PACKAGES[forward_version]
+        forward_sha256 = forward_release.forward_sha256 if forward_release else FORWARD_PACKAGES[forward_version]
         now = datetime.now(timezone.utc)
         config = pinned(configuration, configuration_sha256, "Configuration")
         require(config.get("schema") == CONFIG_SCHEMA, "No authenticated provider configuration bundle")
@@ -285,8 +296,8 @@ def review(configuration, configuration_sha256, *, gtm_export=None, gtm_observat
         if route == INDIA_ROUTE or regional:
             path = route if regional else INDIA_PATH
             scope, binding = reviewed_route_scope(release_review, release_review_sha256, now, path=path,
-                                                  forward_version=forward_version,
-                                                  postlaunch=paid_receipt is not None)
+                                                  forward_version=forward_version, postlaunch=paid_receipt is not None,
+                                                  joined=joined)
         else:
             scope = reviewed_scope()
         configured_at, live_version = verify_configuration(config, scope, now, gtm_export, gtm_observation, gtm_capture,
@@ -329,7 +340,10 @@ def main():
     parser.add_argument("--paid-receipt", type=Path)
     parser.add_argument("--paid-sha256")
     parser.add_argument("--excluded-test-capture", type=Path)
-    parser.add_argument("--forward-version", choices=FORWARD_PACKAGES, default="0.2.26")
+    parser.add_argument("--forward-version", choices=FORWARD_PACKAGES,
+                        help="Reviewed forward version (default: 0.2.26, or 0.2.35 for joined-retry)")
+    parser.add_argument("--release-profile", choices=(JOINED_RETRY_PROFILE,),
+                        help="Select the exact joined archive for version 0.2.35")
     parser.add_argument("--route", choices=(CANONICAL_ROUTE, INDIA_ROUTE, *REGIONAL_ADVERTISING_POLICIES,
                                             GERMAN_ADVERTISING_ROUTE),
                         default=CANONICAL_ROUTE)

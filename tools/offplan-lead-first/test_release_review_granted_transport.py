@@ -9,7 +9,7 @@ import inspect_granted_ads_har as inspector
 from check_current_offplan_release import instant
 from release_review_common import GERMAN_ADVERTISING_ROUTE, R7_RELEASE
 from release_review_granted_transport import grant_documents, verify_original_grant
-from release_review_hosted import REGIONAL_MEASUREMENT_DOCUMENTS
+from release_review_hosted import regional_measurement_documents
 from test_inspect_granted_ads_har import DE, POLICY, SYNTHETIC_ADS_TAG_ID, document_bytes, fixture, regional_fixture
 from test_release_review_hosted import EARLIEST, granted_ads_transport
 
@@ -47,7 +47,7 @@ class ReleaseGrantedTransportTests(TestCase):
             configuration_pin = descriptor["configuration_sha256"]
             receipt_pin = descriptor["configuration_receipt_sha256"]
             page_id = descriptor["page_id"]
-            provider_names = REGIONAL_MEASUREMENT_DOCUMENTS[path]
+            provider_names = regional_measurement_documents(inspector.REGIONAL_PROFILES[profile])[path]
             configuration_name, receipt_name = provider_names
             documents[configuration_name] = provider["configuration"]
             documents[receipt_name] = provider["configuration_receipt"]
@@ -79,7 +79,7 @@ class ReleaseGrantedTransportTests(TestCase):
                 self.assertEqual(actual, pins[grant_documents(path)[0]])
 
     def test_regional_grant_uses_the_exact_profile_and_provider_receipt(self):
-        for profile in (inspector.PHONE_PROFILE, inspector.WITHDRAWAL_PROFILE):
+        for profile in inspector.REGIONAL_PROFILES:
             with self.subTest(profile=profile):
                 documents, pins, projection, provider_names = self.evidence(DE, profile=profile)
                 release = inspector.REGIONAL_PROFILES[profile]
@@ -93,6 +93,25 @@ class ReleaseGrantedTransportTests(TestCase):
                 with self.assertRaises(ValueError):
                     verify_original_grant(documents, mismatched_pins, DE, projection, earliest=EARLIEST,
                                           release=release, regional_documents=provider_names)
+
+    def test_joined_german_grant_requires_original_business_capture_and_exact_profile(self):
+        profile = inspector.JOINED_RETRY_PROFILE
+        path = GERMAN_ADVERTISING_ROUTE
+        release = inspector.REGIONAL_PROFILES[profile]
+        documents, pins, projection, provider_names = self.evidence(path, profile=profile)
+        har, review = grant_documents(path)
+
+        def verify(updated_pins=pins):
+            return verify_original_grant(documents, updated_pins, path, projection, earliest=EARLIEST,
+                                         release=release, regional_documents=provider_names)
+
+        self.assertEqual(verify(), pins[har])
+        for changes, message in (({"scope": "fixture"}, "original pinned business HAR"),
+                                 ({"profile": inspector.WITHDRAWAL_PROFILE}, "exact release profile")):
+            with self.subTest(changes=changes), patch.dict(documents[review], changes):
+                updated_pins = pins | {review: sha256(document_bytes(documents[review])).hexdigest()}
+                with self.assertRaisesRegex(ValueError, message):
+                    verify(updated_pins)
 
     def test_projection_must_match_original_har_pin_and_network_fields(self):
         path = inspector.UAE

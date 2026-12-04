@@ -1,3 +1,7 @@
+## Joined off-plan release evidence · 4 December 2026
+
+The current release verifier recognizes the exact joined WordPress forward, immediate inverse and retained first-install preimage by archive role and digest. The forward and inverse both report 0.2.35. Hosted route, privacy, transport and provider checks retain separate exact evidence and reject a crossed archive. The candidate-specific Tag Manager check retains its own authenticated export window. The original TEST stays excluded. Hosted review, genuine candidate delivery and Ads attribution remain open. [Release procedure](../tools/offplan-lead-first/README.md#current-off-plan-release-review)
+
 ## Integrated first-paid Ads review · 4 December 2026
 
 The group projector is now in the same checkout as the purchase keyword handoff, RSA review and serving evidence checks. The three preparation paths share one five-locale list. The integrated checkout can regenerate the exact held group packet that the keyword and ad review tools expect. Original native evidence, independent review and launch approval remain separate.

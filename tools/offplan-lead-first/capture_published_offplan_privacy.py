@@ -13,7 +13,7 @@ from check_ads_settings_readback import require
 from check_current_offplan_release import MAX_DOCUMENT_BYTES, read_pinned
 from check_hosted_native_routes import LOCALES, SITE, UAE, VIEW, digest
 from localized_privacy_evidence import APPROVED_FIELDS, LOCALIZED_PRIVACY_ROUTES
-from release_review_common import WITHDRAWAL_REVIEW_RELEASE
+from release_review_common import WITHDRAWAL_RELEASES
 from release_review_hosted import (
     APPROVED_PRIVACY_DISCLOSURES, CANONICAL_PRIVACY_URL, PROTECTED_PAGE_IDS, ROUTE_PRIVACY_FIELDS,
     WITHDRAWAL_PRIVACY_APPROVAL, _check_existing_route_receipt,
@@ -24,8 +24,17 @@ SCHEMA = "bsre.offplan.anonymous-privacy-readback.v1"
 PROVENANCE = "ANONYMOUS_DIRECT_PUBLIC_HTML_GET"
 
 
+def privacy_release(approval):
+    require(isinstance(approval, dict), "Expected the independently pinned privacy review")
+    archive = approval.get("forward_archive_sha256")
+    match = next((release for release in WITHDRAWAL_RELEASES
+                  if release.forward_sha256 == archive), None)
+    require(match is not None, "Expected the privacy approval's exact reviewed forward archive digest")
+    return match
+
+
 def reviewed_routes(approval, receipt, latest):
-    release = WITHDRAWAL_REVIEW_RELEASE
+    release = privacy_release(approval)
     require(isinstance(approval, dict)
             and approval.keys() == {"schema", "site_origin", "scope_sha256", "forward_archive_sha256", "routes"}
             and approval["schema"] == WITHDRAWAL_PRIVACY_APPROVAL and approval["site_origin"] == SITE
@@ -84,7 +93,7 @@ def collect(approval, approval_pin, receipt, receipt_pin, opener):
     require(started <= finished, "Public observation timestamps are out of sequence")
     return {
         "schema": SCHEMA, "provenance": PROVENANCE, "site_origin": SITE, "view": dict(VIEW),
-        "scope_sha256": approval["scope_sha256"], "forward_archive_sha256": WITHDRAWAL_REVIEW_RELEASE.forward_sha256,
+        "scope_sha256": approval["scope_sha256"], "forward_archive_sha256": approval["forward_archive_sha256"],
         "approved_privacy_sha256": approval_pin, "hosted_route_receipt_sha256": receipt_pin,
         "started_at_utc": started.strftime("%Y-%m-%dT%H:%M:%SZ"),
         "observed_at_utc": finished.strftime("%Y-%m-%dT%H:%M:%SZ"),

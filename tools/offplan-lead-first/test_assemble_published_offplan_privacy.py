@@ -4,7 +4,7 @@ from hashlib import sha256
 from unittest import TestCase
 
 import assemble_published_offplan_privacy as join
-from release_review_common import WITHDRAWAL_REVIEW_RELEASE
+from release_review_common import JOINED_RETRY_RELEASE, WITHDRAWAL_REVIEW_RELEASE
 from test_release_review_hosted import NOW, UAE, fixture
 
 
@@ -13,8 +13,8 @@ FR = "/off-plan-dubai-fr-fr/"
 TW = "/off-plan-dubai-zh-hant-tw/"
 
 
-def evidence(*paths):
-    documents, _, _ = fixture(*paths, release=WITHDRAWAL_REVIEW_RELEASE)
+def evidence(*paths, release=WITHDRAWAL_REVIEW_RELEASE):
+    documents, _, _ = fixture(*paths, release=release)
     approval = documents["approved_privacy"]
     hosted = documents["hosted_route_receipt"]
     published = documents["published_privacy"]
@@ -39,6 +39,14 @@ def evidence(*paths):
 
 
 class AssembledPublishedPrivacyTests(TestCase):
+    def test_joined_privacy_binds_the_exact_forward_digest(self):
+        approval, hosted, public, native, pins = evidence(UAE, DE, release=JOINED_RETRY_RELEASE)
+        result = join.assemble(approval, hosted, public, native, pins, now=NOW)
+        self.assertEqual(result["forward_archive_sha256"], JOINED_RETRY_RELEASE.forward_sha256)
+        native["forward_archive_sha256"] = WITHDRAWAL_REVIEW_RELEASE.forward_sha256
+        with self.assertRaises(ValueError):
+            join.assemble(approval, hosted, public, native, pins, now=NOW)
+
     def test_mixed_scope_reconciles_native_and_public_notice_payloads(self):
         approval, hosted, public, native, pins = evidence(UAE, DE, FR, TW)
         joined = join.assemble(approval, hosted, public, native, pins, now=NOW)

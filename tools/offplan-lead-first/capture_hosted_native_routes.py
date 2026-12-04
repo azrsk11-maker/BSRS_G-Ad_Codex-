@@ -5,7 +5,6 @@ from datetime import datetime, timezone
 from hashlib import sha256
 import json
 from pathlib import Path
-import re
 from urllib.error import HTTPError
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
@@ -15,8 +14,6 @@ from normalize_hosted_offplan_markup import inspect_markup
 
 
 MAX_BYTES = 2 * 1024 * 1024
-ASSET_URL = re.compile(re.escape(check.SITE + check.ASSETS)
-                       + r"(?:[A-Za-z0-9_-]+/)*[A-Za-z0-9_-]+\.(?:js|css)\?ver=[0-9]+\.[0-9]+\.[0-9]+")
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -46,10 +43,9 @@ def collect(review, opener):
     archive_sha256 = review.get("forward_archive_sha256")
     phone_release = check.uses_phone_capture(archive_sha256)
     for urls in public.values():
-        require(isinstance(urls, list) and all(isinstance(url, str) and ASSET_URL.fullmatch(url) for url in urls),
-                "Review asset URL is outside the first-party allowlist")
+        require(isinstance(urls, list), "Review asset URL is outside the first-party allowlist")
         for url in urls:
-            check.uses_phone_capture(archive_sha256, url.rsplit("=", 1)[1])
+            check.reviewed_asset_name(url, archive_sha256)
     start = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
     rows, asset_pins = {}, {}
     for path in check.LOCALES:

@@ -32,7 +32,8 @@ from release_review_automation import (
 )
 from release_review_budget_search import PAUSED_BUDGET_SEARCH, SERVING_BUDGET_SEARCH, verify_budget_search
 from release_review_common import (
-    FORWARD_SHA256, FORWARD_VERSION, MAX_HAR_BYTES, PHONE_RELEASE, R7_RELEASE, RECOVERY_SHA256, RECOVERY_VERSION,
+    FORWARD_SHA256, FORWARD_VERSION, JOINED_RETRY_PROFILE, JOINED_RETRY_RELEASE, MAX_HAR_BYTES,
+    PHONE_RELEASE, R7_RELEASE, RECOVERY_SHA256, RECOVERY_VERSION,
     STRICT_RELEASES, WITHDRAWAL_REVIEW_RELEASE,
 )
 from release_review_conversion_goals import DOCUMENT as CONVERSION_GOAL_DOCUMENT, verify_conversion_goals
@@ -43,6 +44,7 @@ from release_review_hosted import (
     CANONICAL_PAGE_ID, EXCLUDED_TEST_TRANSACTION_SHA256, GERMAN_MEASUREMENT_DOCUMENTS, GTM_PUBLICATION_DOCUMENTS,
     HOSTED_DOCUMENTS, HOSTED_ROUTE_DRAFT_DOCUMENTS, HOSTED_ROUTE_ORIGINAL_DOCUMENTS,
     INDIA_MEASUREMENT_DOCUMENTS, INDIA_PAGE_ID, MAX_GTM_JSON_BYTES, MEASUREMENT_DOCUMENTS,
+    PREIMAGE_MEMBER_COUNT, PREIMAGE_SHA256, PREIMAGE_VERSION,
     REGIONAL_MEASUREMENT_DOCUMENTS, WEBSITE_ONLY_DOCUMENT,
     regional_measurement_documents, verify_hosted_evidence, verify_measurement_evidence,
 )
@@ -64,19 +66,27 @@ PHONE_PROFILE = "phone-pattern"
 WITHDRAWAL_REVIEW_SCHEMA = "bsre.offplan.current-release-review.v3"
 WITHDRAWAL_REPORT_SCHEMA = "bsre.offplan.current-release-report.v3"
 WITHDRAWAL_PROFILE = "german-withdrawal"
+JOINED_RETRY_REVIEW_SCHEMA = "bsre.offplan.current-release-review.v4"
+JOINED_RETRY_REPORT_SCHEMA = "bsre.offplan.current-release-report.v4"
 SUCCESSOR_PROFILES = {
     PHONE_REVIEW_SCHEMA: (PHONE_PROFILE, PHONE_REPORT_SCHEMA, PHONE_RELEASE),
     WITHDRAWAL_REVIEW_SCHEMA: (WITHDRAWAL_PROFILE, WITHDRAWAL_REPORT_SCHEMA, WITHDRAWAL_REVIEW_RELEASE),
+    JOINED_RETRY_REVIEW_SCHEMA: (JOINED_RETRY_PROFILE, JOINED_RETRY_REPORT_SCHEMA, JOINED_RETRY_RELEASE),
 }
 R7_SHA256 = "26fcfdfd55b2a675a3a569a2ba2a60c02a825ee5f35e7fd374d1934481d90807"
 PHONE_PREFLIGHT_SHA256 = "83a6800f3193e8c5fa4ebb5eb249e580591640325c0d8a423346e09c9a869aa2"
 WITHDRAWAL_PREFLIGHT_SHA256 = "3c8b636e06cf7ee6705dc0abe6a525fb8d631f198f4e16e39cbd9bc2821eff55"
+JOINED_RETRY_PREFLIGHT_SHA256 = "66771e5266b27b54cbfdce5a7385d475eba6e535a3c6bd8be2a8730cfaa6c9f1"
 PHONE_TECHNICAL_EVIDENCE = {
     "archive_replay", "forward_native", "recovery_native", "scoped_recovery", "first_upgrade_restore",
     "excluded_test",
 }
 WITHDRAWAL_TECHNICAL_EVIDENCE = PHONE_TECHNICAL_EVIDENCE | {
     "forward_chrome_withdrawal", "recovery_chrome_withdrawal", "chrome_peer_invalidation",
+}
+JOINED_RETRY_TECHNICAL_EVIDENCE = {
+    "archive_manifest", "joined_readback", "inverse_readback", "enrolled_delivery",
+    "browser_transaction_replay", "retained_installed_preimage", "excluded_test",
 }
 TECHNICAL_DOCUMENT = "technical_preflight"
 POSTLAUNCH_DOCUMENTS = ("ads_serving", "ads_serving_destinations", "provider_paid_receipt", "provider_paid_evidence")
@@ -204,7 +214,40 @@ def read_documents(directory, pins):
     return documents, failures
 
 
+def verify_excluded_test(document):
+    test = document["delivery_test"]
+    require(all(test[key] is False for key in ("conversion_sent", "eligible_for_measurement", "replayed_here"))
+            and all(type(test[key]) is int and test[key] == 1 for key in ("matched_inbox_messages", "matched_sheet_rows")))
+
+
+def verify_joined_technical(document, pin, fixture):
+    require(fixture or pin == JOINED_RETRY_PREFLIGHT_SHA256)
+    require(exact_fields(document, {
+        "schema", "status", "launch_ready", "production_change_authorized", "archives", "delivery_test", "evidence_sha256",
+    }) and document["schema"] == "bsre.private.offplan-current-release-preflight.v10"
+        and document["status"] == "HOLD" and document["launch_ready"] is False
+        and document["production_change_authorized"] is False)
+    evidence = document["evidence_sha256"]
+    require(exact_fields(evidence, JOINED_RETRY_TECHNICAL_EVIDENCE) and all(digest(value) for value in evidence.values()))
+    release = JOINED_RETRY_RELEASE
+    archives = document["archives"]
+    expected = {
+        "forward": {"version": release.forward_version, "sha256": release.forward_sha256, "members": 66},
+        "immediate_inverse": {"version": release.recovery_version, "sha256": release.recovery_sha256, "members": 66,
+                              "base_archive_sha256": release.forward_sha256, "requires_measurement_off": True},
+        "retained_installed_preimage": {"version": PREIMAGE_VERSION, "sha256": PREIMAGE_SHA256,
+                                        "members": PREIMAGE_MEMBER_COUNT},
+    }
+    require(archives == expected and all(type(row["members"]) is int for row in archives.values())
+            and archives["immediate_inverse"]["requires_measurement_off"] is True)
+    verify_excluded_test(document)
+    return {"forward_version": release.forward_version, "recovery_version": release.recovery_version,
+            "archive_roles": expected, "delivery_test_excluded": True}
+
+
 def verify_technical(document, pin, fixture, *, release=R7_RELEASE):
+    if release == JOINED_RETRY_RELEASE:
+        return verify_joined_technical(document, pin, fixture)
     if release == WITHDRAWAL_REVIEW_RELEASE:
         version, expected_pin, members = "v9", WITHDRAWAL_PREFLIGHT_SHA256, 62
         evidence = WITHDRAWAL_TECHNICAL_EVIDENCE
@@ -230,9 +273,7 @@ def verify_technical(document, pin, fixture, *, release=R7_RELEASE):
     require(forward["sha256"] == release.forward_sha256 and recovery["sha256"] == release.recovery_sha256
             and recovery["base_archive_sha256"] == release.forward_sha256
             and forward["members"] == recovery["members"] == members)
-    test = document["delivery_test"]
-    require(all(test[key] is False for key in ("conversion_sent", "eligible_for_measurement", "replayed_here"))
-            and all(type(test[key]) is int and test[key] == 1 for key in ("matched_inbox_messages", "matched_sheet_rows")))
+    verify_excluded_test(document)
     return {"forward_version": release.forward_version, "recovery_version": release.recovery_version,
             "delivery_test_excluded": True}
 

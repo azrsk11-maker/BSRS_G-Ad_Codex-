@@ -5,7 +5,7 @@ from unittest import TestCase
 from urllib.error import HTTPError
 
 import capture_hosted_native_routes as capture
-from test_hosted_native_routes import ARCHIVE, ASSET_URLS, DE, VERSION, check
+from test_hosted_native_routes import ARCHIVE, ASSET_URLS, DE, VERSION, check, joined_asset_urls
 from test_normalize_hosted_offplan_markup import PHONE_INPUT, PHONE_PATTERN
 
 
@@ -104,6 +104,31 @@ class HostedCaptureTests(TestCase):
                 with self.assertRaisesRegex(ValueError, message):
                     capture.collect(review, opener)
                 self.assertFalse(opener.urls)
+
+    def test_joined_capture_uses_exact_cache_keys_and_holds_inverse_before_requests(self):
+        release = check.JOINED_RETRY_RELEASE
+        opener = Opener(PHONE_INPUT)
+        opener.first_party = sorted(joined_asset_urls(DE))
+        review = self.review | {
+            "forward_archive_sha256": release.forward_sha256,
+            "public_routes": {path: opener.first_party for path in self.review["public_routes"]},
+        }
+        result = capture.collect(review, opener)
+        self.assertEqual(result["schema"], check.PHONE_CAPTURE_SCHEMA)
+        self.assertEqual(set(result["routes"][DE]["asset_sha256_by_url"]), set(opener.first_party))
+
+        for archive, urls, message in (
+            (release.recovery_sha256, opener.first_party, "Withdrawal recovery"),
+            (ARCHIVE, opener.first_party, "Phone forward version or archive differs"),
+            (release.forward_sha256, [url.replace("-admission-1", "") for url in opener.first_party],
+             "First-party asset origin or cache key differs"),
+        ):
+            with self.subTest(archive=archive, urls=urls):
+                candidate = review | {"forward_archive_sha256": archive, "public_routes": {check.UAE: urls}}
+                unopened = Opener(PHONE_INPUT)
+                with self.assertRaisesRegex(ValueError, message):
+                    capture.collect(candidate, unopened)
+                self.assertFalse(unopened.urls)
 
     def test_rejects_ambiguous_or_external_asset_review_before_requests(self):
         opener = Opener()

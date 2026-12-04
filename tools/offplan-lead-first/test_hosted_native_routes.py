@@ -21,6 +21,20 @@ ARCHIVE = "a" * 64
 ASSET_HASHES = {"lead.js": "b" * 64, "assets.css": "c" * 64}
 ASSET_URLS = {check.SITE + check.ASSETS + path + "?ver=" + VERSION: value
               for path, value in ASSET_HASHES.items()}
+JOINED_ASSET_HASHES = ASSET_HASHES | {"wordpress.js": "e" * 64, "de-DE/lead.js": "f" * 64}
+
+
+def joined_asset_urls(path, *, german_recovery=True):
+    base = check.SITE + check.ASSETS
+    version = check.JOINED_RETRY_RELEASE.forward_version
+    scripts = ["wordpress.js", "lead.js"]
+    if check.LOCALES[path] == "de-DE":
+        scripts[1] = "de-DE/lead.js"
+    urls = {f"{base}assets.css?ver={version}": JOINED_ASSET_HASHES["assets.css"]}
+    for script in scripts:
+        suffix = "-recovery-1" if script == "de-DE/lead.js" and german_recovery else ""
+        urls[f"{base}{script}?ver={version}-admission-1{suffix}"] = JOINED_ASSET_HASHES[script]
+    return urls
 
 
 def observation(path, selected):
@@ -229,6 +243,50 @@ class HostedRouteTests(TestCase):
         self.staged = None
         with self.assertRaisesRegex(ValueError, "requires its earlier draft batch"):
             verify(release.forward_version, release.forward_sha256)
+
+    def test_joined_forward_reconciles_exact_cache_keys_and_refuses_same_version_inverse(self):
+        release = check.JOINED_RETRY_RELEASE
+        scope = self.apply_country_scope()
+        self.apply_phone_release(release, [[{"pattern": PHONE_PATTERN, "required": True, "usable": True}]])
+        german = "/off-plan-dubai-de-de/"
+
+        def set_assets(path, urls):
+            self.review["public_routes"][path] = sorted(urls)
+            self.capture["routes"][path].update(asset_urls=sorted(urls), asset_sha256_by_url=urls)
+
+        def verify(archive=release.forward_sha256):
+            review = self.review | {"forward_archive_sha256": archive}
+            return check.verify(self.inventory, self.staged, self.capture, review, release.forward_version,
+                                JOINED_ASSET_HASHES, archive, now=NOW, **scope)
+
+        for path in self.selected:
+            set_assets(path, joined_asset_urls(path))
+        receipt = verify()
+        self.assertEqual(receipt["public_routes"].keys(), self.selected)
+        self.assertTrue(receipt["phone_pattern_verified"])
+        self.assertEqual(release.forward_version, release.recovery_version)
+        with self.assertRaisesRegex(ValueError, "Withdrawal recovery"):
+            verify(release.recovery_sha256)
+        with self.assertRaisesRegex(ValueError, "Phone forward version or archive differs"):
+            verify(ARCHIVE)
+        with self.assertRaisesRegex(ValueError, "First-party asset origin or cache key differs"):
+            verify(check.WITHDRAWAL_REVIEW_RELEASE.forward_sha256)
+
+        set_assets(german, joined_asset_urls(german, german_recovery=False))
+        self.assertEqual(verify(), receipt)
+        urls = joined_asset_urls(DE)
+        for wrong_key in ("", "-admission-1-recovery-1"):
+            wrong = {url.replace("-admission-1", wrong_key) if "/lead.js?" in url else url: pin
+                     for url, pin in urls.items()}
+            with self.subTest(cache_suffix=wrong_key):
+                set_assets(DE, wrong)
+                with self.assertRaisesRegex(ValueError, "First-party asset origin or cache key differs"):
+                    verify()
+        set_assets(DE, urls)
+        url = next(iter(urls))
+        self.capture["routes"][DE]["asset_sha256_by_url"][url] = "0" * 64
+        with self.assertRaisesRegex(ValueError, "Served first-party asset bytes differ"):
+            verify()
 
     def test_uae_only_can_reconcile_before_any_alias_draft_creation(self):
         self.staged = None

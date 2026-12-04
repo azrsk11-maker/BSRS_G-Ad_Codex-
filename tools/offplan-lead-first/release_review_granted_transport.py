@@ -2,7 +2,7 @@
 
 from check_ads_settings_readback import require
 from check_hosted_native_routes import LOCALES, SITE, UAE, digest
-from release_review_common import STRICT_RELEASES, WITHDRAWAL_REVIEW_RELEASE
+from release_review_common import STRICT_RELEASES
 
 
 def grant_documents(path):
@@ -17,7 +17,7 @@ GRANT_DOCUMENTS = frozenset(name for path in LOCALES for name in grant_documents
 
 def verify_original_grant(documents, pins, path, projection, *, earliest, release, regional_documents=None):
     # The standalone inspector also uses the release packet's persisted JSON reader.
-    from inspect_granted_ads_har import PHONE_PROFILE, REGIONAL_SCHEMA, SCHEMA, WITHDRAWAL_PROFILE, inspect, instant
+    from inspect_granted_ads_har import REGIONAL_PROFILES, REGIONAL_SCHEMA, SCHEMA, inspect, instant
 
     capture_name, review_name = grant_documents(path)
     capture, review = documents[capture_name], documents[review_name]
@@ -32,8 +32,9 @@ def verify_original_grant(documents, pins, path, projection, *, earliest, releas
     provider = {}
     if regional_documents:
         configuration_name, receipt_name = regional_documents
-        profile = WITHDRAWAL_PROFILE if release == WITHDRAWAL_REVIEW_RELEASE else PHONE_PROFILE
-        require(release in STRICT_RELEASES and review.get("schema") == REGIONAL_SCHEMA and review.get("profile") == profile
+        profile = review.get("profile")
+        require(release in STRICT_RELEASES and review.get("schema") == REGIONAL_SCHEMA
+                and isinstance(profile, str) and REGIONAL_PROFILES.get(profile) == release
                 and review.get("configuration_sha256") == pins[configuration_name]
                 and review.get("configuration_receipt_sha256") == pins[receipt_name],
                 "Regional HAR review must match the exact release profile and provider sources")

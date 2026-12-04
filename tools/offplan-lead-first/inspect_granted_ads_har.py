@@ -10,7 +10,10 @@ from urllib.parse import parse_qs, unquote, urlsplit
 
 from check_ads_settings_readback import require
 from check_current_offplan_release import PHONE_PROFILE, WITHDRAWAL_PROFILE, digest, exact_fields, instant, read_pinned
-from release_review_common import MAX_HAR_BYTES, PHONE_RELEASE, WITHDRAWAL_REVIEW_RELEASE, regional_advertising_policy
+from release_review_common import (
+    JOINED_RETRY_PROFILE, JOINED_RETRY_RELEASE, MAX_HAR_BYTES, PHONE_RELEASE, WITHDRAWAL_REVIEW_RELEASE,
+    regional_advertising_policy,
+)
 from release_review_hosted import (
     ADS_SCRIPT_ORIGIN, ADS_SCRIPT_PATHS, CANONICAL_PAGE_ID, CONFIG_SCHEMA, DESTINATION_SHA256, GTM_PUBLIC_ID, INDIA,
     INDIA_PAGE_ID, LOCALES, PROTECTED_PAGE_IDS, PROVIDER_RECEIPT_FIELDS, ROUTE_RECEIPT_ADS_BINDINGS, SITE, UAE,
@@ -34,7 +37,9 @@ ENDPOINTS = {
     UAE: (CANONICAL_PAGE_ID, "/wp-json/bsre/v1/measurement/runtime"),
     INDIA: (INDIA_PAGE_ID, f"/wp-json/bsre/v1/offplan-country/{INDIA.strip('/')}/ad-runtime"),
 }
-REGIONAL_PROFILES = {PHONE_PROFILE: PHONE_RELEASE, WITHDRAWAL_PROFILE: WITHDRAWAL_REVIEW_RELEASE}
+REGIONAL_PROFILES = {
+    PHONE_PROFILE: PHONE_RELEASE, WITHDRAWAL_PROFILE: WITHDRAWAL_REVIEW_RELEASE, JOINED_RETRY_PROFILE: JOINED_RETRY_RELEASE,
+}
 LEAD_ROUTE = re.compile(r"(?:/wp-json)?/bsre/v1/(?:offplan-country/[^/]+/)?lead/?")
 COUNTRY_ENDPOINT = re.compile(r"(?:/wp-json)?/bsre/v1/offplan-country/([^/]+)/([^/]+)/?")
 CANONICAL_RUNTIME = re.compile(r"(?:/wp-json)?/bsre/v1/measurement/runtime/?")

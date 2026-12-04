@@ -17,6 +17,10 @@ For the 0.2.35 forward and 0.2.36 recovery pair, use `--profile german-withdrawa
 
 ## Current off-plan release review
 
+For the exact joined WordPress package, set the release review schema to `bsre.offplan.current-release-review.v4` and its profile to `joined-retry`. Use the pinned v10 `technical_preflight` receipt. It names the 66-member forward and immediate inverse separately because both report plugin version 0.2.35. The retained 30-member installed preimage has its own role and still requires a fresh hosted readback. Use the immediate inverse only for rollback and keep shared-route measurement off when restoring it. [Joined package](https://github.com/azrsk11-maker/BSRS_G-Ad_Codex-/pull/353)
+
+Use `check_gtm_prepublication.py --profile joined-retry` for the separately authorized capture of current native exports. Use `check_provider_receipt.py --release-profile joined-retry` for matching provider evidence. The existing versions and profiles still select the historical archives. An action showing **Awaiting conversions** can pass the read-only health check with no blocking setup issue after the hosted tracking checks. The prelaunch gate still requires genuine delivery on the installed candidate with zero new test submissions or conversions. First paid receipt attribution remains a separate observation. [Google Ads tracking status](https://support.google.com/google-ads/troubleshooter/13455130?hl=en-GB)
+
 [`check_current_offplan_release.py`](check_current_offplan_release.py) joins separately reviewed receipts for the stated release profile and selected off-plan Search scope. Keep the evidence in a private directory. The authenticated reviewer supplies the independent SHA-256 for the manifest and verifies the actual source evidence. Each manifest entry binds one named evidence file to its exact bytes.
 
 ```text

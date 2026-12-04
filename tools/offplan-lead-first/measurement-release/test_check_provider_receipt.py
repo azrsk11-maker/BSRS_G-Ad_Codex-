@@ -85,7 +85,7 @@ class ProviderReceiptTests(unittest.TestCase):
         }
 
     def review(self, *, config=None, paid=None, with_paid=True, bad_paid_pin=False, with_exclusion=True,
-               forward_version="0.2.26"):
+               forward_version=None, release_profile=None):
         config = deepcopy(self.config if config is None else config)
         self.observation["live_export_sha256"] = put_json(self.export_path, self.export)
         config["gtm"]["source_evidence_sha256"] = put_json(self.observation_path, self.observation)
@@ -99,7 +99,7 @@ class ProviderReceiptTests(unittest.TestCase):
         return checker.review(self.config_path, config_hash, gtm_export=self.export_path,
                               gtm_observation=self.observation_path, gtm_capture=self.original_path,
                               excluded_test_capture=self.excluded_path if with_exclusion else None,
-                              forward_version=forward_version, **paid_args)
+                              forward_version=forward_version, release_profile=release_profile, **paid_args)
 
     def assert_held(self, result, *, configured=False):
         self.assertEqual(result["status"], "HOLD")
@@ -182,6 +182,39 @@ class ProviderReceiptTests(unittest.TestCase):
                 self.config["wordpress"]["archive_sha256"] = pin
                 self.assert_held(self.review(forward_version=release.forward_version, with_paid=False))
         self.assert_held(self.review(forward_version=release.recovery_version, with_paid=False))
+
+    def test_joined_uae_profile_selects_the_exact_forward_archive(self):
+        joined = checker.JOINED_RETRY_RELEASE
+        stock = checker.WITHDRAWAL_REVIEW_RELEASE
+        profile = checker.JOINED_RETRY_PROFILE
+        self.assertEqual(checker.FORWARD_PACKAGES[joined.forward_version], stock.forward_sha256)
+        self.config["wordpress"]["archive_sha256"] = joined.forward_sha256
+        self.paid["receipt"]["archive_sha256"] = joined.forward_sha256
+        self.assert_held(self.review(release_profile=profile, with_paid=False), configured=True)
+        matched = self.review(release_profile=profile)
+        self.assertEqual(matched["status"], "MATCHED_GENUINE_PAID_RECEIPT_EVIDENCE")
+        for key in ("provider_independently_checked", "launch_ready", "activation_authorized"):
+            self.assertFalse(matched[key])
+        self.assert_held(self.review(forward_version=joined.forward_version))
+        self.assert_held(self.review(forward_version="0.2.26", release_profile=profile))
+
+    def test_joined_uae_holds_either_other_0235_archive_and_the_excluded_test(self):
+        joined = checker.JOINED_RETRY_RELEASE
+        profile = checker.JOINED_RETRY_PROFILE
+        for pin in (checker.WITHDRAWAL_REVIEW_RELEASE.forward_sha256, joined.recovery_sha256):
+            with self.subTest(pin=pin):
+                self.config["wordpress"]["archive_sha256"] = pin
+                self.assert_held(self.review(release_profile=profile, with_paid=False))
+                self.config["wordpress"]["archive_sha256"] = joined.forward_sha256
+                self.paid["receipt"]["archive_sha256"] = pin
+                self.assert_held(self.review(release_profile=profile), configured=True)
+        self.paid["receipt"]["archive_sha256"] = joined.forward_sha256
+        excluded = sha256(self.test_event_id.encode("utf-8")).hexdigest()
+        self.paid["receipt"]["transaction_id_sha256"] = excluded
+        self.paid["provider"]["transaction_id_sha256"] = excluded
+        held = self.review(release_profile=profile)
+        self.assert_held(held, configured=True)
+        self.assertEqual(held["reason"], "The approved delivery TEST is excluded")
 
     def test_localized_forward_keeps_the_test_excluded_and_aggregate_held(self):
         self.config["wordpress"]["archive_sha256"] = checker.LOCALIZED_FORWARD_SHA256
