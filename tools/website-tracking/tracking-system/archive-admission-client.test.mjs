@@ -4,7 +4,8 @@ import {createHash} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import {test} from 'node:test';
 import {runInNewContext} from 'node:vm';
-import {archiveAdmissionClientPaths, transformArchiveAdmissionClient} from './archive-admission-client.mjs';
+import {archiveAdmissionClientPaths, transformArchiveAdmissionClient,
+  transformArchiveAdmissionReceiptClient} from './archive-admission-client.mjs';
 
 const archive = process.env.BSRE_ARCHIVE_ADMISSION_TEST_ARCHIVE;
 const exactArchive = {skip: archive ? false : 'Set BSRE_ARCHIVE_ADMISSION_TEST_ARCHIVE to the exact private ZIP'};
@@ -19,6 +20,10 @@ const nextId = '00000000-0000-4000-8000-000000000022';
 const localId = '00000000-0000-4000-8000-000000000033';
 const signature = 'a'.repeat(64);
 const admissionHeader = 'X-BSRE-Admission';
+const german = 'assets/de-DE/lead.js';
+const statusEndpoint = origin + '/wp-json/bsre/v1/offplan-country/off-plan-dubai-de-de/receipt-recovery/status';
+const recoveryKey = 'BSRE_ARCHIVE_ADMISSION_PENDING_DE_V1';
+const recoveryToken = 'R'.repeat(192);
 const leadAssets = archiveAdmissionClientPaths.filter(path => path.endsWith('/lead.js'));
 const originals = new Map();
 
@@ -42,12 +47,13 @@ function response(result, status = 200) {
   return {ok: status < 300, status, json: async () => result};
 }
 
-function fixture({asset = 'assets/lead.js', enforced = true, source, onAdmission, onLead, pagePath, endpoint, token = csrf, eligible = true} = {}) {
+function fixture({asset = 'assets/lead.js', enforced = true, source, onAdmission, onLead, pagePath, endpoint, token = csrf,
+  eligible = true, receiptEndpoint, onStatus, storage = new Map(), deferredContext = false, blockStorage = false} = {}) {
   const locale = /^assets\/([^/]+)\/lead.js$/.exec(asset)?.[1]?.toLowerCase();
   const country = ['de-de', 'fr-fr', 'zh-hant-tw'].includes(locale);
   const path = pagePath || (locale ? '/off-plan-dubai-' + locale + '/' : canonical);
   const requestPath = country ? '/wp-json/bsre/v1/offplan-country' + path + 'lead' : lead;
-  const requests = [], analytics = [], handlers = new Map(), storage = new Map(), listeners = new Map();
+  const requests = [], analytics = [], handlers = new Map(), listeners = new Map();
   const button = {dataset: {}, textContent: 'Submit'}, status = {dataset: {}};
   const controls = {name: 'Fictional Fixture', valid: true, contact: true, ads: true, analytics: true};
   const form = {
@@ -71,22 +77,32 @@ function fixture({asset = 'assets/lead.js', enforced = true, source, onAdmission
     constructor(...args) { super(...(args.length ? args : [clock * 1000])); }
     static now() { return clock * 1000; }
   }
+  const config = {endpoint: endpoint || origin + requestPath, csrfToken: token, csrfHeader: 'X-BSRE-CSRF',
+    retentionAdmission: enforced, measurementEligible: eligible};
   const window = {
     location: new URL(origin + path + '?utm_source=fixture&gclid=fixture'),
-    BSREWordPress: country ? {countryOffplanPath: path} : {},
-    BSRELeadConfig: {endpoint: endpoint || origin + requestPath, csrfToken: token, csrfHeader: 'X-BSRE-CSRF',
-      retentionAdmission: enforced, measurementEligible: eligible},
+    BSREWordPress: country ? {countryOffplanPath: path, receiptRecoveryStatusEndpoint: receiptEndpoint} : {},
+    BSRELeadConfig: deferredContext ? {endpoint: '', measurementEligible: false} : config,
     BSREConsentBridge: {permissions: () => ({analytics: controls.analytics, advertising: controls.ads}),
       measurementEligible: () => eligible, getSnapshot: snapshot, normalizeSnapshot: value => value},
     crypto: {randomUUID() { localIds++; return localId; }},
     CustomEvent: class { constructor(type, {detail} = {}) { this.type = type; this.detail = detail; } },
-    sessionStorage: {getItem: key => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, value), removeItem: key => storage.delete(key)},
-    addEventListener: (name, handler) => listeners.set(name, handler),
+    get sessionStorage() {
+      if (blockStorage) throw new Error('Tab storage unavailable');
+      return {getItem: key => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, value),
+        removeItem: key => storage.delete(key)};
+    },
+    addEventListener(name, handler) {
+      const callbacks = listeners.get(name) ?? [];
+      callbacks.push(handler);
+      listeners.set(name, callbacks);
+    },
     dispatchEvent: event => analytics.push(event),
     setTimeout() {}, clearTimeout() {},
     async fetch(url, options) {
       requests.push({url, options});
       if (url.endsWith('/admission')) return onAdmission ? onAdmission() : response(admission());
+      if (url.endsWith('/receipt-recovery/status')) return onStatus ? onStatus() : response({status: 'UNCONFIRMED'});
       if (onLead) return onLead();
       return response({accepted: true, lead_id: 'BSRE-test-receipt', event_id: 'evt_test_receipt', measurement: snapshot()});
     },
@@ -95,13 +111,19 @@ function fixture({asset = 'assets/lead.js', enforced = true, source, onAdmission
     querySelectorAll: selector => selector === 'form[data-bsre-form]' ? [form] : []};
   runInNewContext(source ?? transformArchiveAdmissionClient(asset, original(asset)).toString('utf8'),
     {window, document, URL, AbortController, Date: FixtureDate});
-  return {requests, analytics, button, status, storage, controls, config: window.BSRELeadConfig, requestPath,
+  return {requests, analytics, button, status, storage, controls, config, requestPath,
     get localIds() { return localIds; },
     advance: seconds => { clock += seconds; },
+    ready: () => {
+      window.BSRELeadConfig = config;
+      return Promise.all(listeners.get('bsre:transport-ready').map(handler => handler()));
+    },
     withdraw: () => {
       controls.ads = false;
       controls.analytics = false;
-      listeners.get('bsre:consent-changed')({detail: {refused: {analytics: true, advertising: true}}});
+      for (const handler of listeners.get('bsre:consent-changed')) {
+        handler({detail: {refused: {analytics: true, advertising: true}}});
+      }
     },
     submit: () => handlers.get('submit')({preventDefault() {}}),
   };
@@ -111,6 +133,120 @@ test('rejects unpinned and unsupported archive members', () => {
   assert.equal(archiveAdmissionClientPaths.length, 8);
   assert.throws(() => transformArchiveAdmissionClient('assets/lead.js', Buffer.from('foreign')), /Unexpected archive client bytes/);
   assert.throws(() => transformArchiveAdmissionClient('assets/toString', Buffer.alloc(0)), /Unexpected archive client bytes/);
+});
+
+function germanRecoveryClient() {
+  return transformArchiveAdmissionReceiptClient(transformArchiveAdmissionClient(german, original(german))).toString('utf8');
+}
+
+test('German receipt transform refuses stock or foreign archive bytes', exactArchive, () => {
+  assert.throws(() => transformArchiveAdmissionReceiptClient(original(german)), /Unexpected German admission client bytes/);
+  assert.throws(() => transformArchiveAdmissionReceiptClient(transformArchiveAdmissionClient('assets/lead.js', original('assets/lead.js'))),
+    /Unexpected German admission client bytes/);
+});
+
+test('a lost German acknowledgement survives reload as one opaque token and recovers before form input', exactArchive, async () => {
+  const source = germanRecoveryClient();
+  const first = fixture({asset: german, source, receiptEndpoint: statusEndpoint,
+    onAdmission: () => response({...admission(), receipt_recovery: recoveryToken}),
+    onLead: () => response({accepted: false, code: 'ACCEPTANCE_UNCERTAIN_RETRY_SAME_ID'}, 503)});
+  await first.submit();
+  assert.deepEqual([...first.storage], [[recoveryKey, recoveryToken]]);
+  assert.equal(first.requests.length, 2);
+  assert.equal(first.requests[1].options.body.includes(recoveryToken), false);
+  assert.equal(Object.values(first.requests[1].options.headers).some(value => value.includes(recoveryToken)), false);
+  assert.equal(first.analytics.length, 0);
+
+  const restored = fixture({asset: german, source, receiptEndpoint: statusEndpoint, storage: first.storage,
+    deferredContext: true, onStatus: () => response({status: 'ACCEPTED', reference: 'BSRE-test-receipt'})});
+  Object.assign(restored.controls, {name: '', valid: false, contact: false});
+  restored.withdraw();
+  assert.equal(restored.requests.length, 0);
+  assert.equal(restored.button.disabled, true);
+  await Promise.all([restored.ready(), restored.ready()]);
+  assert.equal(restored.requests.length, 1);
+  const [{url, options}] = restored.requests;
+  assert.equal(url, statusEndpoint);
+  assert.equal(options.body, JSON.stringify({proof: recoveryToken}));
+  assert.deepEqual({...options.headers}, {'Content-Type': 'application/json', 'X-BSRE-CSRF': csrf});
+  assert.equal(options.credentials, 'same-origin');
+  assert.equal(options.redirect, 'error');
+  assert.equal(options.cache, 'no-store');
+  assert.equal(restored.button.dataset.complete, 'true');
+  assert.match(restored.status.textContent, /BSRE-test-receipt/);
+  assert.deepEqual([...restored.storage], []);
+  assert.equal(restored.analytics.length, 0);
+  assert.equal(restored.controls.ads, false);
+  assert.equal(restored.localIds, 0);
+  await restored.submit();
+  assert.equal(restored.requests.length, 1);
+});
+
+test('unconfirmed, invalid, or crossed pending German recovery cannot become a new enquiry', exactArchive, async () => {
+  const source = germanRecoveryClient();
+  for (const [marker, receiptEndpoint, onStatus, statusCalls] of [
+    [recoveryToken, statusEndpoint, () => response({status: 'UNCONFIRMED'}), 1],
+    [recoveryToken, statusEndpoint, () => { throw Error('Status timed out'); }, 1],
+    [recoveryToken, statusEndpoint, () => response({status: 'ACCEPTED', reference: 'BSRE-test-receipt', event_id: 'evt_fixture'}), 1],
+    ['unconfirmed', statusEndpoint, undefined, 0],
+    [recoveryToken, statusEndpoint.replace('de-de', 'en-de'), undefined, 0],
+    [recoveryToken, statusEndpoint + '?foreign=1', undefined, 0],
+    [recoveryToken, undefined, undefined, 0],
+  ]) {
+    const storage = new Map([[recoveryKey, marker]]);
+    const page = fixture({asset: german, source, receiptEndpoint, onStatus, storage, deferredContext: true});
+    await page.ready();
+    await page.submit();
+    assert.deepEqual(page.requests.map(request => request.url), Array(statusCalls).fill(statusEndpoint));
+    assert.equal(page.status.dataset.state, 'error');
+    assert.equal(page.button.disabled, true);
+    assert.equal(page.button.dataset.complete, undefined);
+    assert.equal(page.analytics.length, 0);
+    assert.equal(page.localIds, 0);
+    assert.deepEqual([...storage], [[recoveryKey, marker]]);
+  }
+});
+
+test('German in-page retry keeps only the pending token and clears it on durable acceptance or definite rejection', exactArchive, async () => {
+  const source = germanRecoveryClient();
+  let calls = 0;
+  const page = fixture({asset: german, source, receiptEndpoint: statusEndpoint,
+    onAdmission: () => response({...admission(), receipt_recovery: recoveryToken}),
+    onLead: () => ++calls === 1 ? response({accepted: false}, 503)
+      : response({accepted: true, lead_id: 'BSRE-fixture', event_id: 'evt_fixture'})});
+  await page.submit();
+  assert.deepEqual([...page.storage], [[recoveryKey, recoveryToken]]);
+  await page.submit();
+  assert.equal(page.requests.length, 3);
+  const [, first, retry] = page.requests;
+  assert.equal(first.options.body, retry.options.body);
+  assert.equal(first.options.headers[admissionHeader], retry.options.headers[admissionHeader]);
+  assert.equal(retry.options.headers['X-BSRE-Consent-Retry'], '1');
+  assert.equal(page.storage.has(recoveryKey), false);
+
+  const rejected = fixture({asset: german, source, receiptEndpoint: statusEndpoint,
+    onAdmission: () => response({...admission(), receipt_recovery: recoveryToken}),
+    onLead: () => response({accepted: false, code: 'VALIDATION_FAILED'}, 422)});
+  await rejected.submit();
+  assert.equal(rejected.storage.has(recoveryKey), false);
+});
+
+test('an unavailable German reload token or tab storage keeps the original same-page retry', exactArchive, async () => {
+  const source = germanRecoveryClient();
+  for (const blockStorage of [false, true]) {
+    let calls = 0;
+    const page = fixture({asset: german, source, receiptEndpoint: statusEndpoint, blockStorage,
+      onAdmission: () => response(admission()),
+      onLead: () => ++calls === 1 ? response({accepted: false}, 503)
+        : response({accepted: true, lead_id: 'BSRE-fixture', event_id: 'evt_fixture'})});
+    await page.submit();
+    assert.deepEqual([...page.storage], blockStorage ? [] : [[recoveryKey, 'unconfirmed']]);
+    await page.submit();
+    assert.equal(page.requests.length, 3);
+    assert.equal(page.requests[2].options.body, page.requests[1].options.body);
+    assert.equal(page.status.dataset.state, 'success');
+    assert.equal(page.storage.has(recoveryKey), false);
+  }
 });
 
 test('all seven archive clients use their route sibling and preserve the legacy body and visible labels', exactArchive, async () => {

@@ -90,3 +90,124 @@ function archive_admission_local_receipt_current(array $row): bool {
         return false;
     }
 }
+
+// Scoped reload recovery is appended only to the German receipt review archive.
+require_once __DIR__ . '/retention-admission-recovery.php';
+
+const ARCHIVE_RECEIPT_RECOVERY_PATH = '/off-plan-dubai-de-de/';
+const ARCHIVE_RECEIPT_RECOVERY_PHASE = 'receipt-recovery/status';
+
+function archive_receipt_recovery_enabled(string $path): bool {
+    return $path === ARCHIVE_RECEIPT_RECOVERY_PATH && archive_admission_enabled()
+        && defined('BSRE_ARCHIVE_ADMISSION_RECEIPT_RECOVERY_ENABLED') && BSRE_ARCHIVE_ADMISSION_RECEIPT_RECOVERY_ENABLED === true;
+}
+
+function archive_receipt_recovery_secret(string $path): string {
+    return hash_hmac('sha256', 'bsre-regional-receipt-recovery-v1|' . $path, wp_salt('auth'));
+}
+
+function archive_receipt_recovery_key(string $path, string $session): string {
+    return hash_hmac('sha256', 'bsre-archive-receipt-seal-v1|' . origin(home_url('/')) . '|' . $path
+        . '|' . hash('sha256', $session), wp_salt('auth'), true);
+}
+
+function archive_receipt_recovery_encode(string $bytes): string {
+    return rtrim(strtr(base64_encode($bytes), '+/', '-_'), '=');
+}
+
+/** Seal the existing signed recovery proof for this exact admission UUID. */
+function archive_receipt_recovery_issue(string $request, string $session, string $path, int $now): string {
+    $proof = Receipt\issue($request, $session, archive_receipt_recovery_secret($path), $now);
+    $nonce = random_bytes(SODIUM_CRYPTO_SECRETBOX_NONCEBYTES);
+    return archive_receipt_recovery_encode($nonce
+        . sodium_crypto_secretbox($proof, $nonce, archive_receipt_recovery_key($path, $session)));
+}
+
+function archive_receipt_recovery_open(string $token, string $session, string $path): ?string {
+    if (!preg_match('/\A[A-Za-z0-9_-]{32,256}\z/D', $token)) return null;
+    $raw = base64_decode(strtr($token, '-_', '+/'), true);
+    if (!is_string($raw) || archive_receipt_recovery_encode($raw) !== $token
+        || strlen($raw) <= SODIUM_CRYPTO_SECRETBOX_NONCEBYTES + SODIUM_CRYPTO_SECRETBOX_MACBYTES) return null;
+    $nonce = substr($raw, 0, SODIUM_CRYPTO_SECRETBOX_NONCEBYTES);
+    $proof = sodium_crypto_secretbox_open(substr($raw, SODIUM_CRYPTO_SECRETBOX_NONCEBYTES), $nonce,
+        archive_receipt_recovery_key($path, $session));
+    return is_string($proof) ? $proof : null;
+}
+
+function archive_receipt_recovery_owns(array $row, string $id, string $path): bool {
+    if (($row['request_id'] ?? null) !== $id) return false;
+    if (offplan_country_ad_owns_capture($row, $path)) return true;
+    $marker = substr(hash_hmac('sha256', 'bsre-offplan-country-receipt-v1|' . $path . '|' . $id, wp_salt('auth')), 0, 32);
+    return $row['subject_key'] === '' && in_array($row['known'], [0, '0'], true)
+        && in_array($row['eligible'], [0, '0'], true) && hash_equals($marker, (string) ($row['decision_version'] ?? ''));
+}
+
+function archive_receipt_recovery_lookup(string $id, string $path): ?array {
+    global $wpdb;
+    $table = $wpdb->prefix . 'bsre_consent_captures';
+    $row = $wpdb->get_row($wpdb->prepare(
+        "SELECT request_id,fingerprint,state,delivery_pending,lead_id,event_id,decision_version,notice_version,"
+        . "subject_key,known,ad_measurement,eligible FROM {$table} WHERE request_id=%s LIMIT 1", $id
+    ), ARRAY_A);
+    if (!is_array($row) || !archive_receipt_recovery_owns($row, $id, $path)
+        || !in_array($row['state'], ['STAGED', 'ACCEPTED'], true)
+        || !in_array($row['delivery_pending'], [0, '0', 1, '1'], true)
+        || !preg_match('/\A[0-9a-f]{64}\z/D', $row['fingerprint'] ?? '')
+        || !is_string($row['lead_id']) || !is_string($row['event_id'])
+        || (($row['lead_id'] === '') !== ($row['event_id'] === ''))
+        || ($row['state'] === 'ACCEPTED' && $row['lead_id'] === '')) return null;
+
+    $wire = wp_json_encode(Receipt\status_request($id, BSRE_LEAD_HMAC_SECRET, (int) floor(microtime(true) * 1000)));
+    if (!is_string($wire)) return null;
+    $result = send_envelope(BSRE_LEAD_RECEIVER_URL, $wire);
+    if (is_wp_error($result) || wp_remote_retrieve_response_code($result) !== 200) return null;
+    $receipt = Receipt\status_receipt(json_decode(wp_remote_retrieve_body($result), false, 8, JSON_THROW_ON_ERROR), $id);
+    if ($receipt === null || ($row['lead_id'] !== ''
+        && ($receipt['lead_id'] !== $row['lead_id'] || $receipt['event_id'] !== $row['event_id']))) return null;
+
+    if ($row['state'] === 'ACCEPTED' && in_array($row['delivery_pending'], [0, '0'], true)) return $row;
+    return consent_repository()->link($id, $row['fingerprint'], $receipt['lead_id'], $receipt['event_id']);
+}
+
+function archive_receipt_recovery_status(\WP_REST_Request $request): \WP_REST_Response {
+    $path = ARCHIVE_RECEIPT_RECOVERY_PATH;
+    $unknown = ['status' => 'UNCONFIRMED'];
+    if (!archive_receipt_recovery_enabled($path) || $request->get_method() !== 'POST') return response(404, $unknown);
+    if ($guard = offplan_country_transport_guard($request, $path, ARCHIVE_RECEIPT_RECOVERY_PHASE)) {
+        return response($guard->get_status(), $unknown);
+    }
+    $session = $_COOKIE[OFFPLAN_COUNTRY_COOKIE] ?? '';
+    $now = time();
+    if (!is_string($session) || !valid_csrf((string) $request->get_header('x-bsre-csrf'), $session,
+        offplan_country_csrf_salt($path), $now)) return response(403, $unknown);
+    try {
+        $raw = $request->get_body();
+        $body = strlen($raw) <= 272 ? consent_choice_object($raw) : null;
+        if (!$body instanceof \stdClass || array_keys(get_object_vars($body)) !== ['proof'] || !is_string($body->proof)) {
+            return response(400, $unknown);
+        }
+    } catch (\Throwable $error) {
+        return response(400, $unknown);
+    }
+    $ip = client_address();
+    if (!$ip || limited('regional-receipt-recovery:' . $ip, 60, 30)
+        || limited('regional-receipt-recovery-session:' . $session, 60, 15)) return response(429, $unknown);
+    try {
+        $proof = archive_receipt_recovery_open($body->proof, $session, $path);
+        if ($proof === null) return response(200, $unknown);
+        return response(200, Receipt\recover($proof, $session, archive_receipt_recovery_secret($path), $now,
+            static fn (string $id) => archive_receipt_recovery_lookup($id, $path)));
+    } catch (\Throwable $error) {
+        return response(200, $unknown);
+    }
+}
+
+function archive_receipt_recovery_register(): void {
+    $path = ARCHIVE_RECEIPT_RECOVERY_PATH;
+    if (!archive_receipt_recovery_enabled($path)) return;
+    register_rest_route('bsre/v1', offplan_country_rest_suffix($path, ARCHIVE_RECEIPT_RECOVERY_PHASE), [
+        'methods' => 'POST', 'permission_callback' => '__return_true',
+        'callback' => __NAMESPACE__ . '\\archive_receipt_recovery_status',
+    ]);
+}
+add_action('rest_api_init', __NAMESPACE__ . '\\archive_receipt_recovery_register');
