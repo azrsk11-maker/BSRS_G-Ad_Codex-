@@ -21,6 +21,12 @@ For the exact joined WordPress package, set the release review schema to `bsre.o
 
 Use `check_gtm_prepublication.py --profile joined-retry` for the separately authorized capture of current native exports. Use `check_provider_receipt.py --release-profile joined-retry` for matching provider evidence. The existing versions and profiles still select the historical archives. An action showing **Awaiting conversions** can pass the read-only health check with no blocking setup issue after the hosted tracking checks. The prelaunch gate still requires genuine delivery on the installed candidate with zero new test submissions or conversions. First paid receipt attribution remains a separate observation. [Google Ads tracking status](https://support.google.com/google-ads/troubleshooter/13455130?hl=en-GB)
 
+### Validate the paused international schedule
+
+Run `build_paused_schedule_validation.py --request` to print the original advertiser, roster and schedule Search requests. Supply the reviewed UI references as `--roster FILE SHA256` and `--schedule FILE SHA256`, and the complete original Search as `--before FILE SHA256` with `--not-before "YYYY-MM-DD HH:MM:SS UTC"`. The readback must include all 24 campaigns and all schedule criterion statuses. The four paused international campaigns must have no configured intervals and the UAE must retain its neutral seven-day week. The tool then emits a held request for the 28 account-local 10:00–19:00 intervals. [Google Ads schedule fields](https://developers.google.com/google-ads/api/reference/rpc/v26/AdScheduleInfo) · [Validate-only request format](https://developers.google.com/google-ads/api/reference/rpc/v26/MutateCampaignCriteriaRequest)
+
+Use `--validation FILE SHA256` to reconcile the original validate-only result. After any separately approved schedule change, add `--after FILE SHA256` to check the complete original roster, budget resources and schedule criteria again. Original criteria and unrelated campaigns must match, and the only additions must be the 28 reviewed intervals. A matched result is evidence for review. Staff coverage and release authority still require their own proof.
+
 [`check_current_offplan_release.py`](check_current_offplan_release.py) joins separately reviewed receipts for the stated release profile and selected off-plan Search scope. Keep the evidence in a private directory. The authenticated reviewer supplies the independent SHA-256 for the manifest and verifies the actual source evidence. Each manifest entry binds one named evidence file to its exact bytes.
 
 ```text
