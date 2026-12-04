@@ -1,3 +1,31 @@
+## Integrated first-paid Ads review · 4 December 2026
+
+The group projector is now in the same checkout as the purchase keyword handoff, RSA review and serving evidence checks. The three preparation paths share one five-locale list. The integrated checkout can regenerate the exact held group packet that the keyword and ad review tools expect. Original native evidence, independent review and launch approval remain separate.
+
+## Original serving schedule evidence · 4 December 2026
+
+Business postlaunch now replays the original serving schedule Search between verified Settings and the paid click. It checks advertiser time zone, parent status and every selected campaign's approved week from complete provider pages. Earlier paused schedule capture remains accepted in its existing role. An in-hours click alone could previously conceal a serving schedule change. The new checks evaluate evidence and preserve the existing launch approvals.
+
+## Serving budget evidence window · 4 December 2026
+
+The business postlaunch checker now bounds serving budget evidence from the verified original Settings timestamp through the attributed paid click. The shared budget checks still require exact budget IDs and amounts and the original complete provider Search. This closes a false match when a child was captured earlier than Settings and when a matching budget snapshot arrived after the click.
+
+## Held RSA copy for the first paid international locales · 4 December 2026
+
+The first-paid ad review lists five exact locale slots across four countries. It links the original copy options to the isolated native routes and requires explicit choices to assemble a rehearsal review. The RSA validator can now require the original empty all-status ad Search and match the exact later validate-only response. All 24 held copy combinations preserved ordered assets and pins in offline replay using synthetic Ads observations. Copy approval, original Ads verification and hosted destination acceptance remain open.
+
+## Saved group handoff to the paused purchase shortlist · 4 December 2026
+
+The first-paid five-group scope can now feed the purchase keyword workflow through the original group validation and creation readbacks. The handoff checks the exact selected packet and matches the original all-status before and after evidence. It retains the three English purchase groups and preserves their complete derived market snapshots. A joined offline replay passed all 18 held placements using synthetic provider observations. The current provider captures and actual saved IDs remain outstanding.
+
+## Validation request for paused purchase keywords · 3 December 2026
+
+The held Germany, France and India English purchase shortlist now prepares one validation-only v26 batch after the original all-status empty keyword baseline. The exact 18 paused positives retain nine Exact and nine Phrase placements. The response replay shares the existing group validation checks. Thirty-two focused tests passed and the exact private review replay derived all 18 operations using synthetic saved IDs. The real null-ID proposal holds. No request was sent, no criterion was created and no campaign changed.
+
+## First paid locale group scope · 4 December 2026
+
+The pinned seven-group preparation packet now has a separate held projection for the five international landing routes in the first paid profile. It preserves the reviewed parent and group names, English in every market, and the complete native read across the same four parents. The existing validation and post-creation ID checks accept the projected format. The two intake-only groups remain in the original packet, and UAE is protected. Original current native evidence and a real validation response are still required. No provider request or Ads change occurred.
+
 ## Validation request for paused international Search groups · 3 December 2026
 
 The group-only review now produces a held v26 validation request after a complete empty native Search baseline, and can replay the exact original empty validation response. The seven reviewed Germany, France, India and Taiwan groups use Paused and Standard Search. Twenty-three focused and adjacent tests passed. The exact held CSV and retained paused roster matched a synthetic provider replay. The real original Search baseline and provider validation are still missing. No group was created or enabled.
