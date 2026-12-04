@@ -18,6 +18,10 @@ The first-paid five-group scope can now feed the purchase keyword workflow throu
 
 The held Germany, France and India English purchase shortlist now prepares one validation-only v26 batch after the original all-status empty keyword baseline. The exact 18 paused positives retain nine Exact and nine Phrase placements. The response replay shares the existing group validation checks. Thirty-two focused tests passed and the exact private review replay derived all 18 operations using synthetic saved IDs. The real null-ID proposal holds. No request was sent, no criterion was created and no campaign changed.
 
+## First paid locale group scope · 4 December 2026
+
+The pinned seven-group preparation packet now has a separate held projection for the five international landing routes in the first paid profile. It preserves the reviewed parent and group names, English in every market, and the complete native read across the same four parents. The existing validation and post-creation ID checks accept the projected format. The two intake-only groups remain in the original packet, and UAE is protected. Original current native evidence and a real validation response are still required. No provider request or Ads change occurred.
+
 ## Validation request for paused international Search groups · 3 December 2026
 
 The group-only review now produces a held v26 validation request after a complete empty native Search baseline, and can replay the exact original empty validation response. The seven reviewed Germany, France, India and Taiwan groups use Paused and Standard Search. Twenty-three focused and adjacent tests passed. The exact held CSV and retained paused roster matched a synthetic provider replay. The real original Search baseline and provider validation are still missing. No group was created or enabled.
