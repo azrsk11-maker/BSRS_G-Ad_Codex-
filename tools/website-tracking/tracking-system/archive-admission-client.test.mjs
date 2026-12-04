@@ -82,7 +82,7 @@ function fixture({asset = 'assets/lead.js', enforced = true, source, onAdmission
   const window = {
     location: new URL(origin + path + '?utm_source=fixture&gclid=fixture'),
     BSREWordPress: country ? {countryOffplanPath: path, receiptRecoveryStatusEndpoint: receiptEndpoint} : {},
-    BSRELeadConfig: deferredContext ? undefined : config,
+    BSRELeadConfig: deferredContext ? {endpoint: '', measurementEligible: false} : config,
     BSREConsentBridge: {permissions: () => ({analytics: controls.analytics, advertising: controls.ads}),
       measurementEligible: () => eligible, getSnapshot: snapshot, normalizeSnapshot: value => value},
     crypto: {randomUUID() { localIds++; return localId; }},

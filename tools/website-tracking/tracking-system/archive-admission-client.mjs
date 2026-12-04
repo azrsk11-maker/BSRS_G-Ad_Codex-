@@ -184,7 +184,7 @@ function transformGermanReceiptRecovery(source) {
       const marker = readReceiptPending();
       if (marker === null) return;
       button.disabled = true;
-      if (!window.BSRELeadConfig) return; // The native transport context may still be loading.
+      if (!window.BSRELeadConfig?.csrfToken) return; // Initial transport config is a placeholder.
       recoveryChecked = true;
       const url = receiptStatusEndpoint();
       const headers = transportHeaders();
