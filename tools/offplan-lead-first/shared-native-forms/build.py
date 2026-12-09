@@ -6,6 +6,7 @@ from argparse import ArgumentParser
 from zipfile import ZipFile, ZIP_DEFLATED, ZipInfo
 import json
 import re
+from german import translate_body
 
 BASE_SHA = '719c95a9001bda8092f967efe4f2ca7d5d7ea6ee539d56df0ac6348fdf9cced9'
 EXPECTED = {'en': (26943, 'off-plan-dubai-en', 'Off-plan | Shared English (DE/FR/TW)'),
@@ -41,16 +42,19 @@ class CheckHTML(HTMLParser):
         if self.fields['contact_consent'].get('type')!='checkbox' or self.fields['marketing_consent'].get('type')!='checkbox':
             raise ValueError('Consent controls changed')
 
-def template(body, font_css=''):
+def template(body, font_css='', locale='en'):
+    if locale not in EXPECTED: raise ValueError('Unsupported form language')
+    if locale == 'de': body = translate_body(body)
     parser=CheckHTML();parser.feed(body);parser.contract()
     if re.search(r'@import|url\s*\(|expression\s*\(', body, re.I): raise ValueError('Unexpected external CSS')
     body = body.replace('<!-- wp:html -->', '').replace('<!-- /wp:html -->', '').strip()
-    start = '<div class="bsl-form-preview" role="form" aria-labelledby="enquiry-title" lang="en">'
+    start = '<div class="bsl-form-preview" role="form" aria-labelledby="enquiry-title" lang="' + locale + '">'
     end = '<p class="status" data-bsre-status="" role="status" aria-live="polite" hidden=""></p></div>'
     if body.count(start) != 1 or body.count(end) != 1 or body.count('<style>') != 1:
         raise ValueError('Native form markers do not match the captured layout')
-    body = body.replace(start, '<form class="bsl-form-preview" data-native-form aria-labelledby="enquiry-title" lang="en" autocomplete="off" method="post" action="#">')
-    body = body.replace(end, '<p class="status" data-bsre-status role="status" aria-live="polite" tabindex="-1" hidden></p><noscript><p>JavaScript is required to send this enquiry. Please call Black Swan Real Estate.</p></noscript></form>')
+    body = body.replace(start, '<form class="bsl-form-preview" data-native-form aria-labelledby="enquiry-title" lang="' + locale + '" autocomplete="off" method="post" action="#">')
+    noscript = 'Zum Senden dieser Anfrage ist JavaScript erforderlich. Bitte rufen Sie Black Swan Real Estate an.' if locale == 'de' else 'JavaScript is required to send this enquiry. Please call Black Swan Real Estate.'
+    body = body.replace(end, '<p class="status" data-bsre-status role="status" aria-live="polite" tabindex="-1" hidden></p><noscript><p>' + noscript + '</p></noscript></form>')
     body = body.replace('type="button" disabled aria-describedby="bsl-preview-notice"', 'type="submit" disabled')
     body, count = re.subn(r'<p class="bsl-preview-notice" id="bsl-preview-notice">[^<]*</p>', '%%DRAFT_NOTICE%%', body)
     if count != 1: raise ValueError('Missing original draft notice')
@@ -77,7 +81,7 @@ def build(capture, base, output, font_assets):
     for row in rows:
         key = row['locale']; id, slug, campaign = EXPECTED[key]
         if (row['id'], row['slug'], row['status']) != (id, slug, 'draft'): raise ValueError('Native identity/status mismatch')
-        content = template(row['body'], font_css)
+        content = template(row['body'], font_css, key)
         manifest[key] = {'id':id, 'slug':slug, 'campaign':campaign, 'source_sha256':digest(row['body'].encode('utf-8')), 'template_sha256':digest(content)}
         files['pages/' + key + '.html'] = content
     files['native-pages.json'] = (json.dumps(manifest, ensure_ascii=False, indent=2) + '\n').encode('utf-8')

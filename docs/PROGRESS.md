@@ -1,3 +1,7 @@
+## German enquiry form translation · 9 December 2026
+
+The [shared native form proposal](../tools/offplan-lead-first/shared-native-forms/README.md) now translates the German page's fields, choices, consent, validation and receipt/retry messages. Field identities, canonical option values, required contact permission and optional marketing remain unchanged. The English body is unchanged. The exact translated native body was saved only as WordPress draft 26945 and read back after reload; neither page was published and no campaign or GTM state changed. The rebuilt private review package supersedes the earlier English-form German preview; its new body and package hashes are held with the owner review. Hosted submission remains disabled pending separate approval.
+
 ## Shared landing-page forms and repository checks · 9 December 2026
 
 The shared English and separate German landing-page submission add-on is prepared in [shared-native-forms](../tools/offplan-lead-first/shared-native-forms/README.md). It uses the existing Enquiries 0.2.12 signed wire and receipt path, same-page validation and response, stable retry references, separate contact/marketing consent, locally bundled site fonts and a protected logo/phone header. Draft routes remain inert; this branch neither installs the add-on nor publishes pages, tracking or campaigns. The 37 PHP checks, 10 JavaScript tests and five build tests cover synthetic boundaries, not hosted acceptance.

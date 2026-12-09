@@ -146,7 +146,8 @@ function render(string $key): void {
     if (!is_string($template) || !hash_equals($p['template_sha256'], hash('sha256', $template))) { status_header(503); echo 'Enquiry page unavailable.'; return; }
     $config = ['mode' => $active ? 'live' : 'draft', 'context' => $active ? $context : '', 'lead' => $active ? $lead : '', 'campaign' => $p['campaign']];
     echo '<!doctype html><html lang="' . esc_attr($key) . '"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' . esc_html(get_the_title($id)) . '</title></head><body>';
-    echo str_replace(['%%NONCE%%', '%%BASE%%', '%%DRAFT_NOTICE%%'], [esc_attr($nonce), esc_url($base), $active ? '' : '<p class="bsl-preview-notice">Unpublished preview: submissions are disabled.</p>'], $template);
+    $draft_notice = $key === 'de' ? 'Unveröffentlichte Vorschau: Das Absenden ist deaktiviert.' : 'Unpublished preview: submissions are disabled.';
+    echo str_replace(['%%NONCE%%', '%%BASE%%', '%%DRAFT_NOTICE%%'], [esc_attr($nonce), esc_url($base), $active ? '' : '<p class="bsl-preview-notice">' . $draft_notice . '</p>'], $template);
     echo '<script nonce="' . esc_attr($nonce) . '" type="application/json" id="bsre-native-config">' . wp_json_encode($config, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) . '</script>';
     if ($active) echo '<script nonce="' . esc_attr($nonce) . '" src="' . esc_url($base . 'native-form.js') . '" defer></script>';
     echo '</body></html>';

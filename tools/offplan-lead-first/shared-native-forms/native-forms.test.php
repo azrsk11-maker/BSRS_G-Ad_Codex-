@@ -119,6 +119,9 @@ preg_match("/script-src 'nonce-([a-f0-9]+)'/",$csp,$nonce);check(isset($nonce[1]
 $preview=true;$posts[26943]['status']='draft';$response_headers=[];ob_start();N\render('en');$html=ob_get_clean();
 check(!str_contains($html,'src="https://blackswanrealestate.ae/wp-content/plugins/bsre-native-forms/native-form.js"'),'draft omits submission client');
 check(str_contains(implode("\n",$response_headers),"connect-src 'none'")&&str_contains($html,'Unpublished preview'),'draft cannot connect');
+$queried=26945;$posts[26945]['status']='draft';$response_headers=[];ob_start();N\render('de');$html=ob_get_clean();
+check(str_contains($html,'Unveröffentlichte Vorschau: Das Absenden ist deaktiviert.'),'German draft warning is localized');
+check(str_contains($html,'lang="de"')&&str_contains($html,'Anfrage senden')&&!str_contains($html,'native-form.js"'),'German draft is translated and cannot submit');
 $preview=false;$queried=0;ob_start();N\render('en');$html=ob_get_clean();check(!str_contains($html,'<form')&&$http_status===503,'wrong native query exposes no form');
 echo json_encode(['schema'=>'bsre.native-forms.synthetic-php-test.v1','checks'=>$checks,'production_requests'=>0,'result'=>'PASS'])."\n";
 }

@@ -20,7 +20,8 @@ def serve(root, port):
             key=self.path.strip('/')
             if key not in manifest:return self.result(404,{'accepted':False})
             nonce=uuid4().hex
-            template=(root/'pages'/(key+'.html')).read_text(encoding='utf-8').replace('%%NONCE%%',nonce).replace('%%BASE%%','/').replace('%%DRAFT_NOTICE%%','<p class="bsl-preview-notice"><strong>LOCAL REVIEW — SYNTHETIC DATA ONLY.</strong> This demo sends no email or live lead. Use a name starting with TEST.</p>')
+            notice = '<p class="bsl-preview-notice"><strong>LOKALE VORSCHAU — NUR TESTDATEN.</strong> Diese Vorschau versendet keine E-Mails oder echten Anfragen. Verwenden Sie einen Namen, der mit TEST beginnt.</p>' if key == 'de' else '<p class="bsl-preview-notice"><strong>LOCAL REVIEW — SYNTHETIC DATA ONLY.</strong> This demo sends no email or live lead. Use a name starting with TEST.</p>'
+            template=(root/'pages'/(key+'.html')).read_text(encoding='utf-8').replace('%%NONCE%%',nonce).replace('%%BASE%%','/').replace('%%DRAFT_NOTICE%%',notice)
             origin='http://127.0.0.1:'+str(self.server.server_port)
             config={'mode':'isolated-demo','context':origin+'/api/'+key+'/context','lead':origin+'/api/'+key+'/lead','campaign':manifest[key]['campaign']}
             page='<!doctype html><html lang="'+key+'"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>LOCAL REVIEW · '+key.upper()+' · Black Swan</title></head><body>'+template+'<script type="application/json" id="bsre-native-config">'+json.dumps(config)+'</script><script src="/native-form.js" defer></script></body></html>'

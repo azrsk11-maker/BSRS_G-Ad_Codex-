@@ -8,9 +8,43 @@
   try { config = JSON.parse(node.textContent); } catch (_) { return; }
   const button = form.querySelector('button[type="submit"]');
   const status = form.querySelector('[data-bsre-status]');
+  const german = form.lang === 'de';
+  const germanCopy = {
+    'The form could not connect securely. Reload this page, or contact Black Swan Real Estate by phone or WhatsApp. Your details have not been sent.': 'Das Formular konnte keine sichere Verbindung herstellen. Laden Sie diese Seite neu oder kontaktieren Sie Black Swan Real Estate telefonisch oder per WhatsApp. Ihre Angaben wurden nicht gesendet.',
+    'Please check the required details and contact permission.': 'Bitte prüfen Sie die Pflichtangaben und Ihre Zustimmung zur Kontaktaufnahme.',
+    'Receipt of your earlier attempt is unconfirmed. Restore its original details to retry, or contact us to check it. Changed details have not been resent.': 'Der Eingang Ihres vorherigen Versuchs ist nicht bestätigt. Stellen Sie für einen erneuten Versuch die ursprünglichen Angaben wieder her oder kontaktieren Sie uns zur Prüfung. Geänderte Angaben wurden nicht erneut gesendet.',
+    'This browser cannot prepare a secure enquiry. Please contact us by phone or WhatsApp.': 'Dieser Browser kann keine sichere Anfrage vorbereiten. Bitte kontaktieren Sie uns telefonisch oder per WhatsApp.',
+    'Sending your enquiry securely…': 'Ihre Anfrage wird sicher gesendet…',
+    'Please review the required details and contact permission, then submit again. These details were rejected before acceptance.': 'Bitte prüfen Sie die Pflichtangaben und Ihre Zustimmung zur Kontaktaufnahme und senden Sie die Anfrage erneut. Diese Angaben wurden vor der Annahme zurückgewiesen.',
+    'Enquiry received': 'Anfrage eingegangen',
+    'Your enquiry has been received. Reference: ': 'Ihre Anfrage ist eingegangen. Referenz: ',
+    '. The team can now review your requirements. This does not confirm property availability or qualification.': '. Unser Team kann Ihre Wünsche nun prüfen. Dies bestätigt weder die Verfügbarkeit einer Immobilie noch Ihre Qualifizierung als Käufer.',
+    'We could not confirm receipt. Please retry using the same details; the same request reference will be reused to prevent a duplicate. You can also contact us by phone or WhatsApp.': 'Wir konnten den Eingang nicht bestätigen. Bitte versuchen Sie es mit denselben Angaben erneut; dieselbe Anfragereferenz wird wiederverwendet, um eine doppelte Anfrage zu vermeiden. Sie können uns auch telefonisch oder per WhatsApp kontaktieren.'
+  };
+  function translated(text) {
+    if (!german) return text;
+    for (const [original, replacement] of Object.entries(germanCopy)) text = text.replace(original, replacement);
+    return text;
+  }
+  if (german) {
+    form.addEventListener('invalid', event => {
+      const control = event.target;
+      if (typeof control.setCustomValidity !== 'function') return;
+      control.setCustomValidity('');
+      const v = control.validity;
+      let text = 'Bitte prüfen Sie Ihre Eingabe.';
+      if (v.valueMissing) text = control.type === 'checkbox' ? 'Bitte stimmen Sie der Kontaktaufnahme zu dieser Anfrage zu.' : control.tagName === 'SELECT' ? 'Bitte wählen Sie eine Option aus.' : 'Bitte füllen Sie dieses Pflichtfeld aus.';
+      else if (v.typeMismatch && control.type === 'email') text = 'Bitte geben Sie eine gültige E-Mail-Adresse ein.';
+      else if (v.patternMismatch && control.type === 'tel') text = 'Bitte geben Sie eine gültige Telefonnummer mit Ländervorwahl ein.';
+      control.setCustomValidity(text);
+    }, true);
+    for (const type of ['input', 'change']) form.addEventListener(type, event => {
+      if (typeof event.target.setCustomValidity === 'function') event.target.setCustomValidity('');
+    });
+  }
   const started = Date.now();
   let token = '', pending = false, completed = false, frozen = '', frozenFields = '', requestId = '';
-  function message(text, state) { status.hidden = false; status.textContent = text; status.dataset.state = state; }
+  function message(text, state) { status.hidden = false; status.textContent = translated(text); status.dataset.state = state; }
   function endpoint(value) {
     try {
       const u = new URL(value);
@@ -67,7 +101,7 @@
       const uuid = '[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}';
       if (!r.ok || result.accepted !== true || !new RegExp('^BSRE-' + uuid + '$','i').test(result.lead_id || '') || !new RegExp('^evt_' + uuid + '$','i').test(result.event_id || '') || result.measurement_eligible !== false) throw Error('No durable receipt');
       completed = true; frozen = ''; frozenFields = '';
-      button.textContent = 'Enquiry received';
+      button.textContent = translated('Enquiry received');
       message('Your enquiry has been received. Reference: ' + result.lead_id + '. The team can now review your requirements. This does not confirm property availability or qualification.', 'success');
     } catch (_) {
       button.dataset.attempted = 'true';
