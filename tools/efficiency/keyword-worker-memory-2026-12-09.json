@@ -1,0 +1,41 @@
+{
+  "schema": "bsre.keyword-worker-memory-observation.v1",
+  "scope": "LOCAL_SYNTHETIC_TESTS_NOT_PRODUCTION_ACCEPTANCE",
+  "source_base": "d882de7934abb798a914df14a29a94209ca71152",
+  "module": "test_bank_channel_login_admission",
+  "exit": 0,
+  "elapsed_seconds": 103.120864,
+  "samples": 402,
+  "observed_peak_working_bytes": 371032064,
+  "observed_peak_commit_bytes": 410353664,
+  "method": "Read-only Windows process counters sampled every 250 ms for the owned venv launcher and its actual interpreter child; samples persisted before evaluation.",
+  "limits": "Local samples, not cross-platform maxima or a controlled speed comparison. Per-worker budgeting is an estimate, with a shared reserve for the two larger history groups. An earlier launcher-only observation was rejected.",
+  "worker_budget_bytes": 536870912,
+  "host_reserve_bytes": 268435456,
+  "maximum_workers": 4,
+  "keyword_deadline_seconds": 300,
+  "release_authorized": false,
+  "final_groups_observation": {
+    "group_sizes": [
+      8,
+      4
+    ],
+    "samples": 404,
+    "peak_commit_bytes_by_group": [
+      514449408,
+      568414208
+    ],
+    "combined_peak_upper_bound_bytes": 1082863616,
+    "two_worker_budgets_plus_reserve_bytes": 1342177280,
+    "fits_combined_budget": true,
+    "method": "Windows lifetime peak counters for each owned launcher and actual interpreter, sampled every 500 ms; sampling began after startup and was persisted before evaluation.",
+    "all_groups_complete": true,
+    "keyword_cases": 792,
+    "keyword_skips": 2,
+    "keyword_seconds": 280.55181,
+    "implementation_sha256": {
+      "keyword_modules.py": "155e7dc6520f7ef00667a283b5e5430d4fed7eff3d8a5e98a7fe60392cabed6f",
+      "keyword_history_chain.py": "5e88d11eedba2b724f7f88b4c57fcf5ebd0c7edc13018ced9bc26e70fa04d934"
+    }
+  }
+}

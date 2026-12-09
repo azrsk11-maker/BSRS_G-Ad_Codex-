@@ -8,9 +8,9 @@ import keyword_modules as runner
 
 class KeywordResourceTests(unittest.TestCase):
     def test_auto_uses_cpu_and_available_memory_and_never_exceeds_four(self):
-        for cpus,gib,wanted in ((12,1,1),(12,4,2),(4,8,4),(2,16,2),(3,16,3),(32,64,4)):
-            with self.subTest(cpus=cpus,gib=gib):
-                value=r.select('auto',{'cpu_count':cpus,'memory_available_bytes':gib*1024**3})
+        for cpus,mib,wanted in ((12,512,1),(12,1024,1),(12,1280,2),(12,1792,3),(12,2304,4),(4,8192,4),(2,16384,2),(3,16384,3),(32,65536,4)):
+            with self.subTest(cpus=cpus,mib=mib):
+                value=r.select('auto',{'cpu_count':cpus,'memory_available_bytes':mib*1024**2})
                 self.assertEqual(value['selected_workers'],wanted)
                 self.assertTrue(r.valid_selection(value,wanted))
 
@@ -27,6 +27,7 @@ class KeywordResourceTests(unittest.TestCase):
         value=r.select('auto',seen)
         for changed in ({**value,'selected_workers':5},{**value,'maximum_workers':1000},
                         {**value,'memory_per_worker_bytes':1},{**value,'extra':'invalid'},
+                        {**value,'memory_reserve_bytes':0},
                         {**value,'memory_available_bytes':-1},{**value,'cpu_count':True}):
             self.assertFalse(r.valid_selection(changed,changed['selected_workers']))
         self.assertFalse(r.valid_selection(value,True))
