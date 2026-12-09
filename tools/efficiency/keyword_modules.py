@@ -1,7 +1,7 @@
 """Complete unittest modules in contained processes, under one 300s bound.
 
-Whole modules retain unittest order and independent verdicts. A pinned pair
-may share freshly verified history under single-worker scheduling.
+Whole modules retain unittest order and independent verdicts. Pinned contiguous
+admission groups may share freshly verified history within contained workers.
 """
 import argparse
 from collections import Counter, deque
@@ -19,6 +19,7 @@ import unittest
 from owned_process import GATE, ContainmentError, run_owned
 from keyword_history_reuse import BANK_MODULE, BANK_SAVED_CASE_ID, FRONT_MODULE, pair_sources_match, reuse_bank_history
 from keyword_progress import Progress, read_diagnostic
+import keyword_history_chain as chain
 from keyword_resources import select as select_workers
 
 
@@ -175,7 +176,7 @@ class ObservedResult(unittest.TextTestResult):
         super().addSubTest(test, subtest, err)
 
 
-def worker(folder, module, event_path, receipt_path, *, bank_history=None):
+def worker(folder, module, event_path, receipt_path, *, bank_history=None, prior_history=None):
     begin = time.perf_counter()
     sys.path.insert(0, str(folder))
     loader = unittest.TestLoader()
@@ -184,6 +185,8 @@ def worker(folder, module, event_path, receipt_path, *, bank_history=None):
     context = nullcontext(False)
     if bank_history is not None and discovered == bank_history[1]:
         context = reuse_bank_history(folder, *bank_history)
+    if prior_history is not None:
+        context = chain.reuse_previous(folder, *prior_history, discovered)
     with context as reused, event_path.open("wb") as events:
         runner = unittest.TextTestRunner(stream=sys.stderr, verbosity=1,
                     resultclass=lambda *a, **k: ObservedResult(*a, events=events, **k))
@@ -243,12 +246,12 @@ def bank_history_verified(bank):
             and bank["receipt"]["skipped"] == bank["receipt"]["expected_failures"] == 0)
 
 
-def history_pair_member(folder, base, module, *, bank_history=None):
+def history_pair_member(folder, base, module, *, bank_history=None, prior_history=None):
     paths = job_paths(base, module)
     with paths["stdout"].open("w", encoding="utf-8") as stdout, paths["stderr"].open("w", encoding="utf-8") as stderr:
         with redirect_stdout(stdout), redirect_stderr(stderr):
             paths["started"].write_bytes(encoded(time.perf_counter()))
-            return worker(folder, module, paths["events"], paths["receipt"], bank_history=bank_history)
+            return worker(folder, module, paths["events"], paths["receipt"], bank_history=bank_history, prior_history=prior_history)
 
 
 def history_pair_worker(folder, base):
@@ -264,10 +267,38 @@ def history_pair_worker(folder, base):
     return int(bool(bank_exit or front_exit))
 
 
+def history_chain_worker(folder, base):
+    expected = json.loads(read_bounded(base / 'expected.json'))
+    members = tuple(name for name in chain.CHAIN if name in expected) if isinstance(expected, dict) else ()
+    if (not isinstance(expected, dict) or set(expected) != set(members)
+            or members not in (*chain.groups(2), chain.CHAIN) or not chain.sources_match(folder)):
+        raise ValueError('History chain inputs changed before startup')
+    exits = {}
+    previous = None
+    verified = False
+    saved_verified = False
+    for name in members:
+        code = history_pair_member(folder, base, name,
+            prior_history=(previous, name, verified, saved_verified) if previous else None)
+        exits[name] = code
+        result = collect(name, expected[name], code, job_paths(base, name))
+        next_verified = (result['passed'] and result['receipt']['skipped'] == 0
+                         and result['receipt']['expected_failures'] == 0)
+        if previous:
+            chain.release_fixture(previous)
+        previous, verified = name, next_verified
+        saved_verified = chain.saved_case_verified(name, result)
+    chain.release_fixture(previous)
+    (base / 'finished.json').write_bytes(encoded(exits))
+    return int(any(exits.values()))
+
+
 def scheduled_jobs(folder, expected, workers):
     order = sorted(expected, key=lambda name:
                    (SLOW_MODULES.index(name) if name in SLOW_MODULES else len(SLOW_MODULES), name))
-    if (workers == 1 and folder == ROOT / "tools/keyword-system"
+    if all(name in expected for name in chain.CHAIN) and chain.sources_match(folder):
+        return deque([*chain.groups(workers), *((name,) for name in order if name not in chain.CHAIN)])
+    if (folder == ROOT / "tools/keyword-system"
             and all(name in expected for name in HISTORY_PAIR) and pair_sources_match(folder)):
         return deque([HISTORY_PAIR, *((name,) for name in order if name not in HISTORY_PAIR)])
     return deque((name,) for name in order)
@@ -291,13 +322,20 @@ def collect_job(base, members, expected, returncode, elapsed):
         result = collect(name, expected[name], exit_codes[name], paths)
         member_elapsed = result["receipt"].get("elapsed_seconds")
         result["elapsed_seconds"] = member_elapsed if (
-            members == HISTORY_PAIR and type(member_elapsed) in (int, float) and 0 <= member_elapsed <= elapsed
+            len(members) > 1 and type(member_elapsed) in (int, float) and 0 <= member_elapsed <= elapsed
         ) else elapsed
         results[name] = result
     if members == HISTORY_PAIR:
         front = results[FRONT_MODULE]
         if front["receipt"].get("history_reused") is True and not bank_history_verified(results[BANK_MODULE]):
             front["passed"] = False
+    elif members in (*chain.groups(2), chain.CHAIN):
+        for index, name in enumerate(members):
+            if results[name]['receipt'].get('history_reused') is True:
+                prior = results[members[index - 1]] if index else None
+                if (prior is None or not prior['passed'] or prior['receipt'].get('skipped') != 0
+                        or prior['receipt'].get('expected_failures') != 0):
+                    results[name]['passed'] = False
     return results
 
 
@@ -391,9 +429,9 @@ def run_modules(folder, deadline, workers='auto'):
                     base.mkdir()
                     paths = job_paths(base, module)
                     command = [sys.executable, "-B", str(Path(__file__).resolve()), "--suite", str(folder)]
-                    if members == HISTORY_PAIR:
+                    if len(members) > 1:
                         (base / "expected.json").write_bytes(encoded({name: expected[name] for name in members}))
-                        command.extend(("--history-pair", str(base)))
+                        command.extend(("--history-chain" if members in (*chain.groups(2), chain.CHAIN) else "--history-pair", str(base)))
                         for name in members:
                             member_paths = job_paths(base, name)
                             member_paths["stdout"].touch()
@@ -409,7 +447,7 @@ def run_modules(folder, deadline, workers='auto'):
                     jobs[base] = (process, members)
                     for name in members:
                         active[name] = job_paths(base, name)
-                        active[name]["paired"] = members == HISTORY_PAIR
+                        active[name]["paired"] = len(members) > 1
                         starts[name] = now
                     checkpoint(progress, expected, active, results, starts, force=True)
                 for base, (process, members) in list(jobs.items()):
@@ -495,6 +533,7 @@ def main(argv=None):
     parser.add_argument("--suite", type=Path, default=ROOT / "tools/keyword-system")
     parser.add_argument("--supervised", action="store_true")
     parser.add_argument("--worker")
+    parser.add_argument("--history-chain", type=Path, help=argparse.SUPPRESS)
     parser.add_argument("--history-pair", type=Path, help=argparse.SUPPRESS)
     parser.add_argument('--workers',choices=('auto','1','2','3','4'),default='auto')
     parser.add_argument("--events", type=Path)
@@ -502,6 +541,8 @@ def main(argv=None):
     args = parser.parse_args(argv)
     if args.worker:
         return worker(args.suite, args.worker, args.events, args.receipt)
+    if args.history_chain:
+        return history_chain_worker(args.suite, args.history_chain)
     if args.history_pair:
         return history_pair_worker(args.suite, args.history_pair)
     if not args.supervised:

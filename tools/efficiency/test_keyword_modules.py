@@ -143,15 +143,16 @@ class Cases(unittest.TestCase):
             with self.subTest(status=status):
                 self.assertFalse(runner.consistent_outcome({"status": status, **zero, **counts}))
 
-    def test_history_pair_scheduling_requires_one_worker_and_canonical_sources(self):
+    def test_history_pair_stays_in_one_worker_with_canonical_sources_at_all_concurrency(self):
         bank, front = runner.HISTORY_PAIR
         expected = {front: ["front"], bank: ["bank"], "test_other": ["other"]}
         canonical = runner.ROOT / "tools/keyword-system"
         separate = [(front,), (bank,), ("test_other",)]
         with patch.object(runner, "pair_sources_match", return_value=True):
-            self.assertEqual(list(runner.scheduled_jobs(canonical, expected, 1)),
-                             [(bank, front), ("test_other",)])
-            self.assertEqual(list(runner.scheduled_jobs(canonical, expected, 2)), separate)
+            for workers in (1, 2, 3, 4):
+                with self.subTest(workers=workers):
+                    self.assertEqual(list(runner.scheduled_jobs(canonical, expected, workers)),
+                                     [(bank, front), ("test_other",)])
             self.assertEqual(list(runner.scheduled_jobs(self.folder, expected, 1)), separate)
         with patch.object(runner, "pair_sources_match", return_value=False):
             self.assertEqual(list(runner.scheduled_jobs(canonical, expected, 1)), separate)

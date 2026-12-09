@@ -25,7 +25,7 @@ class FoundationSummaryTests(unittest.TestCase):
         summary={key:1 for key in ('discovered_modules','completed_modules','discovered','started','finished')}
         summary.update(skipped=0,coverage_verified=True,passed=True,timed_out=False)
         policy={'mode':'auto','selected_workers':4,'maximum_workers':4,
-            'memory_per_worker_bytes':2*1024**3,'cpu_count':4,'memory_available_bytes':8*1024**3}
+            'memory_per_worker_bytes':512*1024**2,'memory_reserve_bytes':256*1024**2,'cpu_count':4,'memory_available_bytes':8*1024**3}
         report={'summary':summary,'workers':4,'worker_resources':policy,'aggregate_timeout_seconds':300,
             'evidence_file':'test-output/keyword-modules-SYNTHETIC.json',
             'evidence_sha256':'0'*64,'expected_ids_sha256':'1'*64}
@@ -51,7 +51,7 @@ class FoundationSummaryTests(unittest.TestCase):
 
     def test_keyword_success_summary_omits_private_fields_and_revalidates_counts(self):
         policy={'mode':'auto','selected_workers':4,'maximum_workers':4,
-            'memory_per_worker_bytes':2*1024**3,'cpu_count':4,'memory_available_bytes':8*1024**3}
+            'memory_per_worker_bytes':512*1024**2,'memory_reserve_bytes':256*1024**2,'cpu_count':4,'memory_available_bytes':8*1024**3}
         counts={k:1 for k in ('discovered_modules','completed_modules','discovered','started','finished')}
         counts.update(skipped=0,coverage_verified=True,passed=True,timed_out=False)
         check={'check':'keyword-system-behavior','passed':True,'details':{'exit':0,'elapsed_seconds':10,
@@ -67,7 +67,7 @@ class FoundationSummaryTests(unittest.TestCase):
 
     def test_keyword_success_summary_rejects_bad_elapsed_and_resource_metadata(self):
         policy={'mode':'auto','selected_workers':4,'maximum_workers':4,
-            'memory_per_worker_bytes':2*1024**3,'cpu_count':4,'memory_available_bytes':8*1024**3}
+            'memory_per_worker_bytes':512*1024**2,'memory_reserve_bytes':256*1024**2,'cpu_count':4,'memory_available_bytes':8*1024**3}
         counts={k:1 for k in ('discovered_modules','completed_modules','discovered','started','finished')}
         counts.update(skipped=0,coverage_verified=True,passed=True,timed_out=False)
         details={'exit':0,'elapsed_seconds':10,'keyword_evidence_status':'COMPLETE',

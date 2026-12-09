@@ -3,7 +3,11 @@ import os
 from pathlib import Path
 
 MAX_WORKERS = 4
-MEMORY_PER_WORKER = 2 * 1024**3
+# Budget 512 MiB from representative workers; the shared reserve also
+# covers the measured excess of the two larger history groups.
+# Budget 512 MiB per worker, plus an independent 256 MiB host reserve.
+MEMORY_PER_WORKER = 512 * 1024**2
+MEMORY_RESERVE = 256 * 1024**2
 
 
 def available_memory():
@@ -58,14 +62,15 @@ def select(mode='auto', observation=None):
     cpus=seen['cpu_count'];memory=seen['memory_available_bytes']
     if type(cpus) is not int or not 1<=cpus<=65536 or (memory is not None and (type(memory) is not int or memory<0)):
         raise ValueError('Invalid resource observation')
-    capacity=max(1,min(MAX_WORKERS,cpus,0 if memory is None else memory//MEMORY_PER_WORKER))
+    usable=0 if memory is None else max(0,memory-MEMORY_RESERVE)
+    capacity=max(1,min(MAX_WORKERS,cpus,usable//MEMORY_PER_WORKER))
     workers=capacity if mode=='auto' else int(mode)
     # Explicit one/two-worker mode preserves the previous bounded CLI behavior.
     # More parallelism requires observed CPU and available-memory headroom.
     if workers>2 and workers>capacity:
         raise ValueError('Insufficient observed capacity for requested workers')
     return {'mode':mode,'selected_workers':workers,'maximum_workers':MAX_WORKERS,
-            'memory_per_worker_bytes':MEMORY_PER_WORKER,**seen}
+            'memory_per_worker_bytes':MEMORY_PER_WORKER,'memory_reserve_bytes':MEMORY_RESERVE,**seen}
 
 
 def valid_selection(value, workers):
